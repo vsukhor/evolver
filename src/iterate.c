@@ -1127,6 +1127,8 @@ void long_jiggle()
   vertex_id v_id;
   REAL *x;
   char response[100];
+  /* hessian_menu is using the saved coordinates during its subshell */
+  int save_flag = !hessian_subshell_flag;
 
   if ( overall_size <= 0 ) resize();
   if ( overall_size <= 0 ) return;
@@ -1213,7 +1215,9 @@ get_amp:
       for ( j = 0 ; j < SDIM ; j++ ) amp[j] = val[j];
     }
 
-  /* move vertices */
+  /* move vertices, going back to the old coordinates if recalc() fails */
+  if ( save_flag )
+    save_coords(&saved,SAVE_IN_ATTR);
   FOR_ALL_VERTICES(v_id)
      { if ( get_vattr(v_id) & FIXED ) continue;
         x = get_coord(v_id);
@@ -1222,6 +1226,9 @@ get_amp:
           x[j] += amp[j]*mag;
      }
   outstring("One long jiggle done.\n");
+  recalc();
+  if ( save_flag )
+    unsave_coords(&saved,SAVE_IN_ATTR);
 } /* end long_jiggle() */
 
 /****************************************************************

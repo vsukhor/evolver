@@ -172,6 +172,8 @@ class Skip(Exception):
 # single_step: evolver promises to put the old coordinates back, so the state
 # must match the one before the command. Use False for commands that do not promise this.
 
+LONGJ = "longj\n1 1 1\n0.5\n0.1 0.1 0.1"  # wave vector, phase, amplitude
+
 TRAPPED = [  # name, setup, command, single_step
     ("gradient_step", "", "g 1", True),
     ("gradient_fixed_scale", "m 0.1", "g 1", True),
@@ -183,6 +185,7 @@ TRAPPED = [  # name, setup, command, single_step
     ("hessian_bunch_kaufman", "bunch_kaufman on", "hessian", True),
     ("hessian_seek", "", "hessian_seek", True),
     ("jiggle", "", "j 0.1", True),
+    ("long_jiggle", "", LONGJ, True),
 ]
 
 # These use results of earlier steps (or of the random number generator), so a
@@ -289,6 +292,21 @@ def menu_undo_case(exe):
     return r
 
 
+def long_jiggle_case(exe):
+    """longj must leave the energy up to date, and cancelling it must change nothing."""
+    r = evolver(exe, FIXTURES / "trap_cube.fe",
+                prepare("", 5) + state("before") + "longj\nx\n" + state("cancelled")
+                + LONGJ + "\n" + state("after") + "recalc\n" + state("recalc"))
+    yield "survives", r.ended, r.why()
+    ok, d = close(r.state("before"), r.state("cancelled"), 0)
+    yield "cancel_changes_nothing", ok, d
+    if diff(r.state("before"), r.state("after")) < 1e-6:
+        yield "moved", False, "longj did not move anything, so nothing was tested"
+        return r
+    yield "energy_consistent", *same_energy(r.state("after"), r.state("recalc"))
+    return r
+
+
 def context_case(exe, script):
     """An expression error in some context must not disturb later commands."""
     r = evolver(exe, FIXTURES / "trap_cube.fe",
@@ -328,6 +346,7 @@ def recovery_cases():
     yield "recovery/repeated_failure", repeated_failure_case
     yield "recovery/hessian_menu_subshell", subshell_case
     yield "recovery/hessian_menu_undo", menu_undo_case
+    yield "recovery/long_jiggle_normal", long_jiggle_case
     for name, script in CONTEXTS.items():
         yield f"recovery/context_{name}", lambda exe, s=script: context_case(exe, s)
 
