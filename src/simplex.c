@@ -24,7 +24,7 @@
 
 void calc_simplex_energy(
   facet_id f_id,
-  int mode  // not used
+  int mode  /* AREA_ONLY or ALL_ENERGIES */
 )
 {
   vertex_id *v = get_facet_vertices(f_id);
@@ -42,14 +42,20 @@ void calc_simplex_energy(
     for ( j = 0 ; j < SDIM ; j++ )
        side[k-1][j] = x[k][j] - x[0][j];
   }
-  for ( k = 0 ; k < web.dimension ; k++ )
-  { mat[k] = matspace[k]; /* set up for matrix.c */
-    for ( j = 0 ; j <= k ; j++ )
-       mat[j][k] = mat[k][j] = SDIM_dot(side[j],side[k]);
+  if ( klein_metric_flag )
+    energy = klein_area(x);   /* triangles only */
+  else if ( web.metric_flag )
+    energy = simplex_energy_metric(v,x,mode == ALL_ENERGIES);
+  else
+  { for ( k = 0 ; k < web.dimension ; k++ )
+    { mat[k] = matspace[k]; /* set up for matrix.c */
+      for ( j = 0 ; j <= k ; j++ )
+         mat[j][k] = mat[k][j] = SDIM_dot(side[j],side[k]);
+    }
+    det = determinant(mat,web.dimension);
+    if ( det <= 0.0 ) energy = 0.0;
+    else energy = sqrt(det)/web.simplex_factorial;
   }
-  det = determinant(mat,web.dimension);
-  if ( det <= 0.0 ) energy = 0.0;
-  else energy = sqrt(det)/web.simplex_factorial;
 
   web.total_area    += energy;
 
@@ -89,6 +95,25 @@ void calc_simplex_forces(facet_id f_id)
           for ( j = 0 ; j < SDIM ; j++ )
              side[k-1][j] = x[k][j] - x[0][j];
       }
+    if ( web.metric_flag )
+    { REAL forces[MAXCOORD+1][MAXCOORD];
+      REAL *forceptr[MAXCOORD+1];
+      REAL density = (get_fattr(f_id) & DENSITY) ? get_facet_density(f_id) : 1.0;
+
+      memset((char*)forces,0,sizeof(forces));
+      for ( k = 0 ; k <= web.dimension ; k++ ) forceptr[k] = forces[k];
+      if ( klein_metric_flag )   /* triangles only */
+      { klein_area_grad(x,forceptr);
+        for ( k = 0 ; k <= web.dimension ; k++ )
+          for ( j = 0 ; j < SDIM ; j++ )
+            forces[k][j] *= density;
+      }
+      else simplex_force_metric(v,x,density,forceptr);
+      for ( k = 0 ; k <= web.dimension ; k++ )
+        for ( j = 0 ; j < SDIM ; j++ )
+          f[k][j] += forces[k][j];
+      return;
+    }
     for ( k = 0 ; k < web.dimension ; k++ )
       { mat[k] = matspace[k]; /* set up for matrix.c */
          for ( j = 0 ; j <= k ; j++ )

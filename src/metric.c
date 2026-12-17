@@ -323,8 +323,8 @@ REAL simplex_energy_metric(
     { REAL euclidean = new_area/pow(metric[0][0],web.dimension/2.0)
                                 /web.simplex_factorial;
 #ifdef THREADS
-      /* only facets are done by worker threads, not the edges of strings */
-      if ( threadflag && (web.representation != STRING) )
+      /* only facets of films are done by worker threads here */
+      if ( threadflag && (web.representation == SOAPFILM) )
         GET_THREAD_DATA->euclidean_area += euclidean;
       else
 #endif

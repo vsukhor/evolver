@@ -27,13 +27,6 @@ None of them gives a message unless it says so.
 **Workaround:** for mean curvature, use the `star_...` methods. For the others, use the
 energy only as `info_only`.
 
-### The simplex model ignores a metric
-
-With `simplex_representation`, a `metric` or `conformal_metric` has no effect in the linear
-model until the surface is converted.
-
-**Workaround:** do `convert_to_quantities` first.
-
 ### `edge_k_vector_integral` crashes or gives wrong values
 
 It uses the code for faces. It crashes in models without faces, and elsewhere its forces do
@@ -137,7 +130,8 @@ In the quadratic model it uses only x and y, though the manual allows any dimens
 | With a `conformal_metric`, the "Euclidean measure" printed by `i` was 0 for strings with `-p`, and too large after showing the area of facets | `603834b` |
 | With a `conformal_metric`, lengths, `total_area` and facet areas were 0 or out of date after `convert_to_quantities` and in the quadratic and Lagrange models. `metric_edge_length` and `metric_facet_area` now also work with a `conformal_metric` | `6440cc7` |
 | With a `klein_metric`, the same happened after `convert_to_quantities` | `c185038` |
-| In soap films in the linear model, `hessian` and related commands ignored the tension of edges, so they moved the surface to a wrong place, with no message | "Include edge tension in the Hessian of films" |
+| In soap films in the linear model, `hessian` and related commands ignored the tension of edges, so they moved the surface to a wrong place, with no message | `cacdaf8` |
+| The linear simplex model ignored a `metric`, `conformal_metric` or `klein_metric` until the surface was converted, with no message | "Heed metrics in the simplex model" |
 | `g` in squared gradient mode searched in the wrong direction, so the squared gradient could go up instead of down | `1fa26e8` |
 | `full_gravity_method` always gave 0, so it added no gravity to the energy. It now gives the same value as built-in gravity | `82c37e8` |
 | `stability_test` could print wrong ratios, with no message, on surfaces with fixed or constrained vertices (1.0 instead of 4.53 on `quadm.fe`) | `0ed54de` |

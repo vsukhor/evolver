@@ -1325,6 +1325,50 @@ def simplex_converted_case(exe, args=()):
     return runs["converted"]
 
 
+SIMPLEX_FOLD = """vertices
+1 0 0 0 fixed
+2 0.4 0 0 fixed
+3 0 0.4 0.1
+4 -0.1 0 0.4 fixed
+5 -0.2 0.5 0.1 fixed
+faces
+1 1 2 3
+2 1 3 4
+3 4 3 5
+4 5 3 2
+"""
+
+
+def simplex_metric_case(exe, metric, text=SIMPLEX_PAIR, dimension=3, args=()):
+    """The built-in simplex model must heed the metric, and give the same as after
+    converting to named quantities."""
+    show = ('recalc\nprintf "@@ST {} %.17g %.17g %.17g\\n",total_energy,total_area,'
+            "sum(vertex,x+2*y+3*z)\n").format
+    head = (f"simplex_representation\nspace_dimension {dimension + 1}\n"
+            f"surface_dimension {dimension}\n")
+    runs = {}
+    for name, used, convert in (("flat", "", ""), ("plain", metric, ""),
+                                ("converted", metric, "convert_to_quantities\n")):
+        with tempfile.TemporaryDirectory(prefix="evmodel_") as tmp:
+            model = Path(tmp) / "simplex_metric.fe"
+            model.write_text(head + used + text)
+            r = runs[name] = evolver(exe, model, convert + "set facet tension 2 where id == 2\n"
+                                     + show("start") + "i\nm 0.05\ng 3\n" + show("moved"), args)
+        yield f"{name}_survives", r.ended, r.why()
+    flat, plain = (runs[k].state("start") or [0, 0, 0] for k in ("flat", "plain"))
+    yield "metric_counts", abs(plain[1] - flat[1]) > 0.01, f"{flat}, {plain}"
+    for step in ("start", "moved"):
+        yield step, *close(runs["plain"].state(step), runs["converted"].state(step), 1e-9)
+    moved = runs["plain"].state("moved") or plain
+    yield "reference_usable", abs(moved[2] - plain[2]) > 1e-4, f"{plain}, {moved}"
+    if "conformal" in metric:
+        euclid = [re.findall(r"Euclidean measure: *(\S+)", runs[k].out)
+                  for k in ("plain", "converted")]
+        yield "euclidean", all(len(e) == 1 and abs(float(e[0]) - flat[1]) < 1e-9
+                               for e in euclid), f"{euclid}, {flat[1]}"
+    return runs["plain"]
+
+
 TENSION_HESSIANS = {  # films without bodies, so that hessian does not convert them
     "free": """vertices
 1 0.1 0.2 0 fixed
@@ -1587,6 +1631,15 @@ def recovery_cases():
     for name, text in TENSION_HESSIANS.items():
         yield (f"recovery/tension_hessian_{name}",
                lambda exe, t=text: tension_hessian_case(exe, t))
+    full = "metric\n" + "".join(" ".join("2+x^2" if i == j else "0.1*y" for j in range(4)) + "\n"
+                                for i in range(4))
+    for name, args in {
+            "conformal": ("conformal_metric 1+x^2\n",),
+            "conformal_threads": ("conformal_metric 1+x^2\n", SIMPLEX_PAIR, 3, ("-p3",)),
+            "full": (full,),
+            "klein": ("klein_metric\n", SIMPLEX_FOLD, 2)}.items():
+        yield (f"recovery/simplex_metric_{name}",
+               lambda exe, a=args: simplex_metric_case(exe, *a))
     yield "recovery/simplex_converted", simplex_converted_case
     yield "recovery/simplex_converted_threads", lambda exe: simplex_converted_case(exe, ("-p3",))
     for metric in ("klein", "conformal"):
