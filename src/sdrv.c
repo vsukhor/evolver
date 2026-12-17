@@ -304,8 +304,8 @@ int sdrvmd_(
      /* Parameter adjustments */
      --rsp;
      --isp;
-     --z;
-     --b;
+     if ( z ) --z;  /* null when only factoring */
+     if ( b ) --b;
      --a;
      --ja;
      --ia;

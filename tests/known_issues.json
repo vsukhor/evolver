@@ -1,20 +1,5 @@
 [
   {
-    "id": "catfulltext-underread",
-    "summary": "catfulltext reads fulltext[-1] when the command text is empty",
-    "match": [
-      "asan:global-buffer-overflow:catfulltext",
-      "ubsan:query.c:index-out-of-bounds-for"
-    ]
-  },
-  {
-    "id": "sdrv-null-offset",
-    "summary": "sdrv.c offsets a null pointer (harmless in practice, undefined in C)",
-    "match": [
-      "ubsan:sdrv.c:applying-non-zero-offset-to-null"
-    ]
-  },
-  {
     "id": "threaded-hessian-wrong",
     "summary": "hessian takes a different step under -p, even with one worker, so this is not a race",
     "match": [
