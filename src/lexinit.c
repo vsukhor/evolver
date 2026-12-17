@@ -743,6 +743,10 @@ void initialize()  /* initialize from data file */
              break;
 
         case SIMPLEX_REP_TOK:
+             if ( web.modeltype == QUADRATIC )
+               kb_error(6113,
+                 "The simplex model cannot be quadratic. Use lagrange 2.\n",
+                    RECOVERABLE);
              web.representation = SIMPLEX;
              web.skel[EDGE].ctrlpts = web.dimension;
              web.skel[EDGE].dimension = web.dimension - 1;

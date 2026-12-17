@@ -70,6 +70,10 @@ void lagrange_to_quad()
 { edge_id e_id;
   vertex_id *v,vv;
 
+  if ( web.representation == SIMPLEX )
+     kb_error(6113,"The simplex model cannot be quadratic. Use lagrange 2.\n",
+        RECOVERABLE);
+
 #ifdef MPI_EVOLVER
   if ( this_task == MASTER_TASK )
     mpi_model(2,QUADRATIC);
@@ -707,6 +711,10 @@ void linear_to_quad()
   edge_id e_id;
         
   if ( web.modeltype == QUADRATIC ) return;
+
+  if ( web.representation == SIMPLEX )
+     kb_error(6113,"The simplex model cannot be quadratic. Use lagrange 2.\n",
+        RECOVERABLE);
 
   if ( square_curvature_flag )
       kb_error(1827,"Cannot do square curvature in quadratic model.\n",

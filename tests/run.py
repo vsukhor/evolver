@@ -1614,6 +1614,20 @@ def simplex_normal_case(exe, order):
     return r
 
 
+def simplex_quadratic_refused_case(exe, head, commands):
+    """There is no quadratic simplex model, and asking for it must leave the old model."""
+    with tempfile.TemporaryDirectory(prefix="evmodel_") as tmp:
+        model = Path(tmp) / "simplex_quadratic.fe"
+        model.write_text(head + "space_dimension 4\nsurface_dimension 3\n" + SIMPLEX_PAIR)
+        r = evolver(exe, model, commands and 'printf "@@ST before %.17g\\n",total_energy\n'
+                    + commands + 'recalc\nprintf "@@ST after %.17g\\n",total_energy\ng\n')
+    yield "survives", r.ended, r.why()
+    yield "refused", "ERROR 6113" in r.out, r.out[:300]
+    if commands:
+        yield "unchanged", *close(r.state("after"), r.state("before"), 1e-9)
+    return r
+
+
 TENSION_HESSIANS = {  # films without bodies, so that hessian does not convert them
     "free": """vertices
 1 0.1 0.2 0 fixed
@@ -1908,6 +1922,12 @@ def recovery_cases():
     for order in (2, 3):
         yield (f"recovery/simplex_normal_{order}",
                lambda exe, n=order: simplex_normal_case(exe, n))
+    for name, a in {"linear": ("simplex_representation\n", "quadratic\n"),
+                    "lagrange": ("simplex_representation\n", "lagrange 2\nquadratic\n"),
+                    "datafile": ("simplex_representation\nquadratic\n", ""),
+                    "datafile_first": ("quadratic\nsimplex_representation\n", "")}.items():
+        yield (f"recovery/simplex_quadratic_{name}",
+               lambda exe, a=a: simplex_quadratic_refused_case(exe, *a))
     yield "recovery/simplex_converted", simplex_converted_case
     yield "recovery/simplex_converted_threads", lambda exe: simplex_converted_case(exe, ("-p3",))
     for metric in ("klein", "conformal"):
