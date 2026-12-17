@@ -1842,28 +1842,56 @@ PLANE_CURVATURE = {  # how squared mean curvature is asked for, and Evolver's op
 PLANE_SHIFT = "foreach vertex vv do { vv.x += .015*sin(7*vv.id+1); vv.y += .015*sin(11*vv.id+2) }\n"
 
 
+# What needs the normal of a surface: text for the datafile, or a command and the command
+# that undoes it; and the error that refuses it in the plane.
+PLANE_NORMAL_NEEDS = {
+    "h_zero": ("parameter h_zero = 0.1\n", None, "6116"),
+    "h_zero_attr": ("define vertex attribute h_zero real\n", None, "6116"),
+    "self_similar": ("", ("self_similar on", "self_similar off"), "6116"),
+    "effective_area": ("effective_area\n", None, "2051"),
+    "normal_curvature": ("normal_curvature\n", None, "2052"),
+    "effective_area_on": ("", ("effective_area on", ""), "2051"),
+}
+
+
 def plane_curvature_refused_case(exe, form, way):
-    """In the plane a surface has no normal, so (H - H_0)^2 from h_zero or self_similar must be
-    refused with an error, not give nan or numbers that depend on memory left over."""
+    """In the plane a surface has no normal, so what needs it (h_zero and self_similar for
+    (H - H_0)^2, effective_area and normal_curvature) must be refused with an error, not give
+    nan or numbers that depend on memory left over."""
     head, args = PLANE_CURVATURE[form]
-    head += {"h_zero": "parameter h_zero = 0.1\n",
-             "h_zero_attr": "define vertex attribute h_zero real\n"}.get(way, "")
+    text, command, error = PLANE_NORMAL_NEEDS[way]
     show = 'printf "@@ST {} %.17g\\n",total_energy\n'.format
     script = PLANE_SHIFT + "recalc\n" + show("start")
-    if way == "self_similar":
-        script += (mark("ON") + "self_similar on\nrecalc\n" + mark("ONEND")
-                   + "self_similar off\nrecalc\n" + show("back"))
+    if command:
+        script += (mark("ON") + command[0] + "\nrecalc\n" + mark("ONEND")
+                   + command[1] + "\nrecalc\n" + show("back"))
     with tempfile.TemporaryDirectory(prefix="evmodel_") as tmp:
         model = Path(tmp) / "sheet.fe"
-        model.write_text(plane_sheet(2, head))
+        model.write_text(plane_sheet(2, head + text))
         r = evolver(exe, model, script, args)
-    yield "survives", r.ended or "ERROR 6116" in r.out, r.why()
+    yield "survives", r.ended or f"ERROR {error}" in r.out, r.why()
     yield "no_nan", not re.search(r"(?i)\bnan\b", r.out), "nan in the output"
-    if way == "self_similar":
-        yield "refused", "ERROR 6116" in r.between("ON", "ONEND"), r.between("ON", "ONEND")
+    if command:
+        yield "refused", f"ERROR {error}" in r.between("ON", "ONEND"), r.between("ON", "ONEND")
         yield "back", *close(r.state("back"), r.state("start"), 1e-12)
     else:
-        yield "refused", "ERROR 6116" in r.out, "no ERROR 6116"
+        yield "refused", f"ERROR {error}" in r.out, f"no ERROR {error}"
+    return r
+
+
+def plane_string_effective_area_case(exe):
+    """A string in the plane keeps effective_area, which needs no normal there."""
+    with tempfile.TemporaryDirectory(prefix="evmodel_") as tmp:
+        model = Path(tmp) / "string.fe"
+        model.write_text("string\nspace_dimension 2\neffective_area\nvertices\n1 0 0\n2 1 0.2\n"
+                         "3 0.5 1\nedges\n1 1 2\n2 2 3\n3 3 1\nfaces\n1 1 2 3\n"
+                         "bodies\n1 1 volume 0.5\n")
+        r = evolver(exe, model, 'area_normalization\ng 3\nprintf "@@ST end %.17g\\n",'
+                    "total_energy\n")
+    yield "survives", r.ended, r.why()
+    yield "loads", "ERROR" not in r.out, r.out[-300:]
+    end = r.state("end")
+    yield "evolves", bool(end) and 0 < end[0] < 3.3, f"{end}"
     return r
 
 
@@ -2681,10 +2709,11 @@ def recovery_cases():
         for curve in KNOT_CURVES:
             yield (f"recovery/knot_forces_{method[5:]}_{curve}",
                    lambda exe, a=(method, curve): knot_forces_case(exe, *a))
+    yield "recovery/plane_curvature/string_effective_area", plane_string_effective_area_case
     for form in PLANE_CURVATURE:
         yield (f"recovery/plane_curvature/{form}",
                lambda exe, form=form: plane_curvature_case(exe, form))
-        for way in ("h_zero", "h_zero_attr", "self_similar"):
+        for way in PLANE_NORMAL_NEEDS:
             yield (f"recovery/plane_curvature/{form}_{way}",
                    lambda exe, a=(form, way): plane_curvature_refused_case(exe, *a))
     for dim in (3, 4):

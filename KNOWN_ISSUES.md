@@ -17,8 +17,8 @@ None of them gives a message unless it says so.
 
 - `levine_energy` gave `nan` on a closed test surface. It is not in the manual, so it may
   need something that was not set up.
-- `effective_area` with `square_curvature` in two dimensions makes the energy 0, but is
-  ignored after `convert_to_quantities` or with `-q`.
+- `effective_area` and `normal_curvature` are ignored by squared mean curvature after
+  `convert_to_quantities` or with `-q`.
 - The checks did not cover simplex models, `gap_energy`, `carter_energy`, `ackerman`,
   `bouzidi`, or the elastic methods that need five dimensions.
 
@@ -143,7 +143,8 @@ None of them gives a message unless it says so.
 | `ddd_gamma_sq` gave wrong values and forces on a torus where the curve crosses the edge of the cell (41.3 instead of 193.7 on a test curve) | `d18a0a3` |
 | Methods that compare pairs of elements gave wrong values and forces on a torus where the surface crosses the edge of the cell: `knot_energy` and the other `..._knot_energy` methods, `bi_surface`, `johndust`, `charge_gradient`, `writhe`, `true_writhe`, `average_crossings`, `true_average_crossings` and the `knot_thickness` methods. `buck_knot_energy` could stop with ERROR 1543 | `372317b` |
 | `circular_arc_length` used only x and y in the quadratic model, though the manual allows any dimension: a unit circle in a tilted plane had length 4.95. In space its `g` and `hessian` also wrote past the end of arrays on the stack | `c0f4e57` |
-| `sq_mean_curvature` and `square_curvature` with `h_zero` or `self_similar` in two dimensions gave `nan`, or numbers that changed with unrelated parts of the datafile, because the normal of the surface was made from unset memory. A surface in the plane has no normal, so these are now refused with ERROR 6116 | "Refuse h_zero for squared mean curvature in the plane" |
+| `sq_mean_curvature` and `square_curvature` with `h_zero` or `self_similar` in two dimensions gave `nan`, or numbers that changed with unrelated parts of the datafile, because the normal of the surface was made from unset memory. A surface in the plane has no normal, so these are now refused with ERROR 6116 | `b31ed2f` |
+| `effective_area` for a surface in two dimensions made squared mean curvature 0 or a number that changed with unrelated parts of the datafile, and stopped motion with "Zero area star" in named-quantity mode. `normal_curvature` in the datafile, which skipped the check of its command, gave `nan` or 0. Both need the normal of a surface, so both are now refused there, in the datafile with the errors of their commands; strings in the plane keep `effective_area` | "Refuse effective_area and normal_curvature for a surface in the plane" |
 | `g` in squared gradient mode searched in the wrong direction, so the squared gradient could go up instead of down | `1fa26e8` |
 | `full_gravity_method` always gave 0, so it added no gravity to the energy. It now gives the same value as built-in gravity | `82c37e8` |
 | `stability_test` could print wrong ratios, with no message, on surfaces with fixed or constrained vertices (1.0 instead of 4.53 on `quadm.fe`) | `0ed54de` |

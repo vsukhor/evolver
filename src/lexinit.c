@@ -1594,6 +1594,14 @@ define_exit:
 
   /* see that all forward declarations resolved */
   check_forwards();
+
+  /* toggles that need the normal of a surface, as their commands check */
+  if ( effective_area_flag &&
+         (SDIM > 3 || ((SDIM < 3) && (web.representation != STRING))) )
+    kb_error(2051,"effective_area only for dimension 3, or strings in the plane.\n",
+       DATAFILE_ERROR);
+  if ( normal_curvature_flag && (SDIM != 3) )
+    kb_error(2052,"Normal_curvature only for dimension 3.\n",DATAFILE_ERROR);
   
   /* set up gaussian quadrature */
   gauss_setup();

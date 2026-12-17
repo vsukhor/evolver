@@ -4453,7 +4453,8 @@ with effective_area.
 Evolver toggle command. In area normalization, the resistance factor to
 motion is taken to be only the projection of the vertex star area
 perpendicular to the motion. If squared mean curvature is being calculated,
-this projected area is used in calculating the curvature.
+this projected area is used in calculating the curvature. Only for dimension
+3, or for strings in the plane, since it needs the normal of a surface.
 
 
 <--------------------------------- efixed --------------------------------->

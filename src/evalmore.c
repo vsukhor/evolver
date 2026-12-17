@@ -4914,8 +4914,9 @@ skip: ;
       break;
 
     case EFFECTIVE_AREA_NODE:
-         if ( SDIM > 3 )
-         { sprintf(errmsg,"effective_area only for dimension 3.\n");
+         if ( SDIM > 3 || ((SDIM < 3) && (web.representation != STRING)) )
+         { /* needs the normal of a surface */
+           sprintf(errmsg,"effective_area only for dimension 3, or strings in the plane.\n");
            sprintf(errmsg+strlen(errmsg),"(source file %s, line %d)\n",
                  file_names[node->file_no],node->line_no);
            kb_error(2051,errmsg,RECOVERABLE);
