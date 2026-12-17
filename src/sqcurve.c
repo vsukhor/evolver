@@ -546,8 +546,9 @@ void sqcurve_force_end()
     /* vertex self-second derivatives */
     if ( mean_curv_int_flag ) /* unsquared curvature */
     { e = sqrt(SDIM_dot(vc->force,vc->force));
-      if ( e == 0.0 ) continue; /* no curvature */
-        for ( i = 0 ; i < SDIM ; i++ )
+      for ( i = 0 ; i < SDIM ; i++ )
+        if ( e == 0.0 ) f[i] = 0.0; /* no curvature */
+        else
           f[i] = part*SDIM_dot(vc->force,vc->deriv2[i])/e/2
                  + e*(3*ad[i] - part*vc->force[i])/vc->area/2;
     }
@@ -723,8 +724,9 @@ void sqcurve_force_end()
      if ( !(get_vattr(tailv) & (FIXED|BOUNDARY)) )
        { /* force on head due to curvature at tail */
           if ( mean_curv_int_flag )  /* unsquared curvature */
-             { if ( e1 == 0.0 ) break;
-               for ( i = 0 ; i < SDIM ; i++ )
+             { for ( i = 0 ; i < SDIM ; i++ )
+                 if ( e1 == 0.0 ) f[i] = 0.0; /* no curvature */
+                 else
                   f[i] = part1*SDIM_dot(vc1->force,ec->deriv2[i])/e1/2
                        + e1*(ec->deriv[1][i] + ec->aderiv[1][i]
                               - part1*ec->deriv[1][i])/vc1->area/2;
@@ -776,9 +778,12 @@ void sqcurve_force_end()
      if ( !(get_vattr(headv) & (FIXED|BOUNDARY)) )
        { /* force on tail due to curvature at head */
           if ( mean_curv_int_flag )  /* unsquared curvature */
-           { if ( e2 == 0.0 ) break;
-               for ( i = 0 ; i < SDIM ; i++ )
-               { f[i] = e2*(ec->deriv[0][i] + ec->aderiv[0][i]
+           { for ( i = 0 ; i < SDIM ; i++ )
+               { if ( e2 == 0.0 ) /* no curvature */
+                 { f[i] = 0.0;
+                   continue;
+                 }
+                 f[i] = e2*(ec->deriv[0][i] + ec->aderiv[0][i]
                              - part2*ec->deriv[0][i])/vc2->area/2;
                  for ( j = 0 ; j < SDIM ; j++ )
                    f[i] += part2*vc2->force[j]*ec->deriv2[j][i]/e2/2;
