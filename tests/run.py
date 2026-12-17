@@ -1651,6 +1651,55 @@ def simplex_fixed_case(exe, setup, count, fixed, edges=""):
     return r
 
 
+SIMPLEX_CONSTRAINED = """simplex_representation
+space_dimension 4
+surface_dimension 3
+constraint 1
+formula: x4 = 0.1*x1
+constraint 2
+formula: x1^2+x2^2+x3^2 = 1
+vertices
+1 0 0 0 0 constraint 1
+2 1 0 0 0.1 constraints 1 2
+3 0 1 0 0 constraints 1 2
+4 0 0 1 0.2 constraint 2
+5 -1 0.2 0.1 0.3 fixed
+edges
+1 2 3 5
+faces
+1 1 2 3 4
+2 1 3 5 4
+"""
+
+
+def simplex_constraint_case(exe, order):
+    """New Lagrange points of simplices must be on the constraints that the corners around
+    them share, as when refining, and stay on them."""
+    show = ("foreach vertex vv do "
+            'printf "@@{} %d %d %.12f %.12f %.12f %.12f\\n",vv.on_constraint 1,'
+            "vv.on_constraint 2,vv.x1,vv.x2,vv.x3,vv.x4\n").format
+    with tempfile.TemporaryDirectory(prefix="evmodel_") as tmp:
+        model = Path(tmp) / "simplex_constraint.fe"
+        model.write_text(SIMPLEX_CONSTRAINED)
+        r = evolver(exe, model, f"lagrange {order}\n{show('A')}m 0.01\ng 5\n{show('B')}")
+        refined = evolver(exe, model, f"r\n{show('A')}")
+    yield "survives", r.ended, r.why()
+    start, end, linear = ([[float(x) for x in line.split()] for line in
+                           re.findall(rf"@@{k} (.*)", out)]
+                          for k, out in (("A", r.out), ("B", r.out), ("A", refined.out)))
+    if order == 2:  # its points are those of the refined linear surface
+        yield "as_refined", len(start) > 5 and sorted(start) == sorted(linear), f"{start}"
+    else:
+        # order 3: corners, then points on edges 1-2 1-3, 2-4 3-4, 2-3, and centers of faces
+        found = [sum(v[:2] == k for v in start) for k in ([1, 0], [0, 1], [1, 1])]
+        yield "constrained", found == [1 + 4 + 1, 1 + 4 + 1, 2 + 2], f"{found}"
+    off = [v for v in start + end if v[0] and abs(v[5] - 0.1*v[2]) > 1e-6
+           or v[1] and abs(v[2]**2 + v[3]**2 + v[4]**2 - 1) > 1e-6]
+    yield "on_constraints", len(end) == len(start) > 5 and not off, f"{off}"
+    yield "moved", start != end, "g moved nothing"
+    return r
+
+
 TENSION_HESSIANS = {  # films without bodies, so that hessian does not convert them
     "free": """vertices
 1 0.1 0.2 0 fixed
@@ -1955,6 +2004,9 @@ def recovery_cases():
                     "raised": ("lagrange 2\nlagrange 3\n", 25, 12),
                     "edge": ("lagrange 2\n", 10, 6, "edges\n1 1 2 5\n")}.items():
         yield f"recovery/simplex_fixed_{name}", lambda exe, a=a: simplex_fixed_case(exe, *a)
+    for order in (2, 3):
+        yield (f"recovery/simplex_constraint_{order}",
+               lambda exe, n=order: simplex_constraint_case(exe, n))
     yield "recovery/simplex_converted", simplex_converted_case
     yield "recovery/simplex_converted_threads", lambda exe: simplex_converted_case(exe, ("-p3",))
     for metric in ("klein", "conformal"):

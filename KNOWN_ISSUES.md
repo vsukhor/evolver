@@ -133,7 +133,8 @@ In the quadratic model it uses only x and y, though the manual allows any dimens
 | In the simplex model, raising the Lagrange order, as with `lagrange 3` after `lagrange 2`, crashed. Any change of the order also kept the lock that the graphics window waits for | `5fbfc06` |
 | In the Lagrange simplex model, `hessian`, `hessian_seek` and `eigenprobe` crashed while `hessian_normal` was on, as it is by default | `423f528` |
 | `quadratic` crashed in the simplex model, or gave a wrong energy. Simplices have no quadratic form. It is now refused with ERROR 6113 | `90df6e2` |
-| Converting a simplex surface to the Lagrange model left the new points between fixed vertices free, so a fixed boundary moved away, with no message | "Keep fixed boundaries of Lagrange simplices" |
+| Converting a simplex surface to the Lagrange model left the new points between fixed vertices free, so a fixed boundary moved away, with no message | `e0dd05a` |
+| The same conversion left the new points off the constraints of the vertices around them | "Keep constraints of Lagrange simplices" |
 | `g` in squared gradient mode searched in the wrong direction, so the squared gradient could go up instead of down | `1fa26e8` |
 | `full_gravity_method` always gave 0, so it added no gravity to the energy. It now gives the same value as built-in gravity | `82c37e8` |
 | `stability_test` could print wrong ratios, with no message, on surfaces with fixed or constrained vertices (1.0 instead of 4.53 on `quadm.fe`) | `0ed54de` |

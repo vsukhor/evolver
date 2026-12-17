@@ -2237,6 +2237,41 @@ vertex_id baryhash_find(
   return NULLID;
 } // end baryhash_find()
 
+/***************************************************************************
+*
+* Function: set_simplex_constraints()
+*
+* Purpose: Put a new Lagrange point of a simplex on the constraints common to 
+*          the corners it lies between, as in refining.
+*/
+static void set_simplex_constraints(
+  vertex_id newv,
+  vertex_id *cornerv,  /* corners of simplex */
+  int *inx,   /* barycentric index of newv; 0 for corners not involved */
+  int dim     /* dimension of simplex */
+)
+{ conmap_t conmap[MAXCONPER];  /* for common */
+  conmap_t *map;
+  unsigned int k;
+  int i;
+
+  for ( i = 0 ; inx[i] == 0 ; i++ ) ; /* first corner involved */
+  map = get_v_constraint_map(cornerv[i]);
+  conmap[0] = 0;
+  for ( k = 1 ; k <= map[0] ; k++ )
+  { conmap_t con = map[k] & (conmap_t)CONMASK;
+
+    for ( i = 0 ; i <= dim ; i++ )
+      if ( inx[i] && !v_on_constraint(cornerv[i],con) ) break;
+    if ( i <= dim ) continue;
+    if ( conmap[0] >= MAXCONPER-1 )
+      kb_error(6114,"Too many common constraints for vertices of simplex.\n",
+        RECOVERABLE);
+    conmap[++conmap[0]] = con;
+  }
+  set_v_conmap(newv,conmap);
+} // end set_simplex_constraints()
+
 /************************************************************************
 *
 * Function: simplex_lagrange_to_lagrange()
@@ -2335,7 +2370,6 @@ void simplex_lagrange_to_lagrange(int l_order)
      for ( k = 0 ; k < new_fctrl ; k++ )
      { int fixed;
         vertex_id newv;
-        conmap_t conmap[MAXCONPER];  // for common
         newv = baryhash_find(dim+1,cornerv,inx,NULLID);
         if ( newv == NULLID )
         { newv = new_vertex(newx[k],f_id);  
@@ -2349,11 +2383,8 @@ void simplex_lagrange_to_lagrange(int l_order)
              if ( get_vattr(cornerv[i]) & BOUNDARY )    /* not working for torus */
                 kb_error(1819,"Can't do simplex Lagrange with boundaries yet.\n",
                   RECOVERABLE);
-             if ( get_vattr(cornerv[i]) & CONSTRAINT )    
-             { get_v_common_conmap(newv,cornerv[i],conmap,MAXCONPER);
-               set_v_conmap(newv,conmap);
-             }
           }
+          set_simplex_constraints(newv,cornerv,inx,dim);
           if ( fixed ) set_attr(newv,FIXED);
           if ( get_vattr(newv) & CONSTRAINT )
              project_v_constr(newv,ACTUAL_MOVE,RESET_ONESIDEDNESS);
@@ -2421,8 +2452,7 @@ void simplex_lagrange_to_lagrange(int l_order)
         vertex_id newv;
         newv = baryhash_find(dim+1,cornerv,inx,NULLID);
         if ( newv == NULLID )
-        { conmap_t conmap[MAXCONPER];
-          newv = new_vertex(newx[k],e_id);  
+        { newv = new_vertex(newx[k],e_id);  
           set_attr(newv,Q_MIDEDGE);
           set_vertex_edge(newv,e_id); 
           /* set common attributes */
@@ -2433,11 +2463,8 @@ void simplex_lagrange_to_lagrange(int l_order)
              if ( get_vattr(cornerv[i]) & BOUNDARY )    /* not working for torus */
                 kb_error(1820,"Can't do simplex Lagrange with boundaries yet.\n",
                   RECOVERABLE);
-             if ( get_vattr(cornerv[i]) & CONSTRAINT )    
-             { get_v_common_conmap(newv,cornerv[i],conmap,MAXCONPER);
-                set_v_conmap(newv,conmap);
-             }
           }
+          set_simplex_constraints(newv,cornerv,inx,dim);
           if ( fixed ) set_attr(newv,FIXED);
           if ( get_vattr(newv) & CONSTRAINT )
              project_v_constr(newv,ACTUAL_MOVE,RESET_ONESIDEDNESS);
