@@ -1564,6 +1564,29 @@ def k_vector_order_case(exe, method, order):
     return r
 
 
+def simplex_order_case(exe, setup, order, args=()):
+    """Changing the Lagrange order of a simplex model in steps must give the same as going
+    there from the linear model, with the totals up to date at once."""
+    show = ('printf "@@ST {} %.17g %.17g\\n",total_energy,sum(vertex,x+2*y+3*z)\n').format
+    runs = []
+    for first in (setup, ""):
+        with tempfile.TemporaryDirectory(prefix="evmodel_") as tmp:
+            model = Path(tmp) / "simplex_order.fe"
+            model.write_text("simplex_representation\nspace_dimension 4\nsurface_dimension 3\n"
+                             + SIMPLEX_PAIR)
+            r = evolver(exe, model, f"{first}lagrange {order}\n{show('start')}recalc\n"
+                        f"{show('recalc')}m 0.01\ng 3\n{show('moved')}", args)
+        runs.append(r)
+    r, direct = runs
+    yield "survives", r.ended, r.why()
+    yield "up_to_date", *close(r.state("start"), r.state("recalc"), 1e-12)
+    start, moved = (direct.state(k) or [0, 0] for k in ("start", "moved"))
+    yield "reference_usable", abs(start[0] - moved[0]) > 1e-3, f"{start}, {moved}"
+    for step in ("start", "moved"):
+        yield step, *close(r.state(step), direct.state(step), 1e-9)
+    return r
+
+
 TENSION_HESSIANS = {  # films without bodies, so that hessian does not convert them
     "free": """vertices
 1 0.1 0.2 0 fixed
@@ -1851,6 +1874,10 @@ def recovery_cases():
         for order in (0, 1, 2):
             yield (f"recovery/k_vector_order_{method.split('_')[0]}_{order}",
                    lambda exe, a=(method, order): k_vector_order_case(exe, *a))
+    for name, a in {"raised": ("lagrange 2\n", 3), "from_one": ("lagrange 1\n", 3),
+                    "lowered": ("lagrange 4\n", 2),
+                    "threads": ("lagrange 2\n", 4, ("-p3",))}.items():
+        yield f"recovery/simplex_order_{name}", lambda exe, a=a: simplex_order_case(exe, *a)
     yield "recovery/simplex_converted", simplex_converted_case
     yield "recovery/simplex_converted_threads", lambda exe: simplex_converted_case(exe, ("-p3",))
     for metric in ("klein", "conformal"):

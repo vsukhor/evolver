@@ -46,11 +46,16 @@ In the quadratic model it uses only x and y, though the manual allows any dimens
 
 ### The Lagrange simplex model crashes with some commands
 
-- `hessian`, `hessian_seek` and `eigenprobe`, while `hessian_normal` is on, as it is by
-  default.
-- A change to a higher Lagrange order, as `lagrange 3` after `lagrange 1` or `lagrange 2`.
+`hessian`, `hessian_seek` and `eigenprobe` crash while `hessian_normal` is on, as it is by
+default.
 
-**Workaround:** use `hessian_normal off`. To raise the order, go back to `linear` first.
+**Workaround:** use `hessian_normal off`.
+
+### Converting a simplex surface to the Lagrange model frees its boundary
+
+The new points between fixed vertices are not fixed, so the boundary moves away in `g`.
+
+**Workaround:** fix the points yourself with `set vertex[...] fixed`.
 
 ### Not checked, or not settled
 
@@ -137,7 +142,8 @@ In the quadratic model it uses only x and y, though the manual allows any dimens
 | In the simplex model, edges of more than two vertices lost their second vertex when the datafile was read, and were refined and dumped that way | `b9dd8a9` |
 | Simplex models with edges could not be converted to the Lagrange model. ERROR 1369 left them half converted | `88b4ea6` |
 | `edge_k_vector_integral` used the code for faces, so it crashed in models without faces, and elsewhere its values and forces were wrong. It had a Hessian only in the Lagrange model | `d14acb7` |
-| With a `k_vector_order` other than the dimension of the elements, `edge_k_vector_integral` and `simplex_k_vector_integral` gave wrong values without a message, or could crash. This is now refused with ERROR 6111 | "Refuse a wrong k_vector_order" |
+| With a `k_vector_order` other than the dimension of the elements, `edge_k_vector_integral` and `simplex_k_vector_integral` gave wrong values without a message, or could crash. This is now refused with ERROR 6111 | `53b86e2` |
+| In the simplex model, raising the Lagrange order, as with `lagrange 3` after `lagrange 2`, crashed. Any change of the order also kept the lock that the graphics window waits for | "Prepare simplices for a new Lagrange order" |
 | `g` in squared gradient mode searched in the wrong direction, so the squared gradient could go up instead of down | `1fa26e8` |
 | `full_gravity_method` always gave 0, so it added no gravity to the energy. It now gives the same value as built-in gravity | `82c37e8` |
 | `stability_test` could print wrong ratios, with no message, on surfaces with fixed or constrained vertices (1.0 instead of 4.53 on `quadm.fe`) | `0ed54de` |

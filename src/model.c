@@ -255,13 +255,15 @@ static int change_lagrange_order(int l_order)
     mpi_model(l_order,LAGRANGE);
 #endif
 
+  if ( web.representation == SIMPLEX )
+  { simplex_lagrange_to_lagrange(l_order);  /* does its own mutex */
+    return 1; 
+  }
+
   ENTER_GRAPH_MUTEX;
 
   bezier_refine_1d_init(l_order);
   bezier_refine_2d_init(l_order);
-
-  if ( web.representation == SIMPLEX )
-  { simplex_lagrange_to_lagrange(l_order); return 0; }
 
   if ( web.representation == STRING )
   { new_ectrl = binom_coeff(l_order+web.dimension,web.dimension);
@@ -2461,6 +2463,7 @@ void simplex_lagrange_to_lagrange(int l_order)
   change_flag = 1;
   web_timestamp = top_timestamp = ++global_timestamp;
   web.headvnum = l_order;
+  setup_q_info();
 
   LEAVE_GRAPH_MUTEX;
 } // end simplex_lagrange_to_lagrange()
