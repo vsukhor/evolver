@@ -580,6 +580,7 @@ extern REAL simplex_vector_integral(QINFO);
 extern REAL simplex_vector_integral_grad(QINFO);
 extern REAL simplex_vector_integral_hess(QINFO);
 
+extern void check_k_vector_order (struct method_instance*,int);
 extern void simplex_k_vector_integral_init (QINT,struct method_instance*);
 extern REAL simplex_k_vector_integral(QINFO);
 extern REAL simplex_k_vector_integral_grad(QINFO);

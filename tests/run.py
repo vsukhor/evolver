@@ -1548,6 +1548,22 @@ def simplex_edges_lagrange_case(exe):
     return r
 
 
+def k_vector_order_case(exe, method, order):
+    """An order other than the dimension of the elements must be refused."""
+    count = (3 - order) * 3
+    with tempfile.TemporaryDirectory(prefix="evmodel_") as tmp:
+        model = Path(tmp) / "k_vector_order.fe"
+        model.write_text(f"quantity pr energy method {method} global\nk_vector_order {order}\n"
+                         "vector_integrand:\n" + "".join(f"q{i + 1}: {i}+x\n" for i in range(count))
+                         + "vertices\n1 0 0 0\n2 1 0 0\n3 0 1 0.3\nedges\n1 1 2\n2 2 3\n3 3 1\n"
+                         "faces\n1 1 2 3\n")
+        r = evolver(exe, model, "recalc\n")
+    right = order == (1 if method.startswith("edge") else 2)
+    yield "survives", r.ended, r.why()
+    yield ("accepted" if right else "refused"), ("ERROR 6111" in r.out) != right, r.out[:300]
+    return r
+
+
 TENSION_HESSIANS = {  # films without bodies, so that hessian does not convert them
     "free": """vertices
 1 0.1 0.2 0 fixed
@@ -1831,6 +1847,10 @@ def recovery_cases():
                     "lagrange": ("lagrange 2\n",)}.items():
         yield (f"recovery/edge_k_vector_simplex_{name}",
                lambda exe, a=a: simplex_edge_k_vector_case(exe, *a))
+    for method in ("edge_k_vector_integral", "simplex_k_vector_integral"):
+        for order in (0, 1, 2):
+            yield (f"recovery/k_vector_order_{method.split('_')[0]}_{order}",
+                   lambda exe, a=(method, order): k_vector_order_case(exe, *a))
     yield "recovery/simplex_converted", simplex_converted_case
     yield "recovery/simplex_converted_threads", lambda exe: simplex_converted_case(exe, ("-p3",))
     for metric in ("klein", "conformal"):

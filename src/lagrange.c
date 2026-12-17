@@ -1007,6 +1007,7 @@ void edge_k_vector_integral_init(
      kb_error(6110,
        "edge_k_vector_integral method cannot do the QUADRATIC simplex model.\n",
         RECOVERABLE);
+  check_k_vector_order(mi,(web.representation == STRING) ? 1 : web.dimension-1);
 } // end edge_k_vector_integral_init()
 
 /*********************************************************************

@@ -1784,6 +1784,28 @@ For edges, see edge_k_vector_integral_all() in lagrange.c.
 REAL simplex_k_vector_integral_all(struct qinfo*,int);
 /*********************************************************************
 *
+* function: check_k_vector_order()
+*
+* purpose:  Check that the order of a k-vector method is the dimension of 
+*           its elements. The number of integrand components read depends 
+*           on the order, so others would read past the integrand.
+*
+*/
+
+void check_k_vector_order(
+  struct method_instance *mi,
+  int dim  /* dimension of element */
+)
+{
+  if ( mi->vec_order != dim )
+  { sprintf(errmsg,"Method %s: k_vector_order is %d, should be %d here.\n",
+       mi->name,mi->vec_order,dim);
+    kb_error(6111,errmsg,RECOVERABLE);
+  }
+} // end check_k_vector_order()
+
+/*********************************************************************
+*
 * function: simplex_k_vector_integral_init()
 *
 * purpose:  Check illegalities
@@ -1798,6 +1820,8 @@ void simplex_k_vector_integral_init(
   if ( web.modeltype == QUADRATIC ) 
      kb_error(1553,"simplex_k_vector_integral method not for QUADRATIC model.\n",
         RECOVERABLE);
+  if ( web.representation != STRING )  /* facets there get their own error */
+    check_k_vector_order(mi,web.dimension);
 } // end simplex_k_vector_integral_init()
 
 /*********************************************************************
