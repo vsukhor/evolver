@@ -113,9 +113,47 @@ void area_hessian(
 
 /********************************************************************
 *
+* function: edge_tension_hessian()
+*
+* purpose: add derivatives of the energy due to the tension of one edge
+*
+*/
+
+static void edge_tension_hessian(
+  edge_id e_id,
+  REAL density,
+  REAL **first,
+  REAL ****second
+)
+{ REAL side[MAXCOORD];
+  REAL len;
+  int i,j;
+
+  get_edge_side(e_id,side);
+  len = sqrt(SDIM_dot(side,side));
+  if ( len == 0.0 ) return;
+
+  for ( i = 0 ; i < SDIM ; i++ )
+  { REAL g = density*side[i]/len;
+    first[0][i] -= g;
+    first[1][i] += g;
+    if ( hess_flag )
+      for ( j = 0 ; j < SDIM ; j++ )
+      { REAL h = density*((i==j) - side[i]*side[j]/len/len)/len;
+        second[0][0][i][j] += h;
+        second[1][1][i][j] += h;
+        second[0][1][i][j] -= h;
+        second[1][0][i][j] -= h;
+      }
+  }
+} /* end edge_tension_hessian() */
+
+/********************************************************************
+*
 * function: edge_energy_hessian()
 *
-* purpose:  edge constraint hessian
+* purpose:  hessian of the energy of edges: constraint integrals, and
+*           tension in the soapfilm model (strings use quantities)
 *
 */
 
@@ -135,7 +173,13 @@ void edge_energy_hessian(
         struct hess_verlist *v[MAXCOORD];
         vertex_id *v_id = get_edge_vertices(e_id);
 
-        if ( ! get_e_constraint_map(e_id)[0] ) continue;
+        REAL density = (web.representation == SOAPFILM) ?
+                             get_edge_density(e_id) : 0.0;
+
+        /* an edge from a vertex to itself around a torus has fixed length */
+        if ( equal_id(v_id[0],v_id[1]) ) density = 0.0;
+
+        if ( !get_e_constraint_map(e_id)[0] && (density == 0.0) ) continue;
 
         for ( i = 0 ; i < 2 ; i++ )
           v[i] = get_vertex_vhead(v_id[i]);
@@ -144,6 +188,8 @@ void edge_energy_hessian(
         memset((char*)second[0][0][0],0,sizeof(REAL)*2*2*MAXCOORD*MAXCOORD);
 
         edge_constr_hessian(S,e_id,first,second);
+        if ( density != 0.0 )
+          edge_tension_hessian(e_id,density,first,second);
     
         /* first derivatives on right hand side */
         for ( i = 0 ; i < 2 ; i++ )

@@ -1325,6 +1325,98 @@ def simplex_converted_case(exe, args=()):
     return runs["converted"]
 
 
+TENSION_HESSIANS = {  # films without bodies, so that hessian does not convert them
+    "free": """vertices
+1 0.1 0.2 0 fixed
+2 -0.3 0.4 0.1 fixed
+3 -0.2 -0.3 0
+4 0.4 -0.1 0.2 fixed
+edges
+1 1 2
+2 2 3
+3 3 4
+4 4 1
+5 1 3
+faces
+1 1 2 -5
+2 5 3 4
+""",
+    "constraint": """constraint 1
+formula: x^2 + y^2 = 1
+vertices
+1 1 0 0 constraint 1
+2 0 1 0.2 constraint 1
+3 0 0.8 1 fixed
+4 0.9 0 1.3 fixed
+edges
+1 1 2 constraint 1
+2 2 3
+3 3 4
+4 4 1
+faces
+1 1 2 3 4
+""",
+    "boundary": """boundary 1 parameters 1
+x1: cos(p1)
+x2: sin(p1)
+x3: 0.1*p1
+vertices
+1 0.1 boundary 1
+2 1.5 boundary 1
+3 0 0.8 1 fixed
+4 0.9 0 1.3 fixed
+edges
+1 1 2 boundary 1
+2 2 3
+3 3 4
+4 4 1
+faces
+1 1 2 3 4
+""",
+    "torus": """torus
+periods
+1 0 0
+0 1 0
+0 0 1
+vertices
+1 0.9 0.1 0.2 fixed
+2 0.4 0.3 0.1 fixed
+3 0.5 0.8 0.4 fixed
+4 0.1 0.7 0.9 fixed
+edges
+1 1 2 + * *
+2 2 3 * * *
+3 3 1 - * *
+4 3 4 * * *
+5 4 1 - * *
+faces
+1 1 2 3
+2 -3 4 5
+""",
+}
+
+
+def tension_hessian_case(exe, text):
+    """hessian must move a film whose edges have tension the same before and after
+    converting to named quantities."""
+    show = ('recalc\nprintf "@@ST {} %.17g %.17g\\n",total_energy,'
+            "sum(vertex,x+2*y+3*z)\n").format
+    runs = []
+    for convert in ("", "convert_to_quantities\n"):
+        with tempfile.TemporaryDirectory(prefix="evmodel_") as tmp:
+            model = Path(tmp) / "tension.fe"
+            model.write_text(text)
+            r = evolver(exe, model, "r\nset edge tension 0.3 where id % 3 == 0\ng 5\n" + convert
+                        + show("start") + "hessian\n" + show("one") + "hessian\n" + show("two"))
+        yield ("converted" if convert else "plain") + "_survives", r.ended, r.why()
+        runs.append(r)
+    start, one = (runs[1].state(k) or [0, 0] for k in ("start", "one"))
+    yield "moved", abs(start[1] - one[1]) > 1e-5, f"{start}, {one}"
+    for step in ("start", "one", "two"):
+        yield step, *close(runs[0].state(step), runs[1].state(step), 1e-8)
+    return runs[0]
+
+
 # Commands that change a tension or density, with the energy that they should lead to.
 FILM = "sum(facet,area*{})".format
 DENSITY_CHANGES = {
@@ -1492,6 +1584,9 @@ def recovery_cases():
                               ("threads", "", ("-p4",))):
         yield (f"recovery/edge_tension_{name}",
                lambda exe, a=(setup, args): edge_tension_case(exe, *a))
+    for name, text in TENSION_HESSIANS.items():
+        yield (f"recovery/tension_hessian_{name}",
+               lambda exe, t=text: tension_hessian_case(exe, t))
     yield "recovery/simplex_converted", simplex_converted_case
     yield "recovery/simplex_converted_threads", lambda exe: simplex_converted_case(exe, ("-p3",))
     for metric in ("klein", "conformal"):
