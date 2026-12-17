@@ -117,9 +117,6 @@ def energy(label):
 def evolver(exe, model, script, args=(), timeout=60, prepend="", path=None):
     """prepend goes before the datafile's own text; path overrides EVOLVERPATH."""
     with tempfile.TemporaryDirectory(prefix="evtest_") as tmp:
-        # crystal.fe asks for octa.wlf but the file ships as OCTA.WLF.
-        if (SAMPLES / "OCTA.WLF").exists():
-            shutil.copy(SAMPLES / "OCTA.WLF", Path(tmp) / "octa.wlf")
         (Path(tmp) / Path(model).name).write_bytes(prepend.encode() + Path(model).read_bytes())
         env = dict(os.environ, EVOLVERPATH=path or str(SAMPLES),
                    ASAN_OPTIONS="detect_leaks=0:halt_on_error=0",
@@ -638,6 +635,15 @@ def string_torus_case(exe):
     return r
 
 
+def crystal_case(exe):
+    """crystal.fe must find its Wulff vectors, also where file names are case sensitive."""
+    r = evolver(exe, SAMPLES / "crystal.fe", "g 5\n" + state("end"))
+    yield "survives", r.ended, r.why()
+    errors = re.findall(r"ERROR.*", r.out)
+    yield "no_errors", not errors and r.state("end") is not None, str(errors[:2])
+    return r
+
+
 STABILITY = {  # name: (model, commands that leave one vertex free to move)
     "fixed": (SAMPLES / "cube.fe", "r\nset vertex fixed where id != 5\n"),
     "constraint": (FIXTURES / "drop_constraint.fe", "r\nset vertex fixed where id != 1\n"),
@@ -703,6 +709,7 @@ def recovery_cases():
         yield f"recovery/string_facet_{name}", lambda exe, s=setup: string_facet_case(exe, s)
     yield "recovery/string_facet_load", string_facet_load_case
     yield "recovery/string_torus", string_torus_case
+    yield "recovery/sample_crystal", crystal_case
     for name, setup in FULL_GRAVITY_MODELS.items():
         yield f"recovery/full_gravity_{name}", lambda exe, s=setup: full_gravity_case(exe, s)
     for name, args in STABILITY.items():

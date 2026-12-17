@@ -9,13 +9,6 @@ were not affected.
 
 ## Open
 
-### `fe/crystal.fe` does not load on Linux
-
-It asks for `octa.wlf`, but the file is named `OCTA.WLF`, and Linux file names are case
-sensitive. The errors are 1386 and 1325.
-
-**Workaround:** copy `fe/OCTA.WLF` to `fe/octa.wlf`.
-
 ### `stress_integral` crashes while loading
 
 This happens when it is defined with nothing but a scalar integrand, with or without `-p`.
@@ -74,7 +67,7 @@ It reads a third coordinate that does not exist, so its value is arbitrary.
 | `longj` did not recalculate, so `total_energy` and other totals stayed out of date until the next `recalc` | `6ece24a` |
 | The squared gradient ignored fixed volumes and quantities, so it did not reach zero at equilibrium (4.82 instead of about 0 on the cube). `hessian_seek`, and `S` in `hessian_menu`, minimized the wrong quantity in this mode, and wrong body pressures were stored | `7536c78` |
 | The same remained where vertices can move along a boundary | `47c9cf8` |
-| `g` in squared gradient mode searched in the wrong direction, so the squared gradient could go up instead of down | "Fix g in squared gradient mode" |
+| `g` in squared gradient mode searched in the wrong direction, so the squared gradient could go up instead of down | `1fa26e8` |
 | `full_gravity_method` always gave 0, so it added no gravity to the energy. It now gives the same value as built-in gravity | `82c37e8` |
 | `stability_test` could print wrong ratios, with no message, on surfaces with fixed or constrained vertices (1.0 instead of 4.53 on `quadm.fe`) | `0ed54de` |
 | With `approximate_curvature`, vertices on boundaries moved by the wrong amount | `02643f2` |
@@ -106,7 +99,7 @@ All fixed in `be8e2c4`.
 | `approximate_curvature` on string models with constraints | `02643f2` |
 | `approximate_curvature` on simplex models; now refused with ERROR 6100 | `02643f2` |
 | `facet_area` and other facet methods in a string model with faces; now refused with ERROR 5996. They cannot work there, because such a face has no surface | `5271499` |
-| `g` in squared gradient mode stopped with ERROR 3004 if a volume or quantity was fixed. With `runge_kutta on` or optimizing parameters it could crash | "Fix g in squared gradient mode" |
+| `g` in squared gradient mode stopped with ERROR 3004 if a volume or quantity was fixed. With `runge_kutta on` or optimizing parameters it could crash | `1fa26e8` |
 | `full_gravity_method` without `convert_to_quantities`; it failed in some runs only | `82c37e8` |
 | `help`, when `doc/` is on `EVOLVERPATH` | `d0e7e18` |
 
@@ -118,6 +111,12 @@ All fixed in `be8e2c4`.
 | File names of about 1000 characters, long `EVOLVERPATH` entries, long `#include` names and long `help` keywords overflowed buffers. Names that cannot fit are now refused | `ea4ae92` |
 | Reads just before a buffer: for any datafile name without a directory, and for empty command text | `ea4ae92`, `555a952` |
 | `approximate_curvature` used more and more memory during a long `g` | `02643f2` |
+
+### Samples
+
+| Problem | Commit |
+|---|---|
+| `fe/crystal.fe` did not load on Linux, because it asked for `octa.wlf` and the file is named `OCTA.WLF` | "Fix crystal.fe on Linux" |
 
 ### Building
 
