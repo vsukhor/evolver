@@ -603,6 +603,15 @@ typedef int DY_OFFSET ;
 #include <pthread.h>
 #endif
 
+/* for scratch variables that each thread needs its own copy of */
+#if defined(WINTHREADS)
+#define THREAD_LOCAL __declspec(thread)
+#elif defined(PTHREADS)
+#define THREAD_LOCAL __thread
+#else
+#define THREAD_LOCAL
+#endif
+
 /* Evolver header files */
 #ifdef __cplusplus
 extern "C" {

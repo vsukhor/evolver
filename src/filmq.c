@@ -194,6 +194,11 @@ skip_from_metric:
 
   if ( mode == AREA_ONLY ) return;
 
+#ifdef THREADS
+  if ( threadflag )
+    GET_THREAD_DATA->total_area += energy;
+  else
+#endif
   binary_tree_add(web.total_area_addends,energy);
      
   /* apportion area to vertices and midpoints to scale motion */
@@ -221,6 +226,11 @@ skip_from_metric:
        energy -= u*get_body_density(b_id)*web.grav_const;
   }
 
+#ifdef THREADS
+  if ( threadflag )
+    GET_THREAD_DATA->total_energy += energy;
+  else
+#endif
   web.total_energy = web.total_energy + energy;
 
 }  /* end facet_energy_q() */
@@ -512,12 +522,7 @@ REAL q_facet_tension_q(struct qinfo *f_info)
   value /= 2; /* triangle factor */
   if ( quantities_only_flag )
   { set_facet_area(f_info->id,value);
-#ifdef SHARED_MEMORY
-     if ( nprocs > 1 ) 
-      proc_total_area[GET_THREAD_ID] += value;
-     else
-#endif
-     binary_tree_add(web.total_area_addends,value);
+     add_total_area(value);
   }
   if ( METH_INSTANCE(f_info->method)->flags & USE_DENSITY )
       value *= get_facet_density(f_info->id);
@@ -683,12 +688,7 @@ REAL q_facet_tension_uq(struct qinfo *f_info)
   value = sqrt(value)/2;
   if ( quantities_only_flag )
   { set_facet_area(f_info->id,value);
-#ifdef SHARED_MEMORY
-     if ( nprocs > 1 ) 
-      proc_total_area[GET_THREAD_ID] += value;
-     else
-#endif
-     binary_tree_add(web.total_area_addends,value);
+     add_total_area(value);
   }
 
   if ( METH_INSTANCE(f_info->method)->flags & USE_DENSITY )

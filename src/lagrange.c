@@ -54,12 +54,7 @@ REAL lagrange_edge_tension_value(struct qinfo *e_info)
   value /= factorial[dim]; /* triangle factor */
   if ( METH_INSTANCE(e_info->method)->flags & DEFAULT_INSTANCE )
   { set_edge_length(e_info->id,value);
-#ifdef SHARED_MEMORY
-     if ( nprocs > 1 ) 
-      proc_total_area[GET_THREAD_ID] += value;
-     else
-#endif
-     binary_tree_add(web.total_area_addends,value);
+     add_total_area(value);
   }
   if ( METH_INSTANCE(e_info->method)->flags & USE_DENSITY )
       value *= get_edge_density(e_info->id);
@@ -266,12 +261,7 @@ REAL lagrange_facet_tension_value(struct qinfo *f_info)
   value /= factorial[dim]; /* triangle factor */
   if ( METH_INSTANCE(f_info->method)->flags & DEFAULT_INSTANCE )
   { set_facet_area(f_info->id,value);
-#ifdef SHARED_MEMORY
-     if ( nprocs > 1 ) 
-      proc_total_area[GET_THREAD_ID] += value;
-     else
-#endif
-     binary_tree_add(web.total_area_addends,value);
+     add_total_area(value);
   }
   if ( METH_INSTANCE(f_info->method)->flags & USE_DENSITY )
       value *= get_facet_density(f_info->id);

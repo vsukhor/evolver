@@ -1460,7 +1460,6 @@ REAL facet_general_value(struct qinfo *f_info)
   if ( web.modeltype == LAGRANGE )
      return facet_general_value_lagr(f_info);
 
-  facet_general_flag = 1;
 
   for ( m = 0 ; m < gauss2D_num ; m++ )
   { for ( k = 0 ; k < SDIM ; k++ ) z[k] = f_info->gauss_pt[m][k]; 
@@ -1470,7 +1469,6 @@ REAL facet_general_value(struct qinfo *f_info)
     z[2*SDIM] = m; /* kludge for attr interpolation. */
     value += gauss2Dwt[m]*eval(mi->expr[0],z,f_info->id,NULL);
   }
-  facet_general_flag = 0;
   return value/web.simplex_factorial;  /* triangle factor */
 } // end facet_general_value()
 
@@ -1495,7 +1493,6 @@ REAL facet_general_grad(struct qinfo *f_info)
   if ( web.modeltype == LAGRANGE )
      return facet_general_grad_lagr(f_info);
 
-  facet_general_flag = 1;
   for ( m = 0 ; m < gauss2D_num ; m++ )
   { 
      REAL coeff = gauss2Dwt[m]/web.simplex_factorial; 
@@ -1518,7 +1515,6 @@ REAL facet_general_grad(struct qinfo *f_info)
          }
       }
   }
-  facet_general_flag = 0;
   return value; 
 } // end facet_general_grad()
  
@@ -1544,7 +1540,6 @@ REAL facet_general_hess(struct qinfo *f_info)
   if ( web.modeltype == LAGRANGE )
      return facet_general_hess_lagr(f_info);
 
-  facet_general_flag = 1;
   for ( m = 0 ; m < gauss2D_num ; m++ )
   { 
      REAL coeff = gauss2Dwt[m]/web.simplex_factorial;
@@ -1610,7 +1605,6 @@ REAL facet_general_hess(struct qinfo *f_info)
             f_info->hess[k][kk][j][J] += coeff*sum;
          }
   }
-  facet_general_flag = 0;
   return value; 
 } // end facet_general_hess()
 
@@ -1636,7 +1630,6 @@ REAL facet_general_value_lagr(struct qinfo *f_info)
   REAL *normal = z+SDIM;
   struct method_instance *mi = METH_INSTANCE(f_info->method);
 
-  facet_general_flag = 1;
   for ( m = 0 ; m < gl->gnumpts ; m++ )
   { for ( k = 0 ; k < SDIM ; k++ ) z[k] = f_info->gauss_pt[m][k]; 
     cross_prod(f_info->sides[m][0],f_info->sides[m][1],normal);
@@ -1645,7 +1638,6 @@ REAL facet_general_value_lagr(struct qinfo *f_info)
     z[2*SDIM] = m; /* kludge for attr interpolation. */
     value += gl->gausswt[m]*eval(mi->expr[0],z,f_info->id,NULL);
   }
-  facet_general_flag = 0;
   return value/web.simplex_factorial; 
 } // end facet_general_value_lagr()
 
@@ -1669,7 +1661,6 @@ REAL facet_general_grad_lagr(struct qinfo *f_info)
   REAL *normal = z+SDIM;
   struct method_instance *mi = METH_INSTANCE(f_info->method);
 
-  facet_general_flag = 1;
   for ( m = 0 ; m < gl->gnumpts ; m++ )
   { 
      REAL coeff = gl->gausswt[m]/web.simplex_factorial;
@@ -1692,7 +1683,6 @@ REAL facet_general_grad_lagr(struct qinfo *f_info)
          }
       }
   }
-  facet_general_flag = 0;
   return value; 
 } // end facet_general_grad_lagr()
 
@@ -1717,7 +1707,6 @@ REAL facet_general_hess_lagr(struct qinfo *f_info)
   REAL *normal = z+SDIM;
   struct method_instance *mi = METH_INSTANCE(f_info->method);
 
-  facet_general_flag = 1;
   for ( m = 0 ; m < gl->gnumpts ; m++ )
   { 
      REAL coeff = gl->gausswt[m]/web.simplex_factorial;
@@ -1784,7 +1773,6 @@ REAL facet_general_hess_lagr(struct qinfo *f_info)
             f_info->hess[k][kk][j][J] += coeff*sum;
          }
   }
-  facet_general_flag = 0;
   return value; 
 } // end facet_general_hess_lagr()
 
@@ -1832,7 +1820,6 @@ REAL facet_general_hi_d_value(struct qinfo *f_info)
   REAL sign = (get_fattr(f_info->id) & NEGBOUNDARY) ? -1.0 : 1.0;
   struct method_instance *mi = METH_INSTANCE(f_info->method);
 
-  facet_general_flag = 1;
 
   for ( m = 0 ; m < gauss2D_num ; m++ )
   { REAL **s = f_info->sides[m];
@@ -1844,7 +1831,6 @@ REAL facet_general_hi_d_value(struct qinfo *f_info)
     z[SDIM+(SDIM*(SDIM-1))/2] = m; /* kludge for attr interpolation. */
     value += gauss2Dwt[m]*eval(mi->expr[0],z,f_info->id,NULL);
   }
-  facet_general_flag = 0;
   return value/web.simplex_factorial;  /* triangle factor */
 } // end facet_general_hi_d_value()
 
@@ -1865,7 +1851,6 @@ REAL facet_general_hi_d_grad(struct qinfo *f_info)
   REAL sign = (get_fattr(f_info->id) & NEGBOUNDARY) ? -1.0 : 1.0;
   struct method_instance *mi = METH_INSTANCE(f_info->method);
 
-  facet_general_flag = 1;
   for ( m = 0 ; m < gauss2D_num ; m++ )
   { REAL **gpd = gpolypartial[m];
     REAL coeff = gauss2Dwt[m]/web.simplex_factorial; 
@@ -1892,7 +1877,6 @@ REAL facet_general_hi_d_grad(struct qinfo *f_info)
          }
       }
   }
-  facet_general_flag = 0;
   return value; 
 } // end facet_general_hi_d_grad()
  
@@ -1987,7 +1971,6 @@ REAL facet_general_hi_d_hess(struct qinfo *f_info)
          }
      }
   }
-  facet_general_flag = 0;
   return value; 
 } // end facet_general_hi_d_hess()
 

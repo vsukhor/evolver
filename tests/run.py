@@ -197,7 +197,7 @@ def prepare(setup, steps):
     return f"r\nr\n{setup}\ng {steps}\n"
 
 
-def trapped_case(exe, name, setup, command, single_step):
+def trapped_case(exe, name, setup, command, single_step, args=()):
     model = FIXTURES / "trap_cube.fe"
     # The command has to push some vertex past the current top or bottom.
     for steps, direction in itertools.product((5, 3, 2, 1), (1, -1)):
@@ -207,7 +207,7 @@ def trapped_case(exe, name, setup, command, single_step):
                     + mark("CMD") + command + "\n" + state("after") + mark("CMDEND")
                     + "wall := 1000\nrecalc\n" + state("recalc")
                     + mark("CHECK") + "C\n" + mark("CHECKEND")
-                    + command + "\n" + state("retry"))
+                    + command + "\n" + state("retry"), args=args)
         if "ERROR 1264" in r.between("CMD", "CMDEND"):
             break
     else:
@@ -222,7 +222,8 @@ def trapped_case(exe, name, setup, command, single_step):
         ok, d = close(before[2:] if before else None, after[2:] if after else None, 1e-12)
         yield "coords_restored", ok, "vertex positions before vs after the error: " + d
     if single_step and name not in CARRIES_HISTORY:
-        clean = evolver(exe, model, prepare(setup, steps) + command + "\n" + state("clean"))
+        clean = evolver(exe, model, prepare(setup, steps) + command + "\n" + state("clean"),
+                        args=args)
         ok, d = close(clean.state("clean"), r.state("retry"), 1e-7)
         yield "retry_matches_clean", ok, "same command rerun vs never-failed run: " + d
     return r
@@ -644,7 +645,62 @@ def threads_case(exe, model, op, counts, repeats):
     return serial
 
 
+# Quantity methods, one or more for each way a method shares its work or uses
+# neighbouring elements. (datafile, modes) -> method and its integrand.
+SCALAR = "scalar_integrand: x^2+y*x+1\n"
+VECTOR = "vector_integrand:\nq1: x*y\nq2: y^2+x\nq3: z*x\n"
+METHODS = {
+    ("quantity_cube.fe", ("value", "gradient")): {
+        "vertex_scalar_integral": SCALAR, "edge_length": "", "edge_vector_integral": VECTOR,
+        "facet_area": "", "facet_scalar_integral": SCALAR, "facet_vector_integral": VECTOR,
+        "gravity_method": "", "dihedral_hooke": "", "sq_mean_curvature": "",
+        "star_perp_sq_mean_curvature": "", "facet_knot_energy": "",
+    },
+    ("quantity_string.fe", ("value", "gradient", "hessian")): {
+        "vertex_scalar_integral": SCALAR, "edge_length": "", "edge_scalar_integral": SCALAR,
+        "edge_vector_integral": VECTOR, "sqcurve_string": "", "knot_energy": "",
+    },
+}
+METHOD_OPS = {
+    "value": "",
+    "gradient": "m 0\nset probe energy\ng\n",  # scale 0: forces, but no motion
+    "hessian": "set probe energy\nhessian\n",
+}
+
+
+def method_case(exe, fixture, method, integrand, op, counts):
+    quantity = f"quantity probe info_only method {method} global\n{integrand}"
+    # Uneven weights, so that a wrong force or position at any one vertex shows.
+    script = METHOD_OPS[op] + ('printf "@@ST end %.17g %.17g %.17g\\n",probe.value,'
+                               "sum(vertex,x*(y+2)*(id%7)),"
+                               "sum(vertex,(v_force[1]+2*v_force[2]+3*v_force[3])*(id%7))\n"
+                               if op == "gradient" else
+                               'printf "@@ST end %.17g %.17g\\n",probe.value,'
+                               "sum(vertex,x*(y+2)*(id%7))\n")
+    serial = evolver(exe, FIXTURES / fixture, script, prepend=quantity)
+    err = re.search(r"ERROR:? \d+.*", serial.out)
+    if err or serial.state("end") is None:
+        yield "serial_usable", False, err.group(0) if err else serial.why()
+        return serial
+    bad = []
+    for n in counts:
+        r = evolver(exe, FIXTURES / fixture, script, args=[f"-p{n}"], prepend=quantity, timeout=20)
+        ok, d = close(serial.state("end"), r.state("end"), 1e-7)
+        if not (ok and r.ended):
+            bad.append(f"-p{n} {d if r.ended else r.why()}")
+    yield "matches_serial", not bad, "; ".join(bad)
+    return serial
+
+
 def threads_cases(counts, repeats):
+    for t in TRAPPED:
+        yield (f"threads/trap_{t[0]}",
+               lambda exe, a=t: trapped_case(exe, *a, args=[f"-p{max(counts)}"]))
+    for (fixture, ops), methods in METHODS.items():
+        for (method, integrand), op in itertools.product(methods.items(), ops):
+            kind = fixture[len("quantity_"):-len(".fe")]
+            yield (f"threads/method_{kind}_{method}/{op}",
+                   lambda exe, a=(fixture, method, integrand, op): method_case(exe, *a, counts))
     for model in sorted(SAMPLES.glob("*.fe")):
         for op in THREAD_OPS:
             yield (f"threads/{model.stem}/{op}",
@@ -668,14 +724,20 @@ def signatures(text):
     return found
 
 
+TSAN_MODELS = [  # model, setup
+    ("mound", ""), ("cube", ""), ("cat", ""), ("twointor", ""), ("quad", ""),
+    ("quadm", ""), ("knotty", ""), ("column", ""), ("metric", ""), ("slidestr", ""),
+    ("cube", "convert_to_quantities"), ("mound", "quadratic"),
+]
+
+
 def tsan_cases():
-    for model in ("mound", "cube", "cat", "twointor", "quad", "knotty", "column"):
-        for op, (script, _) in THREAD_OPS.items():
-            def case(exe, m=SAMPLES / f"{model}.fe", s=script):
-                r = evolver(exe, m, "r\n" + s, args=["-p4"], timeout=180)
-                yield "survives", r.ended, r.why()
-                return r
-            yield f"tsan/{model}/{op}", case
+    for (model, setup), (op, (script, _)) in itertools.product(TSAN_MODELS, THREAD_OPS.items()):
+        def case(exe, m=SAMPLES / f"{model}.fe", s=f"{setup}\nr\n{script}"):
+            r = evolver(exe, m, s, args=["-p4"], timeout=180)
+            yield "survives", r.ended, r.why()
+            return r
+        yield f"tsan/{model}{'_' + setup if setup else ''}/{op}", case
 
 
 # ---------------------------------------------------------------- reporting

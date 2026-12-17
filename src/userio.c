@@ -764,6 +764,9 @@ void kb_error(
   int i;
 
   if ( emsg == NULL ) emsg = "";  /* just in case */
+#ifdef THREADS
+  if ( thread_error(errnum,emsg,mode) ) return;
+#endif
   if ( emsg == errmsg ) { fullmsg = msg; size = msgmax; }
   else { fullmsg = errmsg; size = sizeof(errmsg); }
 

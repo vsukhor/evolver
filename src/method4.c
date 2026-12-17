@@ -2457,10 +2457,10 @@ REAL dihedral_hooke_grad(struct qinfo *e_info)
 *
 */
 
-static REAL Gtemp[6];
-static REAL Ltemp[6][6];
-static REAL Htemp[6][6];
-static int  Lcount;
+static THREAD_LOCAL REAL Gtemp[6];
+static THREAD_LOCAL REAL Ltemp[6][6];
+static THREAD_LOCAL REAL Htemp[6][6];
+static THREAD_LOCAL int  Lcount;
 void gradList(REAL,REAL,REAL,REAL,REAL,REAL);
 void LList(REAL*,REAL*,REAL*,REAL*,REAL*,REAL*);
 REAL *List(REAL,REAL,REAL,REAL,REAL,REAL);

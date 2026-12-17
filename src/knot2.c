@@ -182,8 +182,15 @@ void local_hooke_init(
   int mode, /* energy or gradient */
   struct method_instance *mi
 )
-{
-  int flag_var;
+{ int flag_var;
+
+  if ( threadflag )
+  { /* get edge lengths up to date, since many threads will use each */
+    edge_id e_id;
+    FOR_ALL_EDGES(e_id)
+      calc_edge(e_id);
+  }
+
   flag_var = lookup_global(HOOKE_FLAG_NAME);
   if ( flag_var < 0 ) /* missing, so add */
   { flag_var = add_global(HOOKE_FLAG_NAME);

@@ -12,8 +12,8 @@ modified.
 |---|---|
 | `recovery` | Makes a command fail after it has moved vertices, then checks that positions are restored, the reported energy is right, `C` is clean, and later commands work |
 | `asan` | Same cases, plus file names too long for the buffers, under AddressSanitizer and UBSan, looking only for crashes and memory errors |
-| `threads` | Every sample in `fe/` with `-p1,2,4,8` against the serial result |
-| `tsan` | Seven samples with `-p4` under ThreadSanitizer |
+| `threads` | With `-p1,2,4,8` against the serial result: every sample in `fe/`, and a selection of quantity methods. Also the injected errors of `recovery`, raised inside worker threads |
+| `tsan` | A selection of samples and models with `-p4` under ThreadSanitizer, looking for data races |
 
 To test other code, use `--src DIR` (another C source tree with the same file
 names; also give it its own `--build-dir`) or `--binary FILE` (an existing
@@ -26,9 +26,8 @@ executable; `recovery` and `threads` only).
 - `FIXED`: a listed failure that now passes. Exit status 1 until you remove its entry,
   so that it cannot come back unnoticed.
 
-Entries marked `intermittent` may pass or fail. **While `thread-races` is listed, the
-suite cannot notice new races**, because any sample can be affected by the existing
-ones. Remove that entry as soon as they are fixed.
+`known_issues.json` is empty now. An entry has an `id`, a `summary`, a list `match` of
+patterns for check names and, if the check only fails sometimes, `"intermittent": true`.
 
 ## How the awkward parts work
 
@@ -44,4 +43,5 @@ ones. Remove that entry as soon as they are fixed.
 ## Adding a case
 
 Add a line to `TRAPPED` (a command that moves vertices) or `CONTEXTS` (an error in some
-other setting) in `run.py`.
+other setting) in `run.py`. `TRAPPED` lines also run with threads. To compare another
+quantity method with and without threads, add it to `METHODS`.

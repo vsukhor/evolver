@@ -1382,7 +1382,10 @@ void calc_edge(edge_id e_id)
 
    } /* end switch */
  }
- set_edge_length(e_id,len);
+ /* Several threads may ask for the length of the same edge, so don't store
+    it when already right. */
+ if ( eptr(e_id)->length != len )
+   set_edge_length(e_id,len);
 } // end calc_edge()
 
 /************************************************************

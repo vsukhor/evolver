@@ -79,7 +79,10 @@ void facet_energy_l(
   det = ss*tt-st*st;
   if ( det > 0.0 ) energy = sqrt(det)/2;
   else energy = 0.0;
-  set_facet_area(f_id,energy);
+  /* Several threads may ask for the area of the same facet, so don't store
+     it when already right. */
+  if ( fptr(f_id)->area != energy )
+    set_facet_area(f_id,energy);
 
   if ( mode == AREA_ONLY ) return;
 

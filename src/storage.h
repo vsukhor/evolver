@@ -169,7 +169,7 @@ typedef unsigned int
 /* Note these use global permanent strings to store return string */
 /* so printf's with multiple names should use different ELNAMEs. */
 /* ELNAME is unsigned, SELNAME is signed */
-extern char elnames[10][30];
+extern THREAD_LOCAL char elnames[10][30];
 #ifdef MPI_EVOLVER
 #define ELNAME(id) (valid_id(id) ? (sprintf(elnames[0],"%d@%d",(int)((id)&OFFSETMASK)+1,id_task(id)),elnames[0]) : "")
 #define ELNAME1(id) (valid_id(id) ? (sprintf(elnames[1],"%d@%d",(int)((id)&OFFSETMASK)+1,id_task(id)),elnames[1]) : "")

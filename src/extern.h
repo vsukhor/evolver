@@ -235,7 +235,6 @@ extern struct macro  *macros;  /* dynamically allocated */
 extern int macro_count;  /* number of macros defined */
 extern char  *macro_subs;  /* string space for substitution strings */
 
-extern int facet_general_flag;
 extern REAL factorial[20];
 extern int everything_quantities_flag;  /* for pure quantity version, after conversion */
 extern int show_all_quantities;  /* to display default quantities also */
@@ -879,7 +878,7 @@ extern struct memhead *eternal_block_head;
 
 extern int tok;
 extern int unput_tok_count;  /* number of pushed-back tokens */
-extern int int_val;
+extern THREAD_LOCAL int int_val;
 extern REAL real_val;
 extern int attr_etype; /* for ATTRIBUTE parse */
 extern int subtype; /* for INDEXED_SUBTYPE parse */
@@ -1080,7 +1079,7 @@ extern int graphics_title3_global; /* id number for graphics_title3 in symbol ta
 extern char *msg;      /* for constructing user messages */
 extern int msgmax;     /* length allocated */
 #define ERRMSGSIZE 2000
-extern char errmsg[ERRMSGSIZE];  /* for error() routine */
+extern THREAD_LOCAL char errmsg[ERRMSGSIZE];  /* for error() routine */
 extern int suppress_erroutstring; /* to temporarily quiet erroutstring() */
 extern int  parse_error_flag;  /* set when parser hits error */
 extern int parse_errors;     /* for counting errors */
@@ -2103,6 +2102,7 @@ extern char lock_arena_name[]; /* for usinit() */
 /* for keeping multiprocessor force updates from conflicting */
 struct procforce { vertex_id v_id;
                    int next;  /* link */
+                   int qnum;  /* constrained quantity, or -1 for force */
                    REAL f[MAXCOORD];
                  };
 extern struct procforce *pforce;
@@ -2208,7 +2208,6 @@ extern int element_unlocks;
 #define TH_MOVE_VERTICES       9
 #define TH_CALC_FACET_VOLUME   10
 #define TH_CALC_EDGE_CON_VOLUME 11
-#define TH_EQUIANGULATE 12
 #define TH_VERTEX_AVERAGE 13
 #define TH_RAW_VERTEX_AVERAGE 14
 #define TH_RAWEST_VERTEX_AVERAGE 15
@@ -2263,6 +2262,7 @@ struct thread_data {  /* per thread data, pointed to by thread_data_key */
          element_id iteration_id;
          REAL total_energy;
          REAL total_area;
+         REAL euclidean_area;  /* for conformal metrics */
 
          /* stuff for single-stack-per-thread implementation of eval() */
          REAL *eval_stack;     /* stack start */
@@ -2296,12 +2296,16 @@ extern void * element_mutex_ptr;
 extern void * web_mutex_ptr;
 #define GET_THREAD_DATA ((struct thread_data *)pthread_getspecific(thread_data_key))
 #define LOCK_ELEMENT(id)  (threadflag ? mylock_element(id) : 0)
-#define UNLOCK_ELEMENT(id)  (threadflag ?  (elptr(id)->lock = 0) : 0)
+#define UNLOCK_ELEMENT(id)  (threadflag ? myunlock_element(id) : 0)
 #define LOCK_WEB  (threadflag ? ((pthread_mutex_trylock(web_mutex_ptr)==EBUSY)?\
            (pthread_mutex_lock(web_mutex_ptr),web_locks++): web_unlocks++ ): 0)
 #define UNLOCK_WEB  (threadflag ? pthread_mutex_unlock(web_mutex_ptr): 0)
 extern pthread_key_t thread_data_key;
 #define GET_THREAD_ID  (((struct thread_data*)(GET_THREAD_DATA))->worker_id)
+/* Stage numbers are how a worker tells the others how far it has got, so
+   everything done in a stage must be visible before its end is. */
+#define GET_THREAD_STAGE(th) __atomic_load_n(&(th)->stage,__ATOMIC_ACQUIRE)
+#define SET_THREAD_STAGE(th,n) __atomic_store_n(&(th)->stage,n,__ATOMIC_RELEASE)
 #endif
 
 #ifdef WINTHREADS
@@ -2321,7 +2325,10 @@ extern unsigned long thread_data_key;
 #define UNLOCK_ELEMENT(id)  (threadflag?myunlock_element(id):0)
 #define LOCK_WEB (threadflag?mylock_web():0)
 #define UNLOCK_WEB (threadflag?myunlock_web():0)
+#define GET_THREAD_STAGE(th) ((th)->stage)
+#define SET_THREAD_STAGE(th,n) ((th)->stage = (n))
 #endif
+#define THREAD_FAILED_STAGE 1000000  /* stage of worker that had an error */
 
 // for systems without threads activated
 extern struct thread_data default_thread_data;
@@ -2341,7 +2348,8 @@ extern int m_hess_mode;
 extern int m_rhs_mode;
 extern int m_type;
 extern int m_mode;
-extern REAL *m_rhs;
+extern REAL **m_rhs;  /* one for each worker */
+extern struct linsys *m_linsys; /* one for each worker */
 
 extern  double   cpu_speed;
 #if defined(_MSC_VER) && !defined(__BORLANDC__) && !(_IA64_==1)
@@ -2486,7 +2494,7 @@ extern long long int hessian_CHinvC_elapsed_time;
 
 #define THREAD_FOR_ALL_NEW(elementtype,action)                       \
 { element_id *idptr;                                                 \
-  int proc,nextproc;                                                 \
+  int proc,stage;                                                    \
   struct thread_stages_data *th;                                     \
   struct thread_data *data;                                          \
   int maxstage;                                                      \
@@ -2495,26 +2503,25 @@ extern long long int hessian_CHinvC_elapsed_time;
                                                                      \
   data = GET_THREAD_DATA;                                            \
   proc = data->worker_id;                                            \
-  nextproc = (proc == nprocs - 1) ? 0 : proc+1;                      \
   maxstage = (proc == 0) ? max_thread_stages+1 : max_thread_stages;  \
   th = thread_stages + proc;                                         \
                                                                      \
-  for ( th->stage = 0 ; th->stage < maxstage ; th->stage++ )         \
-  { /* wait for nextproc to reach same stage */                      \
-    while ( thread_stages[nextproc].stage < th->stage ) ;            \
+  for ( stage = 0 ; stage < maxstage ; stage++ )                     \
+  { thread_start_stage(proc,stage);                                  \
                                                                      \
     PROF_NOW(now);                                                   \
-    data->stagestart[th->stage] = now;                    \
+    data->stagestart[stage] = now;                                   \
                                                                      \
     /* do all elements in this stage */                              \
-    idptr = th->blocks[elementtype][th->stage];                      \
-    maxelnum = th->counts[elementtype][th->stage];                   \
+    idptr = th->blocks[elementtype][stage];                      \
+    maxelnum = th->counts[elementtype][stage];                   \
     for ( elnum = 0 ; elnum < maxelnum ; elnum++,idptr++ )           \
      action;                                                         \
                                                                      \
     PROF_NOW(now);                                                   \
-    data->stageend[th->stage] = now;                      \
+    data->stageend[stage] = now;                                     \
   }                                                                  \
+  thread_end_stages(proc,maxstage);                                  \
 }           
 
 /* end THREAD_FOR_ALL_NEW */
@@ -2525,7 +2532,7 @@ extern __int64 thread_launch_end;
 #else
 #define THREAD_FOR_ALL_NEW(elementtype,action)                       \
 { element_id *idptr;                                                 \
-  int proc,nextproc;                                                 \
+  int proc,stage;                                                    \
   struct thread_stages_data *th;                                     \
   struct thread_data *data;                                          \
   int maxstage;                                                      \
@@ -2533,21 +2540,20 @@ extern __int64 thread_launch_end;
                                                                      \
   data = GET_THREAD_DATA;                                            \
   proc = data->worker_id;                                            \
-  nextproc = (proc == nprocs - 1) ? 0 : proc+1;                      \
   maxstage = (proc == 0) ? max_thread_stages+1 : max_thread_stages;  \
   th = thread_stages + proc;                                         \
                                                                      \
-  for ( th->stage = 0 ; th->stage < maxstage ; th->stage++ )         \
-  { /* wait for nextproc to reach same stage */                      \
-    while ( thread_stages[nextproc].stage < th->stage ) ;            \
+  for ( stage = 0 ; stage < maxstage ; stage++ )                     \
+  { thread_start_stage(proc,stage);                                  \
                                                                      \
     /* do all elements in this stage */                              \
-    idptr = th->blocks[elementtype][th->stage];                      \
-    maxelnum = th->counts[elementtype][th->stage];                   \
+    idptr = th->blocks[elementtype][stage];                      \
+    maxelnum = th->counts[elementtype][stage];                   \
     for ( elnum = 0 ; elnum < maxelnum ; elnum++,idptr++ )           \
      action;                                                         \
                                                                      \
   }                                                                  \
+  thread_end_stages(proc,maxstage);                                  \
 }           
 /* end THREAD_FOR_ALL_NEW */
 

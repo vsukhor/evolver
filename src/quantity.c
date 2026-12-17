@@ -1350,6 +1350,23 @@ void make_el_list(int type  /* element type */ )
 
 /***********************************************************************
 *
+*  function: add_total_area()
+*
+*  purpose:  For methods to add to web.total_area.  With several threads,
+*            each has its own sum, combined by the caller of the threads.
+*/
+void add_total_area(REAL value)
+{
+#ifdef SHARED_MEMORY
+  if ( nprocs > 1 ) 
+    proc_total_area[GET_THREAD_ID] += value;
+  else
+#endif
+  binary_tree_add(web.total_area_addends,value);
+} // end add_total_area()
+
+/***********************************************************************
+*
 *  function: multi_calc_quants()
 *
 *  purpose:  calculate all values of quantities in parallel.
@@ -1373,13 +1390,6 @@ void multi_calc_quants(int type /* element type */)
 #ifdef THREADS
  long long int multi_calc_quants_elapsed_time = 0;
 #endif
-  
-#ifdef SIGUSR1
-  signal(SIGUSR1,catcher);    /* to catch user interrupt */ 
-#endif
-  signal(SIGINT,catcher);    /* to catch user interrupt */     
-  m_breakflag[me] = 0;
-  if ( setjmp(m_jumpbuf[me]) ) { return; }
 
 PROF_START(multi_calc_quants)
 
@@ -1882,8 +1892,67 @@ REAL instance_attribute(
 
 #if defined(SHARED_MEMORY)
 /* SGI multiple processor stuff */
-void m_fill_grad(struct hess_verlist *, REAL *,REAL *, int);
-void m_fill_mixed_entry(vertex_id,vertex_id,REAL**,int);
+
+/***********************************************************************
+*
+*  function: m_apply_grad()
+*
+*  purpose:  Add to force or constraint gradient at a vertex. Only the 
+*            thread that owns the vertex may do this.
+*/
+static void m_apply_grad(
+  vertex_id v,
+  int qnum,   /* constrained quantity, or -1 for force */
+  REAL *grad,
+  REAL c      /* coefficient */
+)
+{ if ( qnum < 0 )
+    vector_add_smul(get_force(v),grad,c,SDIM);
+  else
+  { struct gen_quant *q = GEN_QUANT(qnum);
+    volgrad *vgptr = get_bv_new_vgrad(q->fixnum,v);
+    vgptr->bb_id = q->b_id;
+    vgptr->qnum = qnum;
+    vector_add_smul(vgptr->grad,grad,c,SDIM);
+  }
+} // end m_apply_grad()
+
+/***********************************************************************
+*
+*  function: m_add_grad()
+*
+*  purpose:  Add to force or constraint gradient at a vertex, or if it 
+*            belongs to another thread, save for m_fix_grads().
+*/
+static void m_add_grad(
+  int me,     /* which thread this is */
+  vertex_id v,
+  int qnum,   /* constrained quantity, or -1 for force */
+  REAL *grad,
+  REAL c      /* coefficient */
+)
+{ int procnum = v_procnum[loc_ordinal(v)]; 
+  if ( procnum == me )
+    m_apply_grad(v,qnum,grad,c);
+  else 
+  { int j;
+    int newp = ptop[me]++;
+    struct procforce *pf;
+    if ( newp >= pmax[me] )
+    { pbase[me] = (struct procforce *)kb_realloc(
+          (char*)(pbase[me]),2*pmax[me]*sizeof(struct procforce));
+      pmax[me] = 2*pmax[me];
+    }
+    pf = pbase[me] + newp;
+    pf->v_id = v;
+    pf->qnum = qnum;
+    pf->next = phead[procnum][me];
+    phead[procnum][me] = newp;
+    for ( j = 0 ; j < SDIM ; j++ )
+      pf->f[j] = c*grad[j];
+  }
+} // end m_add_grad()
+
 /***********************************************************************
 *
 *  function: m_calc_quant_grads()
@@ -1896,25 +1965,17 @@ void m_fill_mixed_entry(vertex_id,vertex_id,REAL**,int);
 void m_calc_quant_grads(int type /* element type */)
 { int i,j;
   struct element *e_ptr;
-  volgrad *vgptr;  /* constraint gradients */
   int flag;  /* 0 if doing global quantities, 1 for local */
   vertex_id v;
   struct gen_quant_method *gm;
   struct method_instance  *mi;
   REAL val;
-  REAL *f;
   int inum;
   struct qinfo *q_info = &(GET_THREAD_DATA->q_info);  /* data passing structure */
   int meth_offset = get_meth_offset(type); 
   int me = GET_THREAD_ID;
   int global_needs;
 
-#ifdef SIGUSR1
-  signal(SIGUSR1,catcher);    /* to catch user interrupt */   
-#endif
-  signal(SIGINT,catcher);    /* to catch user interrupt */     
-  m_breakflag[me] = 0;
-  if ( setjmp(m_jumpbuf[me]) ) { return; }
 
   if ( q_info->grad == NULL )
     q_info_init(q_info,METHOD_GRADIENT);
@@ -2001,37 +2062,10 @@ RECOVERABLE);
              else ff = q_info->grad[i];
              
              c = sign*mi->modulus*q->modulus;
-             if ( q->flags & Q_ENERGY )
-             { int procnum = v_procnum[loc_ordinal(v)]; 
-               if ( procnum == me )
-               { /* no conflicts */
-                 f = get_force(v);
-                 vector_add_smul(f,ff,-c, SDIM);
-               }
-               else /* have to save */
-               { int newp = ptop[me]++;
-                 struct procforce *pf;
-                 if ( newp >= pmax[me] )
-                 { pbase[me] = (struct procforce *)kb_realloc(
-                       (char*)(pbase[me]),2*pmax[me]*sizeof(struct procforce));
-                   pmax[me] = 2*pmax[me];
-                 }
-                 pf = pbase[me] + newp;
-                 pf->v_id = v;
-                 pf->next = phead[procnum][me];
-                 phead[procnum][me] = newp;
-                 for ( j = 0 ; j < SDIM ; j++ )
-                    pf->f[j] = -c*ff[j];
-               }
-             }
-             else 
-             { M_LOCK(vgradbase);
-               vgptr = get_bv_new_vgrad(q->fixnum,v);
-               vgptr->bb_id = q->b_id;
-               vgptr->qnum = mi->quants[j];
-               vector_add_smul(vgptr->grad,ff, c, SDIM);
-               M_UNLOCK(vgradbase);
-             }
+             if ( q->flags & Q_ENERGY & m_mode )
+               m_add_grad(me,v,-1,ff,-c);
+             else if ( q->flags & (Q_FIXED|Q_CONSERVED) & m_mode )
+               m_add_grad(me,v,mi->quants[m],ff,c);
            }
         } // end for quants loop
      } // end if
@@ -2050,15 +2084,13 @@ RECOVERABLE);
 void m_fix_grads()
 { int me = GET_THREAD_ID;
   int pnum;
-  int i,k;
+  int k;
   struct procforce *p;
-  REAL *f;
 
   for ( pnum = 0 ; pnum < nprocs ; pnum++ )
   { for ( k = phead[me][pnum] ; k >= 0 ; k = p->next )
      { p = pbase[pnum] + k;
-        f = get_force(p->v_id);
-        for ( i = 0 ; i < SDIM ; i++ ) f[i] += p->f[i];
+        m_apply_grad(p->v_id,p->qnum,p->f,1.0);
      }
   }
 } // end m_fix_grads()
@@ -2191,6 +2223,7 @@ void calc_quant_grads(
 #endif
 #ifdef THREADS
       m_type = type;
+      m_mode = mode;
       thread_launch(TH_MULTI_QUANT_GRADS,type);
       thread_launch(TH_FIX_GRADS,0);
 #endif
@@ -2419,6 +2452,11 @@ void calc_quant_grads(
 } /* end calc_quant_grads() */
 
 
+#if defined(SHARED_MEMORY)
+static void m_hess_start(struct linsys *,REAL *);
+static void m_hess_finish(struct linsys *,REAL *);
+#endif
+
 /***********************************************************************
 *
 *  function: calc_quant_hess()
@@ -2577,6 +2615,7 @@ void calc_quant_hess(
          make_el_list(type);
       for ( k = LOW_INST  ; k < meth_inst_count  ; k++ )
       { mi = METH_INSTANCE(k); 
+        if ( mi->flags & Q_DELETED ) continue;
         if ( mi->flags & Q_DOTHIS )
           for ( i = 0 ; i < nprocs ; i++ )
           {  mi->procvalue[i] = 0.0;
@@ -2585,10 +2624,10 @@ void calc_quant_hess(
       }
       m_hess_mode = hess_mode;
       m_rhs_mode  = rhs_mode;
+      m_hess_start(S,rhs);
 #ifdef SGI_MULTI
       if ( mpflag == M_INACTIVE ) m_rele_procs();  /* resume parked procs */
       mpflag = M_ACTIVE;
-      m_quanrowstart = S->quanrowstart;
       m_fork(m_calc_quant_hess,type,mode,rhs);
       m_park_procs();
       mpflag = M_INACTIVE; 
@@ -2596,10 +2635,9 @@ void calc_quant_hess(
 #ifdef THREADS
       m_type = type;
       m_mode = mode;
-      m_rhs  = rhs;
       thread_launch(TH_MULTI_QUANT_HESS,type);
 #endif
-      m_fix_hess(S);
+      m_hess_finish(S,rhs);
       /* sum separate process values */
       for ( k = LOW_INST  ; k < meth_inst_count  ; k++ )
       { mi = METH_INSTANCE(k); 
@@ -2944,120 +2982,60 @@ void calc_quant_hess(
 /* SGI multiple processor stuff */
 
 /**********************************************************************
-    Hash list routines for Hessian matrix entries.
-    Key is (row,col).
+    Each thread gathers its Hessian entries in a hash table of its own,
+    in a copy of the linear system, and its part of the right side in
+    a vector of its own, so methods and the fill functions work just 
+    as they do with one thread. 
 **********************************************************************/
 
-#define PRIME 99991
-#define hash(row,col)  (abs((row)*97+(col)*PRIME))
-static int m_max_fill[MAXPROCS];     /* max number of entries until enlarge */
-static int m_hashcount[MAXPROCS];    /* current number of entries */
-static int m_hash_per_row[MAXPROCS];    /* estimate size of table */
-static int m_hash_extraprobes; /* for measuring efficiency */
-static int m_quanrowstart;
-struct hess_entry *m_hashtable[MAXPROCS];  /* the table */
-int m_table_size[MAXPROCS];  /* hashtable size */
-void m_hess_hash_search(int,int,REAL,int);
-void m_hess_hash_init(void);
-void m_hess_hash_expand(void);
-
 /********************************************************************
 * 
-* function: m_hess_hash_init()
+* function: m_hess_start()
 *
-* purpose: Initialize hash table.
+* purpose: Set up linear system and right side for each thread.
 */
-void m_hess_hash_init()
-{ int i;
-  int me = GET_THREAD_ID;
+static void m_hess_start(struct linsys *S, REAL *rhs)
+{ int p;
+  int size = SDIM*(web.skel[VERTEX].max_ord+10)/nprocs + 100;
 
-  if ( m_hash_per_row[me] < 1 ) m_hash_per_row[me] = 1;
-  m_table_size[me] = m_hash_per_row[me]*SDIM*web.skel[VERTEX].max_ord/nprocs;
-  m_max_fill[me] = 4*m_table_size[me]/5;
-  if ( !hessian_quiet_flag )
-  { sprintf(msg,"m_Hess init alloc: %d\n",m_table_size[me]);
-     outstring(msg);
+  m_linsys = (struct linsys *)temp_calloc(nprocs,sizeof(struct linsys));
+  m_rhs = (REAL **)temp_calloc(nprocs,sizeof(REAL*));
+  for ( p = 0 ; p < nprocs ; p++ )
+  { m_linsys[p].A_rows = S->A_rows;
+    m_linsys[p].optparamrowstart = S->optparamrowstart;
+    m_linsys[p].bodyrowstart = S->bodyrowstart;
+    m_linsys[p].quanrowstart = S->quanrowstart;
+    m_linsys[p].total_rows = S->total_rows;
+    sp_hash_init(m_linsys+p,size);
+    if ( rhs )
+      m_rhs[p] = (REAL *)temp_calloc(S->total_rows,sizeof(REAL));
   }
-  m_hashcount[me] = 0;
-  if ( m_hashtable[me] ) temp_free((char*)m_hashtable[me]);
-  m_hashtable[me] = 
-     (struct hess_entry *)mycalloc(m_table_size[me],sizeof(struct hess_entry));
-  for ( i = 0 ; i < m_table_size[me] ; i++ ) m_hashtable[me][i].row = HASHEMPTY;
-  m_hash_extraprobes = 0;
-} // end m_hess_hash_init()
+} // end m_hess_start()
 
 /********************************************************************
 * 
-* function: m_hess_hash_expand()
+* function: m_hess_finish()
 *
-* purpose: Expands hash table
+* purpose: Combine linear systems and right sides of all threads.
 */
+static void m_hess_finish(struct linsys *S, REAL *rhs)
+{ int p,i;
 
-void m_hess_hash_expand()
-{ struct hess_entry *newtable,*oldtable;
-  int i;
-  int me = GET_THREAD_ID;
-  struct hess_entry *e;
-  int newsize; 
-  int oldsize = m_table_size[me];
-
-  if ( !m_hashtable[me] ) m_hess_hash_init();
-  newsize = m_table_size[me]*2; 
-  oldtable = m_hashtable[me];
-  newtable = 
-     (struct hess_entry *)mycalloc(newsize,sizeof(struct hess_entry));
-  for ( i = 0 ; i < newsize ; i++ ) newtable[i].row = HASHEMPTY;
-  m_table_size[me] =  newsize;
-  m_max_fill[me] = 4*m_table_size[me]/5;
-  m_hashtable[me] = newtable;
-
-  /* reinsert */
-  m_hashcount[me] = 0;
-  for ( i = 0, e = oldtable ; i < oldsize ; i++,e++ )
-     if ( e->row != HASHEMPTY )
-        m_hess_hash_search(e->col,e->row,e->value,me);
-  myfree((char*)oldtable);
-} // end m_hess_hash_expand()
-
-/********************************************************************
-* 
-* function: m_hess_hash_search()
-*
-* purpose: Finds existing entry or allocates entry.
-*             Installs key values, and adds hessian value.
-*/
-void m_hess_hash_search(
-  int row, int col,  /* meant to do upper triangle */
-  REAL value,  /* value to add */
-  int tid        /* thread id */
-)
-{
-  struct hess_entry *e;
-  int spot;
-  struct hess_entry *hashtab;
-  int tab_size = m_table_size[tid];
-
-  if ( row > col ) return;
-
-  if ( m_hashcount[tid] >= m_max_fill[tid] ) m_hess_hash_expand();
-  hashtab = m_hashtable[tid];
-
-  /* search hash table */
-  spot = hash(row,col) % tab_size;
-  e = hashtab + spot;
-  while ( e->row != HASHEMPTY )
-  { if ( (e->row == row) && (e->col == col) )
-     { e->value += value; return; 
-     }
-     spot++;
-     if ( spot >= tab_size ) spot -= tab_size;
-     e = hashtab + spot;
-     m_hash_extraprobes++;
+  for ( p = 0 ; p < nprocs ; p++ )
+  { struct sp_entry *e = m_linsys[p].hashtable;
+    for ( i = 0 ; i < m_linsys[p].table_size ; i++,e++ )
+      if ( e->row != HASHEMPTY )
+        sp_hash_search(S,e->row,e->col,e->value);
+    temp_free((char*)m_linsys[p].hashtable);
+    if ( rhs )
+    { for ( i = 0 ; i < S->total_rows ; i++ )
+        rhs[i] += m_rhs[p][i];
+      temp_free((char*)m_rhs[p]);
+    }
   }
-  /* if here, then have empty slot and need to insert */
-  e->col = col; e->row = row;  m_hashcount[tid]++; 
-  e->value = value;
-} // end m_hess_hash_search()
+  temp_free((char*)m_rhs); m_rhs = NULL;
+  temp_free((char*)m_linsys); m_linsys = NULL;
+} // end m_hess_finish()
 
 /***********************************************************************
 *
@@ -3071,7 +3049,8 @@ void m_hess_hash_search(
 void m_calc_quant_hess(
   int type,    /* element type */
   int mode,    /* ENERGY, FIXED, or INFO_ONLY */
-  REAL *rhs
+  REAL *rhs,   /* right side, for this thread only */
+  struct linsys *S  /* to gather hessian, for this thread only */
 )
 { int i,n,j,m,nn;
   struct element *e_ptr;
@@ -3084,30 +3063,19 @@ void m_calc_quant_hess(
   int meth_offset = get_meth_offset(type); 
   int me = GET_THREAD_ID;
   int start,end,bin;
-  REAL **p1,**p2;
   REAL coeff,ccoeff=0.0;
   struct hess_verlist *va,*vb;
   REAL g[MAXCOORD],*ggg;
   int global_needs;
-
-#ifdef SIGUSR1
-  signal(SIGUSR1,catcher);    /* to catch user interrupt */ 
-#endif
-  signal(SIGINT,catcher);    /* to catch user interrupt */     
-  m_breakflag[me] = 0;
-  if ( setjmp(m_jumpbuf[me]) ) { return; }
 
   /* set up matrices in qinfo with lots of room */
 
   if ( q_info->grad == NULL )
     q_info_init(q_info,METHOD_HESSIAN);
 
+  if ( q_info->hess ) /* left over from an error */
+    free_matrix4(q_info->hess);
   q_info->hess = dmatrix4(MAXVCOUNT,MAXVCOUNT,SDIM,SDIM);
-  p1 = dmatrix(0,MAXCOORD-1,0,MAXCOORD-1);
-  p2 = dmatrix(0,MAXCOORD-1,0,MAXCOORD-1);
-
-  /* initialize local list */
-  m_hess_hash_init();
 
   global_needs = global_meth_needs(type);
   bin = (web.skel[type].count + nprocs - 1)/nprocs;
@@ -3151,7 +3119,6 @@ void m_calc_quant_hess(
           { if ( mi->quants[j] < 0 )
               continue;
             q = GEN_QUANT(mi->quants[j]);
-            coeff += sign*q->modulus*mi->modulus;
             if ( q->flags & (Q_FIXED|Q_CONSERVED) )
               coeff += -q->pressure*sign*q->modulus*mi->modulus; 
             else
@@ -3159,7 +3126,7 @@ void m_calc_quant_hess(
           }
            
           if ( !setup_flag ) 
-          { (*q_setup[type])(NULL,q_info,needs); setup_flag = 1; }
+          { (*q_setup[type])(S,q_info,needs); setup_flag = 1; }
           gm = basic_gen_methods + mi->gen_method;
           zerohess(q_info);
 
@@ -3177,8 +3144,8 @@ void m_calc_quant_hess(
                for ( jj = 0 ; jj < SDIM ; jj++ )
                  q_info->hess[i][ii][j][jj] *= emdls;
           }
-          mi->newvalue += sign*value;
-          mi->abstotal += fabs(value);
+          mi->procvalue[me] += sign*value;
+          mi->procabstotal[me] += fabs(value);
 
           /* unwrap */
           if ( sym_flags & NEED_FORM_UNWRAPPING )
@@ -3221,7 +3188,7 @@ void m_calc_quant_hess(
                va = get_vertex_vhead(q_info->v[i]);
                for ( j = 0 ; j < SDIM ; j++ )
                   grad[j] = coeff*q_info->grad[i][j];
-               m_fill_grad(va,grad,rhs,me);
+               fill_grad(S,va,grad,rhs);
             }
           /* second derivatives */
           if ( m_hess_mode )
@@ -3235,11 +3202,16 @@ void m_calc_quant_hess(
                  for ( n = 0 ; n < SDIM ; n++ )
                     for ( m = 0 ; m < SDIM ; m++ )
                        q_info->hess[i][j][m][n] *= coeff;
-                 m_fill_mixed_entry(q_info->v[i],q_info->v[j],
-                      q_info->hess[i][j],me);
+                 fill_mixed_entry(S,q_info->v[i],q_info->v[j],
+                      q_info->hess[i][j]);
                  if ( (i != j) && (q_info->v[i] == q_info->v[j]) )
-                    m_fill_mixed_entry(q_info->v[i],q_info->v[j],
-                       q_info->hess[i][j],me);
+                 { /* also transpose */
+                   MAT2D(transpose,MAXCOORD,MAXCOORD);
+                   for ( n = 0 ; n < SDIM ; n++ )
+                     for ( m = 0 ; m < SDIM ; m++ )
+                       transpose[m][n] = q_info->hess[i][j][n][m];
+                   fill_mixed_entry(S,q_info->v[i],q_info->v[j],transpose);
+                 }
 
                } /* end inner vertex loop */
 
@@ -3257,11 +3229,10 @@ void m_calc_quant_hess(
                      ggg = g;
                    }
                    else ggg = q_info->grad[i];
-                   currentrow = m_quanrowstart + mi->quants[j];
+                   currentrow = S->quanrowstart + mi->quants[j];
                    ccoeff = sign*q->modulus*mi->modulus;
                    for ( m = 0 ; m < va->freedom ; m++ )
-                      m_hess_hash_search(currentrow,va->rownum+m,
-                           ccoeff*ggg[m],me);
+                     sp_hash_search(S,va->rownum+m,currentrow,ccoeff*ggg[m]);
                  }
                }
             } /* end second derivatives */
@@ -3271,127 +3242,9 @@ void m_calc_quant_hess(
 
   /* free stuff */
   free_matrix4(q_info->hess);
-  free_matrix(p1);
-  free_matrix(p2);
+  q_info->hess = NULL;
 
 } // end m_calc_quant_hess()
-
-
-/*************************************************************************
-* 
-* function: m_fill_grad()
-*
-* purpose: Process gradient of function at constraint 
-*          Just stores in local list for future processing.
-*/
-
-void m_fill_grad(
-  struct hess_verlist *v,
-  REAL *grad,
-  REAL *rhs,
-  int tid /* thread id */
-)
-{ REAL g[MAXCOORD];
-  int k,a,b;
-
-  if ( rhs_flag )
-  { M_LOCK(rhs);
-     if ( v->proj )
-     { vec_mat_mul(grad,v->proj,g,SDIM,v->freedom);
-        for ( k = 0 ; k < v->freedom ; k++ )
-            rhs[v->rownum+k] -= g[k];
-     }
-     else
-        for ( k = 0 ; k < v->freedom ; k++ )
-            rhs[v->rownum+k] -= grad[k];
-     M_UNLOCK(rhs);
-  }
-
-  if ( hess_flag && v->conhess )
-  { 
-     for ( a = 0 ; a < v->freedom ; a++ )
-      for ( b = 0 ; b <= a ; b++ )
-      { 
-         m_hess_hash_search(v->rownum+a,v->rownum+b,
-                  SDIM_dot(grad,v->conhess[a][b]),tid);
-      }
-  }
-} // end m_fill_grad()
-
-
-/*************************************************************************
-*
-* function: m_fill_mixed_entry()
-*
-* purpose: fill proper hessian matrix spot for mixed vertex second derivs
-*             For multi-proc, just stores in local list.
-*/
-
-void m_fill_mixed_entry(
-  vertex_id v_id1,
-  vertex_id v_id2,
-  REAL **mixed, /* full dim values */
-  int tid /* thread id */
-)
-{ int k,j;
-  REAL **oo;
-  MAT2D(temp_mat,MAXCOORD,MAXCOORD);
-  MAT2D(temp_mat2,MAXCOORD,MAXCOORD);
-  struct hess_verlist *v1,*v2;
-  
-  v1 = get_vertex_vhead(v_id1); 
-  v2 = get_vertex_vhead(v_id2);
-  if ( v1->proj )
-     { tr_mat_mul(v1->proj,mixed,temp_mat,SDIM,v1->freedom,SDIM);
-        oo = temp_mat;
-     }
-  else oo = mixed;
-  if ( v2->proj )
-     { mat_mult(oo,v2->proj,temp_mat2,v1->freedom,SDIM,v2->freedom);
-        oo = temp_mat2;
-     }
-  if ( v1->rownum < v2->rownum )
-  for ( j = 0 ; j < v1->freedom ; j++ )
-    for ( k = 0 ; k < v2->freedom ; k++ )
-      m_hess_hash_search(v2->rownum+k,v1->rownum+j,oo[j][k],tid);
-  else
-  for ( j = 0 ; j < v1->freedom ; j++ )
-    for ( k = 0 ; k < v2->freedom ; k++ )
-      m_hess_hash_search(v1->rownum+j,v2->rownum+k,oo[j][k],tid);
-} // end m_fill_mixed_entry()
-
-
-/*******************************************************************
-*
-* function: m_fix_hess()
-*
-* purpose: stores local lists into regular hessian list.
-*             This version still serial!!
-*/
-void m_fix_hess(struct linsys *S)
-{ int p,i;
-
-  for ( p = 0 ; p < nprocs ; p++ )
-  { struct hess_entry *e;
-     int end = m_table_size[p];
-     for ( i = 0, e = m_hashtable[p] ; i < end ; i++,e++ )
-        if ( e->row != HASHEMPTY )
-          sp_hash_search(S,e->row,e->col,e->value);
-     myfree((char*)(m_hashtable[p]));  m_hashtable[p] = NULL;
-     m_hash_per_row[p] = 1 + (5*m_hashcount[p])/(4*SDIM*web.skel[VERTEX].max_ord);
-       /* for next time */
-
-     if ( !hessian_quiet_flag )
-     { sprintf(msg,"m_hashcount[%d]: %d  m_table_size[%d]: %d\n",
-          p,m_hashcount[p],p,m_table_size[p]);
-        outstring(msg);
-     }
-  }
-  if ( !hessian_quiet_flag )
-  { sprintf(msg,"m_hash_extraprobes: %d\n",m_hash_extraprobes);
-     outstring(msg);
-  }
-} // end m_fix_hess()
 #endif
 
 /*******************************************************************

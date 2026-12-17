@@ -50,6 +50,13 @@ void knot_power_init(
   struct method_instance *mi
 )
 {
+  if ( threadflag )
+  { /* get edge lengths up to date, since many threads will use each */
+    edge_id e_id;
+    FOR_ALL_EDGES(e_id)
+      calc_edge(e_id);
+  }
+
   charge_attr = find_attribute(VERTEX,CHARGE_ATTR_NAME);
           /* see if charge attribute */
 
@@ -1064,6 +1071,12 @@ void facet_knot_energy_init(
   REAL rr;
   REAL power;
   REAL tj;  
+
+  if ( threadflag )
+  { /* get facet areas up to date, since many threads will use each */
+    FOR_ALL_VERTICES(v_id)
+      get_vertex_area_star(v_id);
+  }
 
    exponent_param = lookup_global(SURF_KNOTPOW_NAME);
   if ( exponent_param < 0 ) /* missing, so add */

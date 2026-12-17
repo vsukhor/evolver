@@ -176,12 +176,7 @@ REAL q_edge_tension_value(struct qinfo *e_info)
 
   if ( mi->flags & DEFAULT_INSTANCE )
   { 
-#ifdef SHARED_MEMORY
-     if ( nprocs > 1 ) 
-      proc_total_area[GET_THREAD_ID] += energy;
-     else
-#endif
-     binary_tree_add(web.total_area_addends,energy);
+     add_total_area(energy);
      set_edge_length(e_info->id,energy);
   }
   
@@ -302,12 +297,7 @@ REAL edge_length_q_value(struct qinfo *e_info)
   }
   if ( mi->flags & DEFAULT_INSTANCE )
   {
-#ifdef SHARED_MEMORY
-     if ( nprocs > 1 ) 
-      proc_total_area[GET_THREAD_ID] += value;
-     else
-#endif
-     binary_tree_add(web.total_area_addends,value);
+     add_total_area(value);
      set_edge_length(e_info->id,value); 
   }
   if ( mi->flags & USE_DENSITY )
@@ -2789,7 +2779,7 @@ REAL circular_arc_length_value(struct qinfo *e_info)
   }
 
   if ( mi->flags & DEFAULT_INSTANCE )
-  { binary_tree_add(web.total_area_addends,value);
+  { add_total_area(value);
     set_edge_length(e_info->id,value); 
   }
 
@@ -2866,7 +2856,7 @@ REAL circular_arc_length_all(
 
   if ( mode == METHOD_VALUE )
    if ( mi->flags & DEFAULT_INSTANCE )
-     binary_tree_add(web.total_area_addends,value);
+     add_total_area(value);
 
   value *= density;
   if ( mode == METHOD_VALUE ) return value;
@@ -3282,7 +3272,7 @@ int mode;
 
   if ( mode == METHOD_VALUE )
     if ( mi->flags & DEFAULT_INSTANCE )
-    { binary_tree_add(web.total_area_addends,value);
+    { add_total_area(value);
       set_edge_length(e_info->id,value); 
     }
 

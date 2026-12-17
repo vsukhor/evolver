@@ -109,7 +109,8 @@ REAL eval (
   REAL hi;
   REAL lo;
   REAL val;
-  int old_flag = iterate_flag;
+  int old_flag;
+  int set_iterate; /* whether this thread may change iterate_flag */
   facet_id f_id;
   REAL vect[MAXCOORD];
   facetedge_id fe;
@@ -138,7 +139,10 @@ REAL eval (
   PROF_EVAL_START(ex_profiling);
   PROF_COUNT_INCR(ex_profiling);
 
-  if ( !breakflag ) iterate_flag = 2; /* for interrupt handler */
+  /* for interrupt handler; worker threads leave it to the main thread */
+  set_iterate = !threadflag || (this_thread == main_thread_id);
+  old_flag = set_iterate ? iterate_flag : 0;
+  if ( set_iterate && !breakflag ) iterate_flag = 2; 
 
   if ( ex_current.start[1].type != SETUP_FRAME_NODE )
   { sprintf(errmsg,"Internal error in eval(): no frame setup\n");
@@ -6394,7 +6398,7 @@ the_exit:
     else if ( update_display_flag ) update_display();
   }
   PROF_EVAL_END(ex_original);
-  iterate_flag = old_flag; 
+  if ( set_iterate ) iterate_flag = old_flag; 
   if ( stacktop == (REAL*)this_frame + FRAME_SPACE + localcount  ) 
   { /* Have return value on stack */
     REAL retval = *(stacktop--);

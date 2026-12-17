@@ -283,6 +283,8 @@ REAL simplex_energy_metric(
   REAL area = 0.0;  /* total */
   REAL new_area;
   MAT2D(tang,MAXCOORD,MAXCOORD);
+  MAT2D(metric,MAXCOORD,MAXCOORD); /* local, since threads come here */
+  MAT2D(det_array,MAXCOORD,MAXCOORD);
   REAL det;
 
   /* calculate integrands at integration points and accumulate */
@@ -317,8 +319,15 @@ REAL simplex_energy_metric(
     new_area = gauss2Dwt[k]*sqrt(det);
     area += new_area;
     if ( web.conformal_flag )
-      euclidean_area += new_area/pow(metric[0][0],web.dimension/2.0)
+    { REAL euclidean = new_area/pow(metric[0][0],web.dimension/2.0)
                                 /web.simplex_factorial;
+#ifdef THREADS
+      if ( threadflag )
+        GET_THREAD_DATA->euclidean_area += euclidean;
+      else
+#endif
+      euclidean_area += euclidean;
+    }
   }
 
   area /= web.simplex_factorial;
@@ -368,6 +377,9 @@ void simplex_force_metric(
   REAL qsum[MAXCOORD];
   REAL vv[MAXCOORD][MAXCOORD];
   MAT2D(tang,MAXCOORD,MAXCOORD);
+  MAT2D(metric,MAXCOORD,MAXCOORD); /* local, since threads come here */
+  MAT3D(metric_partial,MAXCOORD,MAXCOORD,MAXCOORD);
+  MAT2D(det_array,MAXCOORD,MAXCOORD);
 
   /* calculate integrands at integration points and accumulate */
   for ( k = 0 ; k < gauss2D_num ; k++ )
@@ -548,6 +560,8 @@ REAL metric_area_all(
   REAL **gp = (web.modeltype == LAGRANGE) ? gl->gpoly : gpoly;
   REAL ***gpp = (web.modeltype == LAGRANGE) ? gl->gpolypart : gpolypartial;
 
+  MAT2D(metric,MAXCOORD,MAXCOORD); /* local, since threads come here */
+  MAT3D(metric_partial,MAXCOORD,MAXCOORD,MAXCOORD);
   MAT4D(metric_second,MAXCOORD,MAXCOORD,MAXCOORD,MAXCOORD);
   REAL det;
   MAT2D(adjA,MAXCOORD,MAXCOORD); /* adjoint of TGT */
@@ -715,12 +729,7 @@ REAL metric_area_all(
   { if ( web.representation == STRING )
       set_edge_length(q_info->id,area);
      else set_facet_area(q_info->id,area);
-#ifdef SHARED_MEMORY
-     if ( nprocs > 1 ) 
-      proc_total_area[GET_THREAD_ID] += area;
-     else
-#endif
-     binary_tree_add(web.total_area_addends,area);
+     add_total_area(area);
   }
 
   free_matrix4(adjAdA);

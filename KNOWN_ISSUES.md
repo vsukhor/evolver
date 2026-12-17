@@ -1,0 +1,140 @@
+# Known issues
+
+Bugs found in this copy of Surface Evolver 2.70a, as of 2026-12-17.
+Everything listed as fixed is fixed on `main`; the stock 2.70a release still has it.
+
+**Most important:** results computed with `-p` (threads) before the fix listed under
+"Threads" below can be wrong without any message, so repeat those runs. Runs without `-p`
+were not affected.
+
+## Open
+
+### `g` fails in squared gradient mode when a volume is fixed
+
+With `squared_gradient on`, `g` stops with a misleading message if the surface has a
+fixed volume:
+
+    ERROR 3004: Degrees of freedom, 0, is less than number of constraints, 1
+
+To reproduce, in `fe/cube.fe`: `r`, `g 5`, `squared_gradient on`, `g 2`.
+
+**Workaround:** use `hessian_seek`, which works in this mode, or turn the mode off for `g`.
+
+### `stability_test` reads and writes outside its buffer
+
+This happens when some vertices are fixed or held by constraints or boundaries, as in
+`fe/cat.fe` and `fe/catman.fe`. The buffer is sized for the free coordinates only, but is
+used as if it held all of them. The command may crash, or print meaningless ratios.
+
+**Workaround:** none; do not use it on such surfaces.
+
+### `fe/crystal.fe` does not load on Linux
+
+It asks for `octa.wlf`, but the file is named `OCTA.WLF`, and Linux file names are case
+sensitive. The errors are 1386 and 1325.
+
+**Workaround:** copy `fe/OCTA.WLF` to `fe/octa.wlf`.
+
+### Some named methods crash on input they do not support
+
+These should give an error message, but crash instead, with or without `-p`:
+
+| Method | When |
+|---|---|
+| `full_gravity_method` | The datafile defines no gravity quantity. Crashes in some runs only |
+| `stress_integral` | Defined with nothing but a scalar integrand. Crashes while loading |
+| `facet_area` | Used in a string model. Crashes while loading; other facet methods probably do too |
+
+`true_writhe` in the plane does not crash, but its value is meaningless: it reads a third
+coordinate that does not exist.
+
+**Workaround:** none; avoid these combinations.
+
+## Limitations, not bugs
+
+- **`-p` is often no faster, and can be slower, with the linear model.** The work per
+  element is too small to make up for the coordination. On a refined `cube.fe`, `g` took
+  2.6 s serially and 3.6 s with `-p4`. With `lagrange 4` it helped: 2.3 s serially, 1.1 s
+  with `-p8`. Time your own model before choosing.
+- **`-p` does not speed up edge swapping.** `u` computes edge lengths in parallel but swaps
+  edges in one thread, because neighboring swaps depend on each other.
+- **With `-p`, results can differ from a serial run in the last digits**, because the
+  threads add numbers in a different order. Steps that amplify rounding error, such as
+  `hessian` far from a minimum, can enlarge the difference.
+- **The Windows version of the threading code has not been built or tested** since the fix
+  below.
+- **`approximate_curvature` needs much smaller steps** than the default mode, as the
+  manual explains. Let Evolver choose the scale; a fixed one such as `m 0.02` can make the
+  surface blow up.
+- **`approximate_curvature` works only with the linear model**, and only for strings and
+  soap films. Other models give ERROR 2088 or 6100.
+- **In squared gradient mode, `total_energy` can be larger than the value a seek prints.**
+  With `hessian_normal on`, the seek ignores forces along the surface, while `recalc`
+  includes them.
+
+## Fixed
+
+### Errors in the middle of a command
+
+| Problem | Commit |
+|---|---|
+| An error during `g` or `hessian` left the vertices moved, and `total_energy` zero or out of date. A later `hessian` could crash. The old surface is now restored | `c672988` |
+| The same for `j` | `2fbae4d` |
+
+### Wrong results
+
+| Problem | Commit |
+|---|---|
+| `longj` did not recalculate, so `total_energy` and other totals stayed out of date until the next `recalc` | `6ece24a` |
+| The squared gradient ignored fixed volumes and quantities, so it did not reach zero at equilibrium (4.82 instead of about 0 on the cube). `hessian_seek`, and `S` in `hessian_menu`, minimized the wrong quantity in this mode, and wrong body pressures were stored | `7536c78` |
+| The same remained where vertices can move along a boundary | `47c9cf8` |
+| With `approximate_curvature`, vertices on boundaries moved by the wrong amount | `02643f2` |
+
+If you used `squared_gradient on`, or `G` in `hessian_menu`, on a surface with a fixed
+volume or quantity, repeat those runs. The same goes for `approximate_curvature` with
+vertices that move along a boundary.
+
+### Threads (`-p`)
+
+All fixed in the commit "Fix wrong results, crashes and hangs with -p".
+
+| Problem | When |
+|---|---|
+| `hessian` took a different step, with no message | Any `-p`, even `-p1` |
+| `recalc`, `g` and `hessian` gave wrong results that varied from run to run, because threads changed shared values at the same time. Energies were off by 10% or more | `-p2` and up |
+| `hessian` crashed on `knotty.fe`, and with other knot energies | Any `-p` |
+| `quadm.fe` hung or crashed | `-p2` and up |
+| An error during a threaded calculation crashed or hung the program. It is now reported once, and the old surface is restored as in a serial run | Any `-p` |
+
+### Crashes
+
+| Problem | Commit |
+|---|---|
+| `squared_gradient on` followed by `recalc`, `g`, `hessian` or `hessian_seek`, or `G` in `hessian_menu` and then quitting | `edc1756` |
+| Squared gradient mode with `no_hessian_normal` vertices, or with `linear_metric on` | `edc1756` |
+| `approximate_curvature` on any surface with a fixed volume or quantity | `02643f2` |
+| `approximate_curvature` on string models with constraints | `02643f2` |
+| `approximate_curvature` on simplex models; now refused with ERROR 6100 | `02643f2` |
+| `help`, when `doc/` is on `EVOLVERPATH` | `d0e7e18` |
+
+### Memory errors
+
+| Problem | Commit |
+|---|---|
+| File names of about 1000 characters, long `EVOLVERPATH` entries, long `#include` names and long `help` keywords overflowed buffers. Names that cannot fit are now refused | `ea4ae92` |
+| Reads just before a buffer: for any datafile name without a directory, and for empty command text | `ea4ae92`, `555a952` |
+| `approximate_curvature` used more and more memory during a long `g` | `02643f2` |
+
+### Building
+
+| Problem | Commit |
+|---|---|
+| `evalmore.c` did not compile with current gcc, because `sys/wait.h` was not included | `42fa1a0` |
+| `painter.c` and `mindeg.c` do not compile as C23, the default in current gcc. The CMake build selects gnu90; if you compile another way, add `-std=gnu90` | `732aaed` |
+
+## Checking and updating this list
+
+`python3 tests/run.py` covers the fixed behavior, with and without threads; see
+[tests/README.md](tests/README.md). The open issues have no test yet.
+
+When you fix an open issue, move it to "Fixed" with its commit and add a test.

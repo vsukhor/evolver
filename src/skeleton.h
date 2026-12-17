@@ -105,7 +105,6 @@ typedef int NTYPE; /* for node indexes, types, etc. */
 
 struct element {
   COMMON_STUFF
-  int lock;
   };
 
 /*****************************************************************
@@ -587,7 +586,7 @@ extern conmap_t nullcon[2];  /* default empty constraint list */
 
 #define get_facet_area(f_id)    (recalc_facet_area(f_id),fptr(f_id)->area)
 #define set_facet_area(f_id,a)  (fptr(f_id)->area = (a))
-#define add_facet_area(f_id,a)  (fptr(f_id)->area += inverted(f_id)?-(a):(a))
+void add_facet_area(facet_id,REAL);
 
 #define get_facet_flux(f_id)    (fptr(f_id)->flux)
 #define set_facet_flux(f_id,a)  (fptr(f_id)->flux = (a))

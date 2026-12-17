@@ -461,6 +461,20 @@ void add_body_volume(body_id b_id, REAL v)
 
 /**************************************************************************
 *
+* Function: add_facet_area()
+*
+* Purpose:  Add to facet area, for string model, where it is summed over 
+*           edges and vertices, maybe by several threads.
+*/
+void add_facet_area(facet_id f_id, REAL a)
+{ 
+  LOCK_ELEMENT(f_id);
+  fptr(f_id)->area += inverted(f_id) ? -a : a;
+  UNLOCK_ELEMENT(f_id);
+} // end add_facet_area()
+
+/**************************************************************************
+*
 * Function: add_body_volume_plain()
 *
 * Purpose: Add directly to body volume, e.g. volconst, not going through

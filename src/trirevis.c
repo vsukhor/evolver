@@ -2076,45 +2076,17 @@ int equiangulate()
   }
   did_global_edge_calc = 1;
 
-  /* main loop through edges */
+  /* main loop through edges. Always done by the main thread, since an edge
+     swap relinks neighboring facets and edges that may be in any stage. */
   ENTER_GRAPH_MUTEX;
-  if ( threadflag )
-  { int i;
-    thread_launch(TH_EQUIANGULATE,EDGE);
-    for ( i = 0 ; i < nprocs ; i++ )
-      switchcount += proc_int_ret[i];
-  }
-  else
-  { e_id = NULLEDGE;
-    while ( generate_all(EDGE,&e_id,&sentinel) )
-      switchcount += equiangulate_edge(e_id);
-  }
+  e_id = NULLEDGE;
+  while ( generate_all(EDGE,&e_id,&sentinel) )
+    switchcount += equiangulate_edge(e_id);
   LEAVE_GRAPH_MUTEX;
 
   did_global_edge_calc = 0;
   return switchcount;
 } // end equiangulate()
-
-/**********************************************************************
-*
-* function: thread_equiangulate()
-*
-* purpose: thread-friendly equiangulation.
-*/
-
-void thread_equiangulate()
-{ int count = 0;
-  struct thread_data *data = GET_THREAD_DATA;
-
-  THREAD_FOR_ALL_NEW(EDGE,
-      { 
-          count += equiangulate_edge(*idptr);
-      }
-  )
-
-  proc_int_ret[data->worker_id] = count;
-
-} // end thread_equiangulate()
 
 /**********************************************************************
 *

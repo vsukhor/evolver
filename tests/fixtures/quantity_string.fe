@@ -1,0 +1,22 @@
+// Closed space curve for comparing quantity methods with and without worker
+// threads.  tests/run.py puts "quantity probe info_only method ... global" in
+// front of this text.
+string
+parameter knot_power = 2
+vertices
+1 0 0 0
+2 1 0 0.3
+3 1.4 0.8 0
+4 1 1.5 0.5
+5 0.1 1.2 0.1
+6 -0.4 0.6 0.4
+edges
+1 1 2
+2 2 3
+3 3 4
+4 4 5
+5 5 6
+6 6 1
+read
+r
+r

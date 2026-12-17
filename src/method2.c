@@ -80,12 +80,7 @@ REAL q_facet_tension_value(struct qinfo *f_info)
   else area = 0.0;
   if ( mi->flags & DEFAULT_INSTANCE )
   { set_facet_area(f_info->id,area);
-#ifdef SHARED_MEMORY
-     if ( nprocs > 1 ) 
-      proc_total_area[GET_THREAD_ID] += area;
-     else
-#endif
-     binary_tree_add(web.total_area_addends,area);
+     add_total_area(area);
   }
   if ( mi->flags & USE_DENSITY )
       area *= get_facet_density(f_info->id);

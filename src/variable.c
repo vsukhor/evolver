@@ -114,7 +114,6 @@ int display_text_count;
 char *current_prompt; /* prompt string being displayed */
 char *cmdfilename; /* for saving command line read file */
 int uminus_flag; /* whether to interpret " -" as UMINUS */
-int facet_general_flag;
 int everything_quantities_flag;  /* for pure quantity version */
 int show_all_quantities; /* if Q and v show internal quantities */
 int auto_convert_flag = 1; /* whether to automatically convert_to_quantities */
@@ -480,7 +479,7 @@ int raw_velocity_attr; /* for use by one-sided constraints */
 int unit_normal_flag;
 REAL deturck_factor = 1.0;  /* weight for unit normal */
 
-int int_val;
+THREAD_LOCAL int int_val;
 REAL real_val;
 int attr_etype; /* for ATTRIBUTE parse */
 int subtype; /* for INDEXED_SUBTYPE parse */
@@ -561,7 +560,7 @@ int graphics_title2_global; /* id number for graphics_title2 in symbol table */
 int graphics_title3_global; /* id number for graphics_title3 in symbol table */
 char *msg;      /* for constructing user messages */
 int msgmax;     /* length allocated */
-char errmsg[ERRMSGSIZE];  /*  for kb_error() routine */
+THREAD_LOCAL char errmsg[ERRMSGSIZE];  /*  for kb_error() routine */
 int suppress_erroutstring; /* to temporarily quiet erroutstring() */
 
 jmp_buf jumpbuf[MAXCMDDEPTH];    /* for error recovery  */
@@ -1560,7 +1559,8 @@ int m_hess_mode;
 int m_rhs_mode;
 int m_type;
 int m_mode;
-REAL *m_rhs;
+REAL **m_rhs;  /* one for each worker */
+struct linsys *m_linsys; /* one for each worker */
 
 /* thread stages stuff */
 struct thread_stages_data *thread_stages;
@@ -1583,7 +1583,7 @@ int fe_partition_proc_attr;   /* which processor element is assigned to */
 long partition_timestamp;  /* last time partitioning done */
 
 /* temp storage for element id name strings */
-char elnames[10][30];
+THREAD_LOCAL char elnames[10][30];
 
 /* profiling */
 long long int element_setup_elapsed_time;

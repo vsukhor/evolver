@@ -53,6 +53,7 @@ DWORD thread_data_key;
 pthread_mutex_t thread_mutex;  /* main thread critical section */
 pthread_mutex_t element_mutex;  /* element modify critical section */
 pthread_mutex_t web_mutex;  /* web modify critical section */
+static int launch_count; /* tasks launched, so workers know of new one */
 void *element_mutex_ptr = (void*)&element_mutex; /* for use in other files */
 void *web_mutex_ptr = (void*)&web_mutex; /* for use in other files */
 pthread_cond_t workthread_wakeup; /* worker thread wake-up event */
@@ -444,7 +445,8 @@ int main(int argc,char *argv[])
 
     pthread_mutex_init(&thread_mutex, NULL);
     pthread_mutex_init(&element_mutex, NULL);
-    threadlist = (pthread_t *)my_list_calloc(procs_requested+10,sizeof(int),
+    pthread_mutex_init(&web_mutex, NULL);
+    threadlist = (pthread_t *)my_list_calloc(procs_requested,sizeof(pthread_t),
               ETERNAL_BLOCK);
     thread_data_ptrs = (struct thread_data**)my_list_calloc(procs_requested,
                       sizeof(struct thread_data *),ETERNAL_BLOCK);
@@ -463,7 +465,8 @@ int main(int argc,char *argv[])
       }
     }
     /* wait for workers to begin waiting; */
-    pthread_cond_wait(&mainthread_wakeup,&thread_mutex);
+    while ( busythreads > 0 )
+      pthread_cond_wait(&mainthread_wakeup,&thread_mutex);
     pthread_mutex_unlock(&thread_mutex);
 
     sprintf(msg,"Created %d worker threads.\n", procs_requested);
@@ -1069,16 +1072,19 @@ PROF_START(task_caller)
       case TH_PROJECT_ALL_ACTUAL: thread_project_all(ACTUAL_MOVE); break;
       case TH_CALC_FACET_ENERGY:
              data->total_energy = data->total_area = 0.0;
+             data->euclidean_area = 0.0;
              thread_calc_facet_energy(); break;
       case TH_CALC_FACET_FORCES: thread_calc_facet_forces(); break;
       case TH_MULTI_CALC_QUANT: multi_calc_quants(m_type); break;
       case TH_MULTI_QUANT_GRADS: m_calc_quant_grads(m_type); break;
       case TH_FIX_GRADS: m_fix_grads(); break;
-      case TH_MULTI_QUANT_HESS: m_calc_quant_hess(m_type,m_mode,m_rhs); break;
+      case TH_MULTI_QUANT_HESS: 
+             m_calc_quant_hess(m_type,m_mode,m_rhs[data->worker_id],
+                m_linsys+data->worker_id); 
+             break;
       case TH_MOVE_VERTICES: thread_move_vertices(); break;
       case TH_CALC_FACET_VOLUME: thread_calc_facet_volume(); break;
       case TH_CALC_EDGE_CON_VOLUME: thread_calc_edge_con_volume(); break;
-      case TH_EQUIANGULATE: thread_equiangulate(); break;
       case TH_CALC_EDGES: thread_calc_edges(); break;
       default: sprintf(errmsg,"Invalid thread task: %d\n",thread_tasknum);
                kb_error(2192,errmsg,UNRECOVERABLE);
@@ -1111,6 +1117,151 @@ PROF_PRINT(task_caller)
   data->task_state = 2;
 
 } // end task_caller()
+
+/*****************************************************************************
+*
+* function: worker_task()
+*
+* purpose: Do a worker thread's part of a task. An error in a worker can't
+*          jump to the main thread's recovery point, so thread_error()
+*          comes back here, and thread_launch() reports the error when all
+*          the workers are done.
+*/
+static int  thread_error_mode;   /* kb_error() mode, 0 if no error */
+static int  thread_error_num;
+static char thread_error_msg[1000];
+
+void worker_task(struct thread_data *data)
+{ 
+  if ( setjmp(m_jumpbuf[data->worker_id]) == 0 )
+    task_caller(thread_task);
+  else
+  { data->stack_top = data->eval_stack;
+    data->frame_spot = 0;
+    if ( thread_stages ) /* so others don't wait for this one */
+      SET_THREAD_STAGE(thread_stages+data->worker_id,THREAD_FAILED_STAGE);
+  }
+} // end worker_task()
+
+/*****************************************************************************
+*
+* function: thread_error()
+*
+* purpose: Called first thing by kb_error(). In a worker thread, records an
+*          error for the main thread to report and abandons the task. 
+*          Only the first error of a task is kept.
+* return:  1 if in worker thread and nothing more to do, 0 if kb_error()
+*          should go on as usual.
+*/
+int thread_error(int errnum, char *emsg, int mode)
+{ struct thread_data *data = threadflag ? GET_THREAD_DATA : NULL;
+
+  if ( !data || (data == &default_thread_data) || 
+       (data == &glutgraph_thread_data) ) 
+    return 0;
+
+  LOCK_WEB;
+  if ( mode == WARNING )
+  { int i;
+    for ( i = 0 ; i < warnings_suppressed_count ; i++ )
+      if ( errnum == warnings_suppressed[i] ) break;
+    if ( (i >= warnings_suppressed_count) && !break_on_warning 
+            && !exit_after_warning )
+    { char text[sizeof(thread_error_msg)+50];
+      sprintf(text,"WARNING %d: %.*s\n",errnum,
+          (int)sizeof(thread_error_msg),emsg ? emsg : "");
+      erroutstring(text);
+      add_warning_message(text);
+      if ( break_after_warning ) breakflag = BREAKAFTERWARNING;
+    }
+    if ( (i < warnings_suppressed_count) || 
+                !(break_on_warning || exit_after_warning) )
+    { UNLOCK_WEB;
+      return 1;
+    }
+  }
+  if ( thread_error_mode == 0 )
+  { thread_error_mode = mode;
+    thread_error_num = errnum;
+    strncpy(thread_error_msg,emsg ? emsg : "",sizeof(thread_error_msg)-1);
+  }
+  UNLOCK_WEB;
+
+  longjmp(m_jumpbuf[data->worker_id],1);
+  return 1;
+} // end thread_error()
+
+/*****************************************************************************
+*
+* function: thread_start_stage()
+*
+* purpose: Called by a worker when about to start a stage. Waits until the
+*          others are done with everything that elements of this stage may
+*          share with them. An element in the last stage of a worker may
+*          have vertices in the first stage of the next worker. The extra
+*          stage of worker 0 is for elements that can have vertices anywhere, 
+*          so that has to wait for everybody.
+*/
+static void thread_wait_stage(int proc, int stage)
+{ int spins = 0;
+  while ( GET_THREAD_STAGE(thread_stages+proc) < stage )
+    if ( ++spins > 10000 )
+    { /* maybe more threads than processors */
+#ifdef PTHREADS
+      sched_yield();
+#endif
+      spins = 0;
+    }
+} // end thread_wait_stage()
+
+void thread_start_stage(int proc, int stage)
+{ 
+  SET_THREAD_STAGE(thread_stages+proc,stage);
+  if ( stage < max_thread_stages )
+    thread_wait_stage((proc == nprocs-1) ? 0 : proc+1,stage);
+  else
+  { int p;
+    for ( p = 0 ; p < nprocs ; p++ )
+      if ( p != proc ) thread_wait_stage(p,stage);
+  }
+} // end thread_start_stage()
+
+/*****************************************************************************
+*
+* function: thread_end_stages()
+*
+* purpose: Called by a worker when done with all its stages.
+*/
+void thread_end_stages(int proc, int maxstage)
+{ SET_THREAD_STAGE(thread_stages+proc,maxstage);
+} // end thread_end_stages()
+
+/*****************************************************************************
+*
+* function: finish_threads()
+*
+* purpose: Called by thread_launch() when all the workers are done. Reports
+*          any error, and combines the results of the workers.
+*/
+static void finish_threads(int task)
+{ int i;
+
+  if ( thread_error_mode )
+  { int mode = thread_error_mode;
+    thread_error_mode = 0;
+    kb_error(thread_error_num,thread_error_msg,mode);
+  }
+
+  switch ( task )
+  { case TH_CALC_FACET_ENERGY:
+      for ( i = 0 ; i < nprocs ; i++ )
+      { web.total_energy += thread_data_ptrs[i]->total_energy;
+        web.total_area   += thread_data_ptrs[i]->total_area;
+        euclidean_area   += thread_data_ptrs[i]->euclidean_area;
+      }
+      break;
+  }
+} // end finish_threads()
 #endif
 
 #ifdef WINTHREADS
@@ -1149,7 +1300,7 @@ DWORD WINAPI winthread_worker( void * arg )
     if ( barrier_count == 0 )
        SetEvent(mainthread_wakeup);
     WaitForSingleObject(workthread_wakeup,INFINITE);
-    task_caller(thread_task);
+    worker_task(data);
   }
 } // end winthread_worker()
 #endif
@@ -1177,7 +1328,9 @@ void *pthread_worker( void * arg )
     busythreads--;
     if ( busythreads == 0 )
       pthread_cond_signal(&mainthread_wakeup);
-    pthread_cond_wait(&workthread_wakeup,&thread_mutex);
+    while ( data->task_serial_number == launch_count )
+      pthread_cond_wait(&workthread_wakeup,&thread_mutex);
+    data->task_serial_number = launch_count;
     pthread_mutex_unlock(&thread_mutex);
 
 #ifdef PTHREAD_LOG
@@ -1189,7 +1342,7 @@ void *pthread_worker( void * arg )
 }
 #endif
 
-    task_caller(thread_task);
+    worker_task(data);
 
 #ifdef PTHREAD_LOG
 { /* log thread event */
@@ -1219,6 +1372,48 @@ int pcomp(struct pcoord *a, struct pcoord *b)
   if ( a->p_coord > b->p_coord ) return  1;
   return 0;
 } // end pcomp()
+
+/*******************************************************************************
+*
+* function: merge_bands()
+*
+* purpose: Find band for an element, taking one control point at a time.
+*          A vertex's band number runs through the stages of processor 0,
+*          then of processor 1, etc.
+* return:  Band b if all points so far in b and b+1 (or just in b), or 
+*          BIG_BAND if there is no such b.  With symmetry wraps, the 
+*          first band is next after the last.
+*/
+#define BIG_BAND 1000000
+#define ONE_BAND 0x10000000  /* flag, so far only in band b itself */
+
+static int merge_bands(int band, vertex_id v_id)
+{ int proc = *(int*)get_extra(v_id,v_partition_proc_attr);
+  int stage = *(int*)get_extra(v_id,v_partition_stage_attr);
+  int vband = stage + max_thread_stages*proc;
+  int bands = nprocs*max_thread_stages;
+  int b = band & ~ONE_BAND;
+
+  if ( band < 0 ) return vband | ONE_BAND;
+  if ( b == BIG_BAND || b == vband ) return band;
+  if ( (vband == b+1) || 
+       (web.symmetry_flag && (b == bands-1) && (vband == 0)) )
+    return b;
+  if ( (band & ONE_BAND) && ((vband == b-1) || 
+       (web.symmetry_flag && (b == 0) && (vband == bands-1))) )
+    return vband;
+  return BIG_BAND;
+} // end merge_bands()
+
+static void band_to_stage(int band, int *proc, int *stage)
+{ band = (band < 0) ? BIG_BAND : (band & ~ONE_BAND);
+  if ( band == BIG_BAND )
+  { *proc = 0; *stage = max_thread_stages; }
+  else
+  { *proc = band/max_thread_stages;
+    *stage = band % max_thread_stages;
+  }
+} // end band_to_stage()
 
 /*******************************************************************************
 *
@@ -1283,27 +1478,21 @@ void make_thread_lists()
       thread_stages[proc].counts[EDGE][stage] = 0;
    thread_stages[0].counts[EDGE][max_thread_stages] = 0;
 
+   /* An element goes in the stage of the lowest band any of its control
+      points is in, if they are all in that band and the next one. */
    FOR_ALL_EDGES(e_id) 
-   { vertex_id head = get_edge_headv(e_id); 
-     vertex_id tail = get_edge_tailv(e_id); 
-     int hproc = *(int*)get_extra(head,v_partition_proc_attr);
-     int tproc = *(int*)get_extra(tail,v_partition_proc_attr);
-     int hstage = *(int*)get_extra(head,v_partition_stage_attr);
-     int tstage = *(int*)get_extra(tail,v_partition_stage_attr);
-     int hband = hstage + max_thread_stages*hproc;
-     int tband = tstage + max_thread_stages*tproc;
-     if ( abs(hband-tband) <= 1 )
-     { if ( hband < tband ) { proc = hproc; stage = hstage; } 
-       else { proc = tproc; stage = tstage;}
+   { int band = -1;
+
+     if ( web.representation != SIMPLEX && web.modeltype == LINEAR )
+     { band = merge_bands(band,get_edge_tailv(e_id)); 
+       band = merge_bands(band,get_edge_headv(e_id)); 
      }
-     else if ( web.symmetry_flag && (hband == 0) && 
-                (tband == nprocs*max_thread_stages-1 ) )
-       { proc = tproc; stage = tstage;}
-     else if ( web.symmetry_flag && (tband == 0) && 
-                (hband == nprocs*max_thread_stages-1 ) )
-       { proc = hproc; stage = hstage;}
-     else /* big element */
-       { proc = 0; stage = max_thread_stages; }
+     else
+     { vertex_id *v = get_edge_vertices(e_id);
+       for ( i = 0 ; i < web.skel[EDGE].ctrlpts ; i++ )
+         band = merge_bands(band,v[i]);
+     }
+     band_to_stage(band,&proc,&stage);
 
      th = thread_stages+proc;
      if ( th->counts[EDGE][stage] >= th->allocated[EDGE][stage] )
@@ -1325,32 +1514,29 @@ void make_thread_lists()
    thread_stages[0].counts[FACET][max_thread_stages] = 0;
 
    FOR_ALL_FACETS(f_id) 
-   { facetedge_id fe = get_facet_fe(f_id);
-     int topband = -1;
-     int lowband = 1000000;
-     int vproc,vstage,vband;
+   { int band = -1;
 
-     for ( i = 0 ; i < FACET_VERTS ; i++ )
-     { v_id = get_fe_headv(fe); 
-       vproc = *(int*)get_extra(v_id,v_partition_proc_attr);
-       vstage = *(int*)get_extra(v_id,v_partition_stage_attr);
-       vband = vstage + max_thread_stages*vproc;
-       if ( vband < lowband ) lowband = vband;
-       if ( vband > topband ) topband = vband;
-       fe = get_next_edge(fe);
+     if ( web.representation != SIMPLEX && web.modeltype == LINEAR )
+     { facetedge_id fe = get_facet_fe(f_id);
+       for ( i = 0 ; (i < FACET_VERTS) && valid_id(fe) ; i++ )
+       { band = merge_bands(band,get_fe_headv(fe)); 
+         fe = get_next_edge(fe);
+       }
      }
-
-     if ( topband-lowband <= 1 )
-     { proc = lowband/max_thread_stages; 
-       stage = lowband % max_thread_stages;
+     else if ( web.representation != SIMPLEX && web.modeltype == QUADRATIC )
+     { facetedge_id fe = get_facet_fe(f_id);
+       for ( i = 0 ; (i < FACET_VERTS) && valid_id(fe) ; i++ )
+       { band = merge_bands(band,get_fe_headv(fe)); 
+         band = merge_bands(band,get_fe_midv(fe)); 
+         fe = get_next_edge(fe);
+       }
      }
-     else if ( web.symmetry_flag && (lowband == 0) && 
-                (topband == nprocs*max_thread_stages-1 ) )
-     { proc = topband/max_thread_stages; 
-       stage = topband % max_thread_stages;
+     else
+     { vertex_id *v = get_facet_vertices(f_id);
+       for ( i = 0 ; i < web.skel[FACET].ctrlpts ; i++ )
+         band = merge_bands(band,v[i]);
      }
-     else /* big element */
-     { proc = 0; stage = max_thread_stages; }
+     band_to_stage(band,&proc,&stage);
 
      th = thread_stages+proc;
      if ( th->counts[FACET][stage] >= th->allocated[FACET][stage] )
@@ -1387,6 +1573,14 @@ void thread_stage_setup()
   int one = 1;
 
   max_thread_stages = 2;  /* simple 1-D partitioning */
+
+  if ( web.symmetry_flag && sym_wrap )
+  { /* some wrap functions initialize themselves at first use, and that 
+       should not be in several threads at once */
+    REAL x[MAXCOORD],y[MAXCOORD];
+    for ( i = 0 ; i < MAXCOORD ; i++ ) x[i] = y[i] = 0.0;
+    (*sym_wrap)(x,y,0);
+  }
   
   /* Make sure vertex partitioning coord exists */
   v_partition_coord_attr = find_attribute(VERTEX,"v_partition_coord");
@@ -1510,15 +1704,7 @@ void thread_launch(int task, int element_type)
   SetEvent(workthread_wakeup);
   WaitForSingleObject(mainthread_wakeup,INFINITE);
 
-  /* Cleanup and amalgamation of data */
-  switch ( task )
-  { case TH_CALC_FACET_ENERGY:
-      for ( i = 0 ; i < nprocs ; i++ )
-      { web.total_energy += thread_data_ptrs[i]->total_energy;
-        web.total_area  += thread_data_ptrs[i]->total_area;
-      }
-      break;
-  }
+  finish_threads(task);
 
   PROF_NOW(now);
   thread_launch_end = now;
@@ -1550,13 +1736,18 @@ printf("thread_launch_end     %12I64X\n",thread_launch_end-thread_launch_start);
 *
 * purpose: Send signal to launch worker threads, after initializing
 *          global iteration variable.
-* Note: Have to be very careful with timing, since wake up happens only
-* if thread is actually waiting when signal made; signal ignored if
-* made before wait starts.
+* Note: A wakeup signal only reaches threads already waiting, and a thread can
+* also wake up without one, so launch_count and busythreads tell the threads
+* whether there really is something to do.
 */
 
 void thread_launch(int task, int element_type)
 { int i,proc;
+
+  if ( this_thread != main_thread_id )
+    kb_error(5995,
+      "An expression evaluated by a worker thread needs a quantity that has to be recalculated.  Try without the -p option.\n",
+        RECOVERABLE);
 
   global_id = web.skel[element_type].used;
   for ( i = 0 ; i < nprocs ; i++ )
@@ -1577,10 +1768,12 @@ void thread_launch(int task, int element_type)
   thread_task = task; 
   pthread_mutex_lock(&thread_mutex);  /* wait for last thread to wait */
   busythreads = procs_requested;
+  launch_count++;
   pthread_cond_broadcast(&workthread_wakeup);
 
   /* wait for workers to begin waiting; */
-  pthread_cond_wait(&mainthread_wakeup,&thread_mutex);
+  while ( busythreads > 0 )
+    pthread_cond_wait(&mainthread_wakeup,&thread_mutex);
   pthread_mutex_unlock(&thread_mutex);
 
 #ifdef PTHREAD_LOG
@@ -1592,15 +1785,7 @@ void thread_launch(int task, int element_type)
 }
 #endif
 
-  /* Cleanup and amalgamation of data */
-  switch ( task )
-  { case TH_CALC_FACET_ENERGY:
-      for ( i = 0 ; i < nprocs ; i++ )
-      { web.total_energy += thread_data_ptrs[i]->total_energy;
-        web.total_area   += thread_data_ptrs[i]->total_area;
-      }
-      break;
-  }
+  finish_threads(task);
 } // end thread_launch()
 #endif
 
@@ -1728,26 +1913,25 @@ struct thread_data *win_get_thread_data(DWORD key)
 #endif
 
 #ifdef PTHREADS
+/* Spin locks, good for short critical sections. Elements share a table of 
+   locks, so a thread must not lock a second element while it has one. */
+#define ELEMENT_LOCKS 1024  /* power of 2 */
+static int element_lock_table[ELEMENT_LOCKS];
+#define ELEMENT_LOCK(id) \
+   (element_lock_table + ((ordinal(id)*8 + id_type(id)) & (ELEMENT_LOCKS-1)))
+
 int mylock_element(element_id id)
-{
-  /* Using lock field in element structure.             */
-  /* using lock count semantics, i.e. lock=1 is locked. */
-  /* Note we have to save ebx, since caller assumes saved. */
-#ifdef TIMING
-  __asm__ (
-  "       pushl  %ebx\n"
-  "       pushl  8(%ebp)\n"
-  "       call   elptr\n"
-  "       addl   $4,%esp\n"
-  "       movl   %eax,%ebx\n"
-  "       addl   $16,%ebx\n"
-  ".L8889j:   \n"
-  "       movl   $1,%eax\n"
-  "LOCK   cmpxchgl    %eax,0(%ebx)\n"
-  "       jz     .L8889j  \n"
-  "       popl   %ebx\n"
-  );
-#endif
+{ int *lock = ELEMENT_LOCK(id);
+  int spins = 0;
+  while ( __atomic_exchange_n(lock,1,__ATOMIC_ACQUIRE) != 0 )
+    if ( ++spins > 1000 )
+    { sched_yield();
+      spins = 0;
+    }
+  return 0;  /* so can be used in conditionals */
+}
+int myunlock_element(element_id id)
+{ __atomic_store_n(ELEMENT_LOCK(id),0,__ATOMIC_RELEASE);
   return 0;
 }
 #endif
