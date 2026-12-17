@@ -1051,6 +1051,7 @@ bailout:
     erroutfd = stderr;    /* in case of previous piping */
   }
   breakflag = 0; iterate_flag = 0;
+  hessian_iterate_flag = 0;
   
   if ( mode == RECOVERABLE_ABORT )
   {
@@ -1058,8 +1059,16 @@ bailout:
     hessian_subshell_flag = 0;
   }
   
-  if ( saved.coord ) 
-  { restore_coords(&saved,SAVE_IN_ATTR); 
+  /* Undo a partly done motion. Only the main thread may do this, since the
+     graphics and worker threads can fail while the main thread is moving. */
+#if defined(WIN32) || defined(PTHREADS)
+  if ( saved_active && (this_thread == main_thread_id) ) 
+#else
+  if ( saved_active ) 
+#endif
+  { saved_active = 0;    /* first, in case restoring causes another error */
+    calc_quant_flag = 0; /* else calc_quants() thinks it is still running */
+    restore_coords(&saved,SAVE_IN_ATTR); 
     unsave_coords(&saved,SAVE_IN_ATTR); 
     ABORT_GRAPH_MUTEX;
     recalc();

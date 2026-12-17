@@ -954,7 +954,11 @@ void temp_free_all()
   /* pointers to be annulled in main thread */
   if ( blocktype == TEMP_BLOCK )
   {
+    saved_active = 0;
     saved.coord = NULL;
+    saved.bod = NULL;
+    saved.meth = NULL;
+    saved.quant = NULL;
     vhead = NULL;
     pressures = NULL;
     conrhs = NULL;

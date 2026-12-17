@@ -583,6 +583,7 @@ int iterate_flag;  /* so handler knows when iteration in progress */
 int hessian_iterate_flag; /* so handler knows when hessian has
                                     surface in bad state */
 struct oldcoord saved; /* for old coordinates */
+int saved_active; /* whether error recovery should go back to saved */
 
 /* conjugate gradient stuff */
 int  conj_grad_flag;  /* whether conjugate gradient in effect */

@@ -199,7 +199,8 @@ have_scale:
   { 
     autopop_detect(web.scale);
     if ( autopop_count || autochop_count )
-    { autopop_pop();
+    { saved_active = 0; /* new vertices will have no old coordinates */
+      autopop_pop();
       autochop_chop();
     }
     autopop_cleanup();   
@@ -876,6 +877,9 @@ void local_save_coords(
   for ( n = 0 ; n < optparamcount ; n++ )
      saver->optparam_values[n] = globals(optparam[n].pnum)->value.real;
 
+  if ( saver == &saved )
+    saved_active = 1;
+
 } /* end save_coords() */
 
 /****************************************************************
@@ -1025,6 +1029,8 @@ struct oldcoord *saver,
 int mode
 )
 {
+    if ( saver == &saved )
+      saved_active = 0;
     if ( saver->coord )
       temp_free( (char *)saver->coord );
     saver->coord = NULL;

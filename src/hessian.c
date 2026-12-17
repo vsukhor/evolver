@@ -878,6 +878,7 @@ void hessian_menu()
              case '=': 
                    hessian_subshell_flag = 1;
                    subshell_depth++;
+                   saved_active = 0; /* errors must not undo user's commands */
                    setjmp(jumpbuf[subshell_depth]);
                    /* command read and execute loop */
                    exec_commands(NULL,"hessian_menu subcommand: "); 

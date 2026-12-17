@@ -1216,6 +1216,7 @@ struct oldcoord {
     int  size; /* bytes allocated for coord */
     } ;
 extern struct oldcoord saved;
+extern int saved_active; /* whether error recovery should go back to saved */
 #define SAVE_IN_ATTR 1
 #define SAVE_SEPARATE 2
 
