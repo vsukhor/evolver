@@ -90,6 +90,7 @@ void sqcurve_method_init(
     else sq_mean_mix = 0.0;
   }
   } /* end if ( mi ) */
+  sqcurve_need_normal();
 
   /* see if using (H - H_0)^2 adjustment */
   h0_flag = 0;
@@ -129,6 +130,7 @@ void sqcurve_method_init(
         facetedge_id fe_id;
         REAL side[FACET_EDGES][MAXCOORD];
 
+        memset((char*)side,0,sizeof(side)); /* for the normal in 2D */
         fe_id = get_facet_fe(f_id);
         for ( i = 0 ; i < FACET_EDGES ; i++ )
         {
@@ -164,6 +166,7 @@ void sqcurve_method_init(
         facetedge_id fe_id;
         REAL side[FACET_EDGES][MAXCOORD];
 
+        memset((char*)side,0,sizeof(side)); /* for the normal in 2D */
         fe_id = get_facet_fe(f_id);
         for ( i = 0 ; i < FACET_EDGES ; i++ )
         {

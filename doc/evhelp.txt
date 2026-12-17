@@ -6600,7 +6600,10 @@ where h is the actual mean curvature and h0 is the equilibrium or
 intrinsic mean curvature. Several of the squared mean curvature
 named methods can use h0, either in the form of a variable h_zero
 or a real-valued vertex attribute h_zero.  If the vertex attribute
-exists, it takes precedence. 
+exists, it takes precedence.  The sign of h comes from the normal of
+the surface, which it has only in three or more dimensions of space;
+in the plane, sq_mean_curvature and square_curvature refuse h_zero and
+self_similar with an error.
 
 Methods using h_zero:
   sq_mean_curv_cyl

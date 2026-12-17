@@ -35,6 +35,7 @@ void sqcurve_energy_init()
   total_sqcurve = 0.0;
   total_length  = 0.0;
   if ( web.representation != SOAPFILM ) return; /* not needed for string */
+  sqcurve_need_normal();
 
   v_curve = (struct v_curve_t *)temp_calloc(web.skel[VERTEX].max_ord+1,
                          sizeof(struct v_curve_t));
@@ -65,6 +66,25 @@ void sqcurve_energy_init()
 
 /***********************************************************************
 *
+*  Function: sqcurve_need_normal()
+*
+*  Purpose: Refuse (H - H_0)^2, from h_zero or self_similar, in the
+*           plane, where the surface has no normal to give the sign of H.
+*           The normal there would be 0, and H nan.
+*/
+
+void sqcurve_need_normal()
+{ int eltype;
+
+  if ( SDIM >= 3 ) return;
+  if ( (find_extra("h_zero",&eltype) >= 0) || (lookup_global("h_zero") >= 0)
+         || self_similar_flag )
+    kb_error(6116,"Squared mean curvature with h_zero or self_similar needs the normal of\n"
+      "the surface, so it needs at least 3 dimensions of space.\n",RECOVERABLE);
+} // end sqcurve_need_normal()
+
+/***********************************************************************
+*
 *  Function: sqcurve_force_init()
 *
 *  Purpose: Initializes data structures for square curvature.
@@ -76,6 +96,7 @@ void sqcurve_force_init()
   int eltype;
   
   if ( web.representation != SOAPFILM ) return; /* not needed for string */
+  sqcurve_need_normal();
 
   v_curve = (struct v_curve_t *)temp_calloc(web.skel[VERTEX].max_ord+1,
                          sizeof(struct v_curve_t));

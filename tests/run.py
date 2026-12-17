@@ -1824,6 +1824,73 @@ def circular_arc_turned_case(exe):
     return runs[1]
 
 
+def plane_sheet(dim, head):
+    """Two four-sided facets, flat, in the plane z = 0; with no tension, so that squared mean
+    curvature is the only energy."""
+    points = [(0, 0), (1, 0), (1.1, 1), (0, 1), (2, 0.1), (2.1, 1.1)]
+    return (f"{head}space_dimension {dim}\nvertices\n"
+            + "".join(f"{i} {x} {y}{' 0' * (dim - 2)}\n" for i, (x, y) in enumerate(points, 1))
+            + "edges\n1 1 2\n2 2 3\n3 3 4\n4 4 1\n5 2 5\n6 5 6\n7 6 3\n"
+            "faces\n1 1 2 3 4 tension 0\n2 5 6 7 -2 tension 0\n")
+
+
+PLANE_CURVATURE = {  # how squared mean curvature is asked for, and Evolver's options
+    "quantity": ("quantity sq energy method sq_mean_curvature global\n", ()),
+    "builtin": ("square_curvature 1\n", ()),
+    "builtin_q": ("square_curvature 1\n", ("-q",)),
+}
+PLANE_SHIFT = "foreach vertex vv do { vv.x += .015*sin(7*vv.id+1); vv.y += .015*sin(11*vv.id+2) }\n"
+
+
+def plane_curvature_refused_case(exe, form, way):
+    """In the plane a surface has no normal, so (H - H_0)^2 from h_zero or self_similar must be
+    refused with an error, not give nan or numbers that depend on memory left over."""
+    head, args = PLANE_CURVATURE[form]
+    head += {"h_zero": "parameter h_zero = 0.1\n",
+             "h_zero_attr": "define vertex attribute h_zero real\n"}.get(way, "")
+    show = 'printf "@@ST {} %.17g\\n",total_energy\n'.format
+    script = PLANE_SHIFT + "recalc\n" + show("start")
+    if way == "self_similar":
+        script += (mark("ON") + "self_similar on\nrecalc\n" + mark("ONEND")
+                   + "self_similar off\nrecalc\n" + show("back"))
+    with tempfile.TemporaryDirectory(prefix="evmodel_") as tmp:
+        model = Path(tmp) / "sheet.fe"
+        model.write_text(plane_sheet(2, head))
+        r = evolver(exe, model, script, args)
+    yield "survives", r.ended or "ERROR 6116" in r.out, r.why()
+    yield "no_nan", not re.search(r"(?i)\bnan\b", r.out), "nan in the output"
+    if way == "self_similar":
+        yield "refused", "ERROR 6116" in r.between("ON", "ONEND"), r.between("ON", "ONEND")
+        yield "back", *close(r.state("back"), r.state("start"), 1e-12)
+    else:
+        yield "refused", "ERROR 6116" in r.out, "no ERROR 6116"
+    return r
+
+
+def plane_curvature_case(exe, form):
+    """Without h_zero, squared mean curvature works in the plane, and must give the same energy
+    and forces as the same sheet in space."""
+    head, args = PLANE_CURVATURE[form]
+    script = (PLANE_SHIFT + 'recalc\nprintf "@@ST end %.17g\\n",total_energy\nm 0\ng\n'
+              'foreach vertex vv do printf "@@F %.12g %.12g\\n",vv.v_force[1],vv.v_force[2]\n')
+    runs = []
+    for dim in (2, 3):
+        with tempfile.TemporaryDirectory(prefix="evmodel_") as tmp:
+            model = Path(tmp) / "sheet.fe"
+            model.write_text(plane_sheet(dim, head))
+            runs.append(evolver(exe, model, script, args))
+    yield "survives", all(r.ended for r in runs), runs[0].why() + runs[1].why()
+    plane, space = (r.state("end") for r in runs)
+    yield "usable", bool(plane) and math.isfinite(plane[0]) and plane[0] > 0.1, f"{plane}"
+    yield "energy", *close(plane, space, 1e-12)
+    forces = [[float(x) for line in re.findall(r"@@F (.*)", r.out) for x in line.split()]
+              for r in runs]
+    worst = max((abs(a - b) for a, b in zip(*forces)), default=math.inf)
+    yield "forces", len(forces[0]) == len(forces[1]) > 0 and worst < 1e-9, \
+        f"forces differ by {worst:.3g}"
+    return runs[0]
+
+
 def knot_forces_case(exe, method, curve, power=2, args=(), points=KNOT_POINTS):
     """The forces of a knot energy must be the slope of the energy."""
     h = 1e-5
@@ -2614,6 +2681,12 @@ def recovery_cases():
         for curve in KNOT_CURVES:
             yield (f"recovery/knot_forces_{method[5:]}_{curve}",
                    lambda exe, a=(method, curve): knot_forces_case(exe, *a))
+    for form in PLANE_CURVATURE:
+        yield (f"recovery/plane_curvature/{form}",
+               lambda exe, form=form: plane_curvature_case(exe, form))
+        for way in ("h_zero", "h_zero_attr", "self_similar"):
+            yield (f"recovery/plane_curvature/{form}_{way}",
+                   lambda exe, a=(form, way): plane_curvature_refused_case(exe, *a))
     for dim in (3, 4):
         yield (f"recovery/circular_arc/circle_{dim}d",
                lambda exe, dim=dim: circular_arc_circle_case(exe, dim))
