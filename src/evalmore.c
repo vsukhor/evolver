@@ -22,7 +22,9 @@
 #define S_IFIFO 0x100
 #elif !defined(MAC_CW)
 #include <sys/stat.h>
-/* #include <sys/wait.h> */
+#if !defined(_WIN32) && !defined(__WIN32__)
+#include <sys/wait.h>
+#endif
 #ifndef S_IFIFO
 #ifdef __S_IFIFO
 #define S_IFIFO __S_IFIFO
