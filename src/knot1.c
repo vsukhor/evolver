@@ -1694,7 +1694,7 @@ void bi_surface_init(
   { int ordv = ordinal(v_id);
     int vattr=0;
     REAL val;
-    REAL ti = get_vertex_area_star(v_id);
+    REAL ti = vertex_area_share(v_id);
     x = get_coord(v_id);
     if ( bi_surface_attr >= 0) 
       vattr = *(int*)get_extra(v_id,bi_surface_attr);
@@ -1708,7 +1708,7 @@ void bi_surface_init(
       { vvattr = *(int*)get_extra(vv_id,bi_surface_attr);
         if ( vvattr == vattr ) continue; /* only do for different values */
       }
-      tj = get_vertex_area_star(vv_id);
+      tj = vertex_area_share(vv_id);
       for ( i = 0 ; i < SDIM ; i++ ) d[i] = x[i] - y[i];
       val = eval(mi->expr[0],d,v_id,NULL); 
       bi_sums[ordv] += tj*val;
@@ -1723,7 +1723,7 @@ void bi_surface_init(
 *  function: bi_surface_energy()
 *  
 *  purpose: calculates energy of one vertex due to potential
-*              with all others. Charge at vertex is area of star.
+*              with all others. Charge at vertex is its share of area.
 *
 *  input: info about vertex is in global qinfo structure.
 *
@@ -1732,7 +1732,7 @@ void bi_surface_init(
 REAL bi_surface_energy(struct qinfo *v_info)
 { REAL ti,energy;
 
-  ti = get_vertex_area_star(v_info->id);
+  ti = vertex_area_share(v_info->id);
   energy = ti*bi_sums[ordinal(v_info->id)];
   return energy; /* because pair counts in both orders */
 } // end bi_surface_energy()
@@ -1755,18 +1755,15 @@ struct qinfo *v_info;
   vertex_id v_id;
   int i;
   REAL d[MAXCOORD]; /* difference vector between vertices */
-  REAL ti,tj;  /* length weights of vertices, ti for home vertex */
-  facetedge_id fe,start_fe,next_fe;
-  REAL sumi,sumj,sumjj,area;
-  REAL s11,s12,s22,side1[MAXCOORD],side2[MAXCOORD];
-  REAL da[MAXCOORD],sum[MAXCOORD];
+  REAL ti,tj;  /* area weights of vertices, ti for home vertex */
+  REAL sum[MAXCOORD];
   int vattr = 0;
   struct method_instance *mi = METH_INSTANCE(v_info->method);
 
   if ( bi_surface_attr >= 0)
     vattr = *(int*)get_extra(v_info->id,bi_surface_attr);
 
-  ti = get_vertex_area_star(v_info->id);
+  ti = vertex_area_share(v_info->id);
   for ( i = 0 ; i < SDIM ; i++ ) 
     v_info->grad[0][i] = 0.0; /* intialize gradient */
 
@@ -1786,39 +1783,19 @@ struct qinfo *v_info;
       if ( equal_id(v_id,v_info->id) )
         continue; /* don't do self */
 
-    tj = get_vertex_area_star(v_id);
+    tj = vertex_area_share(v_id);
     for ( i = 0 ; i < SDIM ; i++ ) d[i] = x[i] - y[i];
-    eval_all(mi->expr[0],d,3,&val,partials,v_info->id);
+    eval_all(mi->expr[0],d,SDIM,&val,partials,v_info->id);
     for ( i = 0 ; i < SDIM ; i++ ) 
       sum[i] += tj*partials[i];
   }
   for ( i = 0 ; i < SDIM ; i++ )
       v_info->grad[0][i] += 2*ti*sum[i];
  
-  /* area change part */
-  /* go around all neighbor vertices */
-  start_fe = get_vertex_fe(v_info->id);
-  sumi = bi_sums[ordinal(v_info->id)];
-  if ( valid_id(start_fe) )
-    for ( fe = start_fe ; ; )
-    { 
-      next_fe = inverse_id(get_next_facet(get_prev_edge(fe)));
-      get_edge_side(get_fe_edge(fe),side1);
-      get_edge_side(get_fe_edge(get_next_edge(fe)),side2);
-      s11 = SDIM_dot(side1,side1);
-      s12 = SDIM_dot(side1,side2);
-      s22 = SDIM_dot(side2,side2);
-      area = sqrt(s11*s22 - s12*s12);
-      for ( i = 0 ; i < SDIM ; i++ )
-         da[i] = (s12*side2[i] - s22*side1[i])/area/6;
-      sumj = bi_sums[ordinal(get_fe_headv(fe))];
-      sumjj = bi_sums[ordinal(get_fe_headv(next_fe))];
-      for ( i = 0 ; i < SDIM ; i++ )
-         v_info->grad[0][i] += 2*(sumj*da[i] + sumjj*da[i] + sumi*da[i]);
-      if ( next_fe == start_fe ) break;
-      fe = next_fe;
-    }
-  return 2*ti*sumi;
+  /* area change part; twice since each pair counts in both orders */
+  add_area_share_gradient(v_info->id,bi_sums,v_info->grad[0]);
+
+  return ti*bi_sums[ordinal(v_info->id)];
 } // end bi_surface_gradient()
 
 /**************************************************************************/

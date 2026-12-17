@@ -1795,6 +1795,9 @@ def surface_forces_case(exe, method, surface, dimension=3, args=()):
     h = 1e-5
     names = [f"x{i + 1}" for i in range(dimension)]
     head = f"quantity pr energy method {method} global\n"
+    if method == "bi_surface":
+        head += "scalar_integrand: exp(-(" + "+".join(
+            f"{i + 1}*{c}^2" for i, c in enumerate(names)) + "))\n"
     with tempfile.TemporaryDirectory(prefix="evmodel_") as tmp:
         model = Path(tmp) / "knot_surface.fe"
         count = knot_surface_file(model, surface, head, dimension)
@@ -1855,6 +1858,22 @@ def facet_knot_fix_case(exe):
     yield "survives", r.ended, r.why()
     end = r.state("end") or [0, 1]
     yield "same", *close(end[:1], end[1:], 1e-9)
+    return r
+
+
+def bi_surface_area_case(exe):
+    """With an integrand of 1 between two surfaces, bi_surface is twice the product of their
+    areas, since it has each pair in both orders."""
+    with tempfile.TemporaryDirectory(prefix="evmodel_") as tmp:
+        model = Path(tmp) / "knot_surface.fe"
+        knot_surface_file(model, "apart", "define vertex attribute bi_surface_attr integer\n"
+                          "quantity pr info_only method bi_surface global\nscalar_integrand: 1\n")
+        r = evolver(exe, model, "set vertex bi_surface_attr 1 where id > 4\nrecalc\n"
+                    'printf "@@ST end %.17g %.17g\\n",pr.value,'
+                    "2*sum(facet where id < 5,area)*sum(facet where id == 5,area)\n")
+    yield "survives", r.ended, r.why()
+    end = r.state("end") or [0, 1]
+    yield "areas", *close(end[:1], end[1:], 1e-9)
     return r
 
 
@@ -2189,6 +2208,12 @@ def recovery_cases():
                lambda exe, a=(name.split("_")[0], *a): surface_forces_case(
                    exe, "facet_knot_energy_fix", *a))
     yield "recovery/facet_knot_fix", facet_knot_fix_case
+    for name, a in {"closed": (), "sheet": (), "branched": (), "apart": (4,),
+                    "closed_threads": (3, ("-p3",))}.items():
+        yield (f"recovery/surface_forces_bi_surface_{name}",
+               lambda exe, a=(name.split("_")[0], *a): surface_forces_case(
+                   exe, "bi_surface", *a))
+    yield "recovery/bi_surface_areas", bi_surface_area_case
     yield "recovery/simplex_converted", simplex_converted_case
     yield "recovery/simplex_converted_threads", lambda exe: simplex_converted_case(exe, ("-p3",))
     for metric in ("klein", "conformal"):
