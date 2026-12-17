@@ -341,6 +341,26 @@ REAL average_crossing(struct qinfo *e_info)
   return energy/2/M_PI;
 } // end average_crossing()
 
+/**************************************************************
+*
+*  function: writhe_init()
+*
+*  purpose: checks for the twist, writhe and true_writhe methods,
+*           which use triple products and so need three coordinates.
+*/
+
+void writhe_init(
+  int mode,
+  struct method_instance *mi
+)
+{
+  if ( SDIM != 3 )
+  { sprintf(errmsg,"%s method only for 3D space.\n",
+       basic_gen_methods[mi->gen_method].name);
+    kb_error(6101,errmsg,RECOVERABLE);
+  }
+} // end writhe_init()
+
 /*****************************************************
 
 twisting number for curves

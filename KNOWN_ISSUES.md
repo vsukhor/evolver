@@ -9,11 +9,14 @@ were not affected.
 
 ## Open
 
-### `true_writhe` is meaningless in the plane
+### `twist` is wrong where a curve has straight stretches
 
-It reads a third coordinate that does not exist, so its value is arbitrary.
+Where two neighboring edges lie in a line, the calculation divides rounding errors by each
+other. The result is an arbitrary value, or `nan`. This always happens after `r`, which
+splits each edge into two in line: on a six-sided test curve `twist` went from 0.0016 to
+0.59, though the curve had not moved, and to `nan` after a second `r`.
 
-**Workaround:** none; use it only in three dimensions.
+**Workaround:** use `twist` only where neighboring edges are not in line.
 
 ## Limitations, not bugs
 
@@ -63,6 +66,7 @@ It reads a third coordinate that does not exist, so its value is arbitrary.
 | `g` in squared gradient mode searched in the wrong direction, so the squared gradient could go up instead of down | `1fa26e8` |
 | `full_gravity_method` always gave 0, so it added no gravity to the energy. It now gives the same value as built-in gravity | `82c37e8` |
 | `stability_test` could print wrong ratios, with no message, on surfaces with fixed or constrained vertices (1.0 instead of 4.53 on `quadm.fe`) | `0ed54de` |
+| `true_writhe`, `writhe` and `twist` gave arbitrary values in the plane, because they use a third coordinate. They are now refused with ERROR 6101 unless the space has three dimensions | "Refuse writhe and twist outside three dimensions" |
 | With `approximate_curvature`, vertices on boundaries moved by the wrong amount | `02643f2` |
 
 If you used `squared_gradient on`, or `G` in `hessian_menu`, on a surface with a fixed
@@ -94,7 +98,7 @@ All fixed in `be8e2c4`.
 | `facet_area` and other facet methods in a string model with faces; now refused with ERROR 5996. They cannot work there, because such a face has no surface | `5271499` |
 | `g` in squared gradient mode stopped with ERROR 3004 if a volume or quantity was fixed. With `runge_kutta on` or optimizing parameters it could crash | `1fa26e8` |
 | `full_gravity_method` without `convert_to_quantities`; it failed in some runs only | `82c37e8` |
-| `stress_integral` while loading, if its integrand used coordinates; now refused with ERROR 1784. The integrand is only a number, such as 11 or 33, that picks the stress component | "Refuse coordinates in the stress_integral integrand" |
+| `stress_integral` while loading, if its integrand used coordinates; now refused with ERROR 1784. The integrand is only a number, such as 11 or 33, that picks the stress component | `2a2db43` |
 | `help`, when `doc/` is on `EVOLVERPATH` | `d0e7e18` |
 
 ### Memory errors
@@ -122,6 +126,6 @@ All fixed in `be8e2c4`.
 ## Checking and updating this list
 
 `python3 tests/run.py` covers the fixed behavior, with and without threads; see
-[tests/README.md](tests/README.md). The open issues have no test yet.
+[tests/README.md](tests/README.md). The open issue has no test yet.
 
 When you fix an open issue, move it to "Fixed" with its commit and add a test.

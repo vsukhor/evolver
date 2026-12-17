@@ -831,6 +831,7 @@ extern REAL ddd_gamma_sq_gradient(QINFO);
 
 extern REAL true_average_crossing(QINFO);
 extern REAL true_writhe(QINFO);
+extern void writhe_init(QINT,struct method_instance*);
 
 extern REAL spherical_area_value(QINFO);
 extern REAL spherical_area_grad(QINFO);

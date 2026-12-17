@@ -666,6 +666,26 @@ def stress_integral_case(exe):
     return r
 
 
+def writhe_case(exe, method):
+    """These methods use the third coordinate, so they must be refused in the plane."""
+    quantity = f"quantity probe info_only method {method} global\n"
+    # Bent everywhere, because twist has no value where neighboring edges are in line.
+    value = ("set vertex z z+0.02*sin(7*id)\nrecalc\n"
+             'printf "@@ST end %.17g\\n",probe.value\n')
+    space = evolver(exe, FIXTURES / "quantity_string.fe", value, prepend=quantity)
+    yield "works_in_space", space.ended and abs((space.state("end") or [0])[0]) > 1e-4, \
+        f"{space.why()}, value {space.state('end')}"
+    r = evolver(exe, FIXTURES / "plane_string.fe",
+                "recalc\n" + state("before") + mark("CMD") + "define " + quantity + "print probe.value\n"
+                + mark("CMDEND") + "g\n")
+    yield "survives", r.ended, r.why()
+    yield "error_raised", "ERROR 6101" in r.between("CMD", "CMDEND"), "no ERROR 6101"
+    load = evolver(exe, FIXTURES / "plane_string.fe", "", prepend=quantity)
+    yield "load_survives", load.rc == 0, load.why()
+    yield "load_error", "ERROR 6101" in load.out, "no ERROR 6101"
+    return r
+
+
 STABILITY = {  # name: (model, commands that leave one vertex free to move)
     "fixed": (SAMPLES / "cube.fe", "r\nset vertex fixed where id != 5\n"),
     "constraint": (FIXTURES / "drop_constraint.fe", "r\nset vertex fixed where id != 1\n"),
@@ -733,6 +753,8 @@ def recovery_cases():
     yield "recovery/string_torus", string_torus_case
     yield "recovery/sample_crystal", crystal_case
     yield "recovery/stress_integral", stress_integral_case
+    for method in ("true_writhe", "writhe", "twist"):
+        yield f"recovery/plane_{method}", lambda exe, m=method: writhe_case(exe, m)
     for name, setup in FULL_GRAVITY_MODELS.items():
         yield f"recovery/full_gravity_{name}", lambda exe, s=setup: full_gravity_case(exe, s)
     for name, args in STABILITY.items():
