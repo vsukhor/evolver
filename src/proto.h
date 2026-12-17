@@ -999,6 +999,7 @@ void fix_vertices (void );
 void move_vertices (int,REAL );
 void local_move_vertices (int,REAL );
 void jiggle (void );
+void jiggle_command (void );
 void element_id_jiggle (void );
 REAL gaussian (void );
 void nrerror (char *);

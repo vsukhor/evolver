@@ -473,8 +473,7 @@ void letter_command (int c)
             if ( logfd ) fprintf(logfd,"%s\n",response);
             if ( const_expr(response,&val) > 0 )
               web.temperature = val;
-            jiggle();
-            recalc();
+            jiggle_command();
             break;
 
          case 'K' : /* skinny triangle long edge subdivide */

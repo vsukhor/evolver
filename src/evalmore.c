@@ -4209,8 +4209,7 @@ void more_other_stuff(
 
     case JIGGLE_NODE:
       web.temperature = *(stacktop--);
-      jiggle();
-      recalc();
+      jiggle_command();
       break;
     
     case QUIT_NODE:

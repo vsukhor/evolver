@@ -1078,6 +1078,27 @@ void jiggle()
   outstring("One jiggle done.\n");
 } // end jiggle()
 
+/****************************************************************
+*
+*  Function:  jiggle_command()
+*
+*  Purpose:    Do the 'j' command: jiggle once and recalculate,
+*                 going back to the old coordinates if that fails.
+*/
+
+void jiggle_command()
+{
+  /* hessian_menu is using the saved coordinates during its subshell */
+  int save_flag = !hessian_subshell_flag;
+
+  if ( save_flag )
+    save_coords(&saved,SAVE_IN_ATTR);
+  jiggle();
+  recalc();
+  if ( save_flag )
+    unsave_coords(&saved,SAVE_IN_ATTR);
+} // end jiggle_command()
+
 
 /****************************************************************
 *
