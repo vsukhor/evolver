@@ -136,7 +136,8 @@ In the quadratic model it uses only x and y, though the manual allows any dimens
 | `metric_facet_area` crashed in four or more dimensions as soon as forces were needed | `c89c434` |
 | With a `metric`, `total_length` and the length of every edge were 0 after `convert_to_quantities` and in the quadratic and Lagrange models, which also changed the steps of `g` | `1f12c93` |
 | After converting, a quantity with the method `metric_facet_area` doubled `total_area` | `b078829` |
-| With a `metric` or `conformal_metric`, edges with a tension crashed Evolver in soap films in the linear model | "Fix crash of film edges with tension in a metric" |
+| With a `metric` or `conformal_metric`, edges with a tension crashed Evolver in soap films in the linear model | `07645e3` |
+| With a `klein_metric`, the forces of edges ignored their tension in the linear model, though the energy did not. With `convert_to_quantities` they were right in strings | "Heed the tension in edge forces of a Klein metric" |
 | `g` in squared gradient mode searched in the wrong direction, so the squared gradient could go up instead of down | `1fa26e8` |
 | `full_gravity_method` always gave 0, so it added no gravity to the energy. It now gives the same value as built-in gravity | `82c37e8` |
 | `stability_test` could print wrong ratios, with no message, on surfaces with fixed or constrained vertices (1.0 instead of 4.53 on `quadm.fe`) | `0ed54de` |

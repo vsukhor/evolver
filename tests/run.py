@@ -1192,6 +1192,7 @@ faces
 2 5 3 4
 """
 EDGE_METRICS = {
+    "klein": "klein_metric\n",
     "conformal": "conformal_metric 1+x^2+y\n",
     "full": "metric\n1+x^2 x*y 0\nx*y 2+y^2 0.1*z\n0 0.1*z 1+z^2\n",
 }
