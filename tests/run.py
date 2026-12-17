@@ -1702,6 +1702,10 @@ def simplex_constraint_case(exe, order):
 
 KNOT_POINTS = ((0.1, 0, 0), (1, 0.2, 0.1), (1.3, 1.1, -0.2), (0.4, 1.6, 0.3), (-0.7, 1.2, 0.5),
                (-0.9, 0.3, -0.3))
+# Here edge 1 points straight at the middle of edge 3. By rounding, the square of the cosine
+# of the angle between that line and the normal plane of edge 1 is negative.
+KNOT_AIMED = ((0, 0, 0), (0.8, 0.8, 0.8), (1.4, 2.4, 2.9), (3.4, 2.4, 1.9), (1, 3, 1),
+              (0, 1.5, 0.3))
 KNOT_CURVES = {  # edges between the same six points
     "closed": "1 2, 2 3, 3 4, 4 5, 5 6, 6 1",
     "link": "1 2, 2 3, 3 1, 4 5, 5 6, 6 4",
@@ -2233,6 +2237,10 @@ def recovery_cases():
         yield (f"recovery/knot_forces_proj_{name}",
                lambda exe, a=a: knot_forces_case(exe, "proj_knot_energy", *a))
     yield "recovery/proj_knot_value", lambda exe: proj_knot_value_case(exe, KNOT_POINTS, 3)
+    for power in (2, 4):
+        yield (f"recovery/knot_forces_proj_aimed_{power}",
+               lambda exe, p=power: knot_forces_case(exe, "proj_knot_energy", "closed", p, (),
+                                                     KNOT_AIMED))
     for name, a in {"closed": (), "sheet": (), "branched": (), "apart": (4,),
                     "closed_threads": (3, ("-p3",))}.items():
         yield (f"recovery/surface_forces_facet_knot_{name}",

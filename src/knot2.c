@@ -120,14 +120,15 @@ REAL proj_knot_energy_gradient(struct qinfo *e_info)
       re2 = SDIM_dot(r,dx2);
       p = pow(rr ,-power/2);
       b1 = 1 - re1*re1/rr/LL1;
-      if ( b1 <= 0.0 ) continue;
       b2 = 1 - re2*re2/rr/LL2;
-      if ( b2 <= 0.0 ) continue;
+      /* An edge pointing along r does not affect the term of the other. */
+      if ( b1 <= 0.0 ) b1 = 0.0;
+      if ( b2 <= 0.0 ) b2 = 0.0;
       if ( poww == 0.0 ) 
           c1 = c2 = 1.0;
       else 
-         { c1 = pow(b1,poww);
-            c2 = pow(b2,poww);
+         { c1 = (b1 > 0.0) ? pow(b1,poww) : 0.0;
+            c2 = (b2 > 0.0) ? pow(b2,poww) : 0.0;
          }
       en = L1*L2*p*(c1*b1 + c2*b2);
       energy += en;

@@ -140,7 +140,8 @@ In the quadratic model it uses only x and y, though the manual allows any dimens
 | `facet_knot_energy_fix` used whole instead of a third of the areas, and its forces did not match it. **Its values are now 9 times smaller than before** | `cbdd5a2` |
 | `bi_surface` had the same fault. **Its values are now 9 times smaller than before.** In four or more dimensions, its forces were also wrong in all but the first three coordinates | `2330f95` |
 | The manual said that `knot_power` sets the power of `facet_knot_energy` and `facet_knot_energy_fix`. It is `surface_knot_power`, with default 4 | `be5c9bc` |
-| The forces of `proj_knot_energy` did not match its energy, because of a wrong exponent. Its energy was right | "Use the right exponent in the forces of proj_knot_energy" |
+| The forces of `proj_knot_energy` did not match its energy, because of a wrong exponent. Its energy was right | `9dd4c5f` |
+| The forces of `proj_knot_energy` left out pairs of edges where one points straight at the middle of the other | "Keep all pairs in the forces of proj_knot_energy" |
 | `g` in squared gradient mode searched in the wrong direction, so the squared gradient could go up instead of down | `1fa26e8` |
 | `full_gravity_method` always gave 0, so it added no gravity to the energy. It now gives the same value as built-in gravity | `82c37e8` |
 | `stability_test` could print wrong ratios, with no message, on surfaces with fixed or constrained vertices (1.0 instead of 4.53 on `quadm.fe`) | `0ed54de` |
