@@ -1,0 +1,19 @@
+// Three sides of a square, for content integrals at the ends of the curve.  tests/run.py
+// puts definitions in front of this text: LIMIT is the definition
+// of a constraint or boundary, END1 and END2 are the vertices at the ends.
+string
+space_dimension 2
+LIMIT
+vertices
+1 END1
+2 END2
+3 1 1
+4 0 1
+edges
+2 2 3
+3 3 4
+4 4 1
+faces
+1 2 3 4
+bodies
+1 1

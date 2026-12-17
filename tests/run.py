@@ -1031,6 +1031,51 @@ def redefined_energy_case(exe, kind, convert):
     return r
 
 
+# Content integrals on a constraint or boundary.  The two count with opposite signs.
+CONTENT = {
+    "wall": dict(  # strings: content at the ends of the curve
+        constraint="formula: y = 0 content: c1: x*x+3",
+        boundary="parameters 1 x1: p1 x2: 0 content: c1: x*x+3",
+        signs=dict(constraint=-1, boundary=1),
+        content="sum(vertex vv where vv on_{0} late,(vv.x>0.5?1:-1)*(vv.x^2+3))"),
+    "box": dict(  # facets: content along the rim
+        constraint="formula: z = 0 content: c1: -2*y c2: 0 c3: 0",
+        boundary="parameters 2 x1: p1 x2: p2 x3: 0 content: c1: -2*y c2: 0 c3: 0",
+        # Deleting an inner edge merges a rim edge with the one next to it.
+        weed="foreach edge ee where not ee on_{0} late and sum(ee.facet ff,"
+             "sum(ff.edge eb where eb on_{0} late,1)) == 1 do {{ delete ee; break }}",
+        signs=dict(constraint=1, boundary=-1),
+        content="sum(edge ee where ee on_{0} late,"
+                "(ee.vertex[1].y+ee.vertex[2].y)*abs(ee.x))"),
+}
+
+
+def content_case(exe, model, kind, start):
+    """Content must stay right when edges next to the constraint or boundary are deleted."""
+    m = CONTENT[model]
+    sign = m["signs"][kind]
+    tail = {"boundary": "boundary late", "constraint": "0 constraint late"}[kind]
+    macros = {"LIMIT": f"{kind} late {m[kind]}", "END1": "0 " + tail, "END2": "1 " + tail,
+              "RIM": tail, "ONRIM": f"{kind} late"}
+    show = ('recalc\nprintf "@@ST {} %.17g %.17g\\n",body[1].volume,'
+            + m["content"].format(kind) + "\n").format
+    script = "convert_to_quantities\n" if start.endswith("converted") else ""
+    script += (mark("GO") + show("all") + "r\n" + show("refined")
+               + (m["weed"].format(kind) + "\n" + show("weeded") if "weed" in m else "")
+               + mark("GOEND"))
+    r = evolver(exe, FIXTURES / f"content_{model}.fe", script,
+                prepend="".join(f"#define {k} {v}\n" for k, v in macros.items()))
+    yield "survives", r.ended, r.why()
+    yield "quiet", "ERROR" not in r.out and "WARNING" not in r.out, r.between("GO", "GOEND")
+    for label in ("all", "refined"):
+        volume, content = r.state(label) or [float("nan")] * 2
+        yield label, *close([volume], [1 + sign * content], 1e-9)
+    if "weed" in m:  # moves the side facets within their planes only
+        volume, content = r.state("weeded") or [float("nan")] * 2
+        yield "weeded", *close([volume], [1 + sign * content], 1e-9)
+    return r
+
+
 def instance_modulus_case(exe, args=()):
     """A method instance with modulus 0 adds nothing to the energy."""
     show = 'recalc\nprintf "@@ST {} %.17g %.17g\\n",total_energy,{}*total_length\n'.format
@@ -1145,6 +1190,11 @@ def recovery_cases():
         for suffix, convert in (("", ""), ("_converted", "convert_to_quantities\n")):
             yield (f"recovery/redefined_{kind}{suffix}",
                    lambda exe, a=(kind, convert): redefined_energy_case(exe, *a))
+    for model in CONTENT:
+        for kind in ("constraint", "boundary"):
+            for start in ("loaded", "loaded_converted"):
+                yield (f"recovery/content_{model}_{kind}_{start}",
+                       lambda exe, a=(model, kind, start): content_case(exe, *a))
     for suffix, args in (("", ()), ("_threads", ("-p4",))):
         yield (f"recovery/instance_modulus{suffix}",
                lambda exe, a=args: instance_modulus_case(exe, a))

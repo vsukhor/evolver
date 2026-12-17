@@ -3061,6 +3061,67 @@ int create_body_boundary_content_method(
 
 /****************************************************************************
 *
+* function: apply_boundary_content_methods()
+*
+* purpose: Apply the body content methods of its boundary to a vertex in the
+*          string model, or to an edge in the soapfilm model.
+*/
+void apply_boundary_content_methods(element_id id)
+{ struct boundary *bdry;
+  int bdrynum;
+  body_id b_id;
+  facet_id f_id;
+  facetedge_id first_fe,fe;
+
+  if ( web.representation == STRING )
+  { edge_id first_e,e_id;
+
+    bdry = get_boundary(id);
+    if ( !bdry || !(bdry->attr & CON_CONTENT) ) return;
+    bdrynum = bdry - web.boundaries;
+    first_e = e_id = get_vertex_edge(id);
+    if ( valid_id(e_id) )
+    do
+    { first_fe = fe = get_edge_fe(e_id);
+      if ( valid_id(fe) && !(get_eattr(e_id) & NONCONTENT) ) 
+      do
+      { f_id = get_fe_facet(fe);
+        b_id = get_facet_body(f_id);
+        if ( valid_id(b_id) )
+          apply_method_num(id,create_body_boundary_content_method(b_id,bdrynum));
+        b_id = get_facet_body(inverse_id(f_id));
+        if ( valid_id(b_id) )
+          apply_method_num(inverse_id(id),
+                         create_body_boundary_content_method(b_id,bdrynum));
+        fe = get_next_facet(fe);
+      } while ( !equal_id(fe,first_fe) );
+      e_id = get_next_tail_edge(e_id);
+    } while ( !equal_id(first_e,e_id));
+  }
+  else  /* SOAPFILM */
+  { bdry = get_edge_boundary(id);
+    if ( !bdry || !(bdry->attr & CON_CONTENT) ) return;
+    bdrynum = bdry - web.boundaries;
+    first_fe = fe = get_edge_fe(id);
+    if ( valid_id(fe) )
+    do
+    { f_id = get_fe_facet(fe);
+      fe = get_next_facet(fe);
+      if ( !valid_id(f_id) ) continue;
+      if ( get_fattr(f_id) & NONCONTENT ) continue;
+      b_id = get_facet_body(f_id);
+      if ( valid_id(b_id) )
+        apply_method_num(inverse_id(id),
+                         create_body_boundary_content_method(b_id,bdrynum));
+      b_id = get_facet_body(inverse_id(f_id));
+      if ( valid_id(b_id) )
+        apply_method_num(id,create_body_boundary_content_method(b_id,bdrynum));
+    } while ( !equal_id(fe,first_fe) );
+  }
+} // end apply_boundary_content_methods()
+
+/****************************************************************************
+*
 * function: convert_bodies_to_quantities()
 *
 * purpose: Apply all body quantity method instances to elements.
@@ -3293,63 +3354,11 @@ void convert_bodies_to_quantities()
   if ( web.representation == STRING )
   { vertex_id v_id;
     FOR_ALL_VERTICES(v_id)
-    { struct boundary *bdry = get_boundary(v_id);  
-      edge_id first_e;
-      if ( !bdry || !(bdry->attr & CON_CONTENT) ) continue;
-      first_e = e_id = get_vertex_edge(v_id);
-      if ( valid_id(e_id) )
-      do
-      { facetedge_id first_fe = fe = get_edge_fe(e_id);
-        if ( valid_id(fe) && !(get_eattr(e_id) & NONCONTENT) ) 
-        do
-        { f_id = get_fe_facet(fe);
-          b_id = get_facet_body(f_id);
-          if ( valid_id(b_id) )
-          {
-            sprintf(inst_name1,"body_%d_bdry_%s_meth",ordinal(b_id)+1,bdry->name);
-            meth1 = find_method_instance(inst_name1);
-            apply_method_num(v_id,meth1);
-          }
-          b_id = get_facet_body(inverse_id(f_id));
-          if ( valid_id(b_id) )
-          {
-            sprintf(inst_name1,"body_%d_bdry_%s_meth",ordinal(b_id)+1,bdry->name);
-            meth1 = find_method_instance(inst_name1);
-            apply_method_num(inverse_id(v_id),meth1);
-          }
-          fe = get_next_facet(fe);
-        } while ( !equal_id(fe,first_fe) );
-        e_id = get_next_tail_edge(e_id);
-      } while ( !equal_id(first_e,e_id));
-    }
+      apply_boundary_content_methods(v_id);
   }
   else  /* SOAPFILM */
   { FOR_ALL_EDGES(e_id)
-    { struct boundary *bdry = get_edge_boundary(e_id);  
-      facetedge_id first_fe;
-      if ( !bdry || !(bdry->attr & CON_CONTENT) ) continue;
-      first_fe = fe = get_edge_fe(e_id);
-      if ( valid_id(fe) )
-      do
-      { f_id = get_fe_facet(fe);
-        fe = get_next_facet(fe);
-        if ( !valid_id(f_id) ) continue;
-        if ( get_fattr(f_id) & NONCONTENT ) continue;
-        b_id = get_facet_body(f_id);
-        
-        if ( valid_id(b_id) )
-        { sprintf(inst_name1,"body_%d_bdry_%s_meth",ordinal(b_id)+1,bdry->name);
-          meth1 = find_method_instance(inst_name1);
-          apply_method_num(inverse_id(e_id),meth1);
-        }
-        b_id = get_facet_body(inverse_id(f_id));
-        if ( valid_id(b_id) )
-        { sprintf(inst_name1,"body_%d_bdry_%s_meth",ordinal(b_id)+1,bdry->name);
-          meth1 = find_method_instance(inst_name1);
-          apply_method_num(e_id,meth1);
-        }
-      } while ( !equal_id(fe,first_fe) );
-    }
+      apply_boundary_content_methods(e_id);
   }
 
   /* done in convert_new_body...

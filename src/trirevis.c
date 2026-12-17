@@ -2675,7 +2675,6 @@ void fixup_vertex_content_meths(vertex_id v_id)
   int *instlist = (int*)((char*)v_ptr + meth_offset);
   facetedge_id start_fe,fe;
   conmap_t *map;
-  struct boundary *bdry = get_vertex_boundary(v_id);
   ATTR attr;
   int i,k; 
   char name[200];
@@ -2720,16 +2719,15 @@ void fixup_vertex_content_meths(vertex_id v_id)
               apply_method(inverse_id(vv_id),name); 
             }
           }
-       if ( bdry && (bdry->attr & CON_CONTENT) )
-       { sprintf(name,"body_%d_bdry_%d_meth",ordinal(b_id)+1,get_vertex_boundary_num(v_id));
-         apply_method(inverse_id(vv_id),name);
-       }
       }
       f_id = inverse_id(f_id);
-      v_id = inverse_id(vv_id);
+      vv_id = inverse_id(vv_id);
     }
     fe = get_next_facet(fe);
   } while ( !equal_id(fe,start_fe) );
+
+  if ( attr & BOUNDARY )
+    apply_boundary_content_methods(v_id);
 } /* end fixup_vertex_content_meths() */
 
 
@@ -2749,7 +2747,6 @@ void fixup_edge_content_meths(edge_id e_id)
   int *instlist = (int*)((char*)e_ptr + meth_offset);
   facetedge_id start_fe,fe;
   conmap_t *map;
-  struct boundary *bdry = get_edge_boundary(e_id);
   ATTR attr;
   int i,k;
   char name[200];
@@ -2827,15 +2824,14 @@ void fixup_edge_content_meths(edge_id e_id)
               apply_method(ee_id,name); 
             }
           }
-       if ( bdry && (bdry->attr & CON_CONTENT) )
-       { sprintf(name,"body_%d_bdry_%d_meth",ordinal(b_id)+1,get_edge_boundary_num(e_id));
-         apply_method(ee_id,name);
-       }
       }
       f_id = inverse_id(f_id);
       ee_id = inverse_id(ee_id);
     }
     fe = get_next_facet(fe);
   } while ( !equal_id(fe,start_fe) );
+
+  if ( attr & BOUNDARY )
+    apply_boundary_content_methods(e_id);
 } /* end fixup_edge_content_meths() */
 
