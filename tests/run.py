@@ -385,6 +385,59 @@ SQUARE_GRAD_CONVERGES = {  # name: arguments for square_grad_converges_case
 }
 
 
+APPROX_CURVATURE = "approximate_curvature\n"    # goes at the top of the datafile
+APPROX_SAMPLES = {  # name: (datafile, setup); all have fixed volumes or quantities
+    "cube": ("cube.fe", "r"),
+    "two_bodies": ("phelanc.fe", "r"),
+    "constraints": ("mound.fe", "r"),
+    "quantity": ("qmound.fe", "r"),
+    "boundaries": ("column.fe", "r"),
+    "string": ("twointor.fe", "r"),
+    "string_constraint": ("slidestr.fe", "r"),
+    "sparse": ("phelanc.fe", "sparse_constraints on\nr"),
+}
+
+
+def approx_curvature_case(exe, model, setup):
+    """approximate_curvature must lower the energy and keep the fixed volumes."""
+    def volumes(label):
+        return (f'printf "@@ST {label} %.17g %.17g\\n",total_energy,'
+                "max(body where volfixed,abs(volume-target))\n")
+    # The first steps mend the volume, which may raise the energy.
+    r = evolver(exe, SAMPLES / model, f"{setup}\ng 10\n" + volumes("start") + "g 40\n"
+                + volumes("end"), prepend=APPROX_CURVATURE)
+    yield "survives", r.ended, r.why()
+    start, end = r.state("start"), r.state("end")
+    yield "no_errors", "ERROR" not in r.out, "an error was reported"
+    yield "energy_falls", bool(start and end) and end[0] < start[0], f"{start} to {end}"
+    yield "volume_kept", bool(end) and end[1] < 1e-5, f"largest volume error {end and end[1]}"
+    return r
+
+
+def approx_curvature_boundary_case(exe):
+    """Each step must be the same whether a boundary or a constraint holds the contact
+    line. The minimum is close to the one found without approximate_curvature."""
+    runs = {}
+    for kind in ("constraint", "boundary"):
+        r = runs[kind] = evolver(exe, FIXTURES / f"drop_{kind}.fe",
+                                 "r\ng 5\n" + state("early") + "g 500\n" + state("late"),
+                                 prepend=APPROX_CURVATURE)
+        yield "survives", r.ended, f"{kind}: {r.why()}"
+    con, bdry = runs["constraint"], runs["boundary"]
+    yield "same_steps", *close(con.state("early"), bdry.state("early"), 1e-9)
+    late = bdry.state("late")
+    yield "minimum", bool(late) and abs(late[0] - 3.880) < 0.005, f"energy {late and late[0]}"
+    return r
+
+
+def approx_curvature_simplex_case(exe):
+    """Not implemented for simplex models, which must be said, not computed wrongly."""
+    r = evolver(exe, SAMPLES / "simplex3.fe", "g 1\n", prepend=APPROX_CURVATURE)
+    yield "survives", r.ended, r.why()
+    yield "error_raised", "ERROR 6100" in r.out, "no ERROR 6100"
+    return r
+
+
 def long_jiggle_case(exe):
     """longj must leave the energy up to date, and cancelling it must change nothing."""
     r = evolver(exe, FIXTURES / "trap_cube.fe",
@@ -443,6 +496,11 @@ def recovery_cases():
     for name, script in SQUARE_GRAD.items():
         yield f"recovery/square_grad_{name}", lambda exe, a=(name, script): square_grad_case(exe, *a)
     yield "recovery/square_grad_value", square_grad_value_case
+    for name, args in APPROX_SAMPLES.items():
+        yield (f"recovery/approx_curvature_{name}",
+               lambda exe, a=args: approx_curvature_case(exe, *a))
+    yield "recovery/approx_curvature_boundary", approx_curvature_boundary_case
+    yield "recovery/approx_curvature_simplex", approx_curvature_simplex_case
     for name, args in SQUARE_GRAD_CONVERGES.items():
         yield (f"recovery/square_grad_converges_{name}",
                lambda exe, a=args: square_grad_converges_case(exe, *a))

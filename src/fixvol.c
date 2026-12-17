@@ -25,6 +25,9 @@ static  struct linsys LS;  /* for sparse constraints */
 struct fixcount_list { vertex_id v_id; int connum; };
 static struct fixcount_list *one_sided_fixcount_list;
 
+/* Constraint gradients for approx curvature, indexed by fixnum, then by 
+   coordinate. Set by approx_curv_calc(), freed by vgrad_end(). Unlike the
+   vgrad chains, vgev has entries for vertices not on the constraint's body. */
 REAL **vgev = NULL;  /* vector vol grads, for approx curvature */
 REAL **vgef = NULL;  /* form vol grads, for approx curvature */
 
@@ -609,30 +612,16 @@ void calc_leftside()
   { int NV = SDIM*(1+web.skel[VERTEX].max_ord);
 
     /*  dot products */
-    for ( bi = 0 ; bi <= maxquants ; bi++ )
-    { int fixi = GEN_QUANT(bi)->fixnum;
-      if ( fixi < 0 ) continue;
-      /* self product */ 
-      if ( sparse_constraints_flag ) 
-       { sp_hash_search(&LS,fixi,fixi,dot(vgev[bi],vgef[bi],NV)); 
-       }
-      else
-         rleftside[fixi][fixi] += dot(vgev[fixi],vgef[fixi],NV); 
-      for ( bj = bi+1 ; bj <= maxquants ; bj++ ) /* other products */
-      { int fixj = GEN_QUANT(bj)->fixnum;
-        REAL tmp;
-        if ( fixj < 0 ) continue;
-        tmp = dot(vgev[bi],vgef[bj],NV);
-         if ( sparse_constraints_flag )
-         {  if ( fixi < fixj ) sp_hash_search(&LS,fixi,fixj,tmp);
-            else sp_hash_search(&LS,fixj,fixi,tmp);
-         }
-         else
-         { rleftside[fixi][fixj] += tmp;
-           rleftside[fixj][fixi] += tmp;
-         }
-       }
-     }
+    for ( bi = 0 ; bi < fixcount ; bi++ )
+      for ( bj = bi ; bj < fixcount ; bj++ )
+      { REAL tmp = dot(vgev[bi],vgef[bj],NV);
+        if ( sparse_constraints_flag )
+          sp_hash_search(&LS,bi,bj,tmp);
+        else
+        { rleftside[bi][bj] += tmp;
+          if ( bi != bj ) rleftside[bj][bi] += tmp;
+        }
+      }
      degfree += NV;
   }  /* end approx_curve_flag */
 
@@ -1021,17 +1010,20 @@ int local_lagrange_adjust()
 
     if ( get_vattr(v_id) & FIXED ) continue;
     f = get_velocity(v_id);
+    if ( approx_curve_flag )
+    { if ( vpressures )
+       for ( bi = 0 ; bi < fixcount ; bi++ )
+         for ( k = 0 ; k < SDIM ; k++ )
+            f[k] -= vpressures[bi]*vgev[bi][SDIM*ord +k];
+    }
+    else
     for ( vgptr = get_vertex_vgrad(v_id) ; vgptr ; vgptr = vgptr->chain )
     { bi = vgptr->fixnum;
       if ( (bi < 0) || (bi >= fixcount) ) 
           continue;  /* bi = -1 for killed one-sided constraints */
 
-      if ( approx_curve_flag )
-         for ( k = 0 ; k < SDIM ; k++ )
-            f[k] -= vpressures[bi]*vgev[bi][SDIM*ord +k];
-      else
-         for ( k = 0 ; k < SDIM ; k++ )
-            f[k] -= vpressures[bi]*vgptr->velocity[k];
+      for ( k = 0 ; k < SDIM ; k++ )
+         f[k] -= vpressures[bi]*vgptr->velocity[k];
     }
 
     if ( one_sided_present )
@@ -1274,16 +1266,17 @@ void local_volume_restore(
     if ( attr & BOUNDARY )
     { REAL *p = get_param(v_id);
       struct boundary *boundary = get_boundary(v_id);
-      if ( !(attr & FIXED) ) 
+      if ( attr & FIXED ) {}
+      else if ( approx_curve_flag )
+        for ( bi = 0 ; bi < fixcount ; bi++ )
+          for ( k = 0 ; k < boundary->pcount ; k++ )
+            p[k] += stepsize*vol_restore[bi]*vgev[bi][SDIM*ord+k];
+      else
         for ( vgptr = get_vertex_vgrad(v_id) ; vgptr ; vgptr = vgptr->chain )
         { bi = vgptr->fixnum;
           if ( ( bi < 0 ) || (bi >= fixcount) ) continue;
-          if ( approx_curve_flag )
-            for ( k = 0 ; k < SDIM ; k++ )
-              p[k] += stepsize*vol_restore[bi]*vgev[bi][SDIM*ord+k];
-          else
-            for ( k = 0 ; k < boundary->pcount ; k++ )
-              p[k] += stepsize*vol_restore[bi]*vgptr->velocity[k];
+          for ( k = 0 ; k < boundary->pcount ; k++ )
+            p[k] += stepsize*vol_restore[bi]*vgptr->velocity[k];
         }
       for ( i = 0 ; i < SDIM ; i++ )
         x[i] = eval(boundary->coordf[i],p,v_id,NULL);
@@ -1291,18 +1284,17 @@ void local_volume_restore(
     }
     else
     { 
-      if ( !(attr & FIXED) ) 
+      if ( attr & FIXED ) {}
+      else if ( approx_curve_flag )
+        for ( bi = 0 ; bi < fixcount ; bi++ )
+          for ( k = 0 ; k < SDIM ; k++ )
+             x[k] += stepsize*vol_restore[bi]*vgev[bi][SDIM*ord+k];
+      else
       for ( vgptr = get_vertex_vgrad(v_id) ; vgptr ; vgptr = vgptr->chain )
       { bi = vgptr->fixnum;
         if ( ( bi < 0 ) || (bi >= fixcount) ) continue;
-        if ( approx_curve_flag )
-          for ( k = 0 ; k < SDIM ; k++ )
-             x[k] += stepsize*vol_restore[bi]*vgev[bi][SDIM*ord+k];
-        else
-        { for ( k = 0 ; k < SDIM ; k++ )
-             x[k] += stepsize*vol_restore[bi]*vgptr->velocity[k];
-        }
-           
+        for ( k = 0 ; k < SDIM ; k++ )
+           x[k] += stepsize*vol_restore[bi]*vgptr->velocity[k];
       }
       if ( attr & CONSTRAINT ) project_v_constr(v_id,mode,KEEP_ONESIDEDNESS);
     }
@@ -1485,6 +1477,8 @@ void vgrad_end()
     if ( rleftside ) free_matrix(rleftside);  rleftside = NULL;
   if ( rightside ) temp_free((char *)rightside);  rightside = NULL;
   if ( vpressures ) temp_free((char *)vpressures); vpressures = NULL;
+  if ( vgef ) free_matrix(vgef);  vgef = NULL;
+  if ( vgev ) free_matrix(vgev);  vgev = NULL;
   if ( optparam_congrads ) free_matrix(optparam_congrads);
   optparam_congrads = NULL;
 
@@ -1631,9 +1625,10 @@ void approx_curv_calc(
   int mode /* bits for CALC_FORCE and CALC_VOLGRADS */
 )
 {
-  int j;
+  int i,j,k;
   REAL *B;
   vertex_id v_id;
+  MAT2D(basis,MAXCOORD,MAXCOORD);
 
   if ( mode & CALC_FORCE )
   { B  = (REAL *)temp_calloc(SDIM*(web.skel[VERTEX].max_ord+1),
@@ -1643,8 +1638,16 @@ void approx_curv_calc(
     FOR_ALL_VERTICES(v_id)
       { 
         int vnum = SDIM*loc_ordinal(v_id);
+        REAL *f = get_force(v_id);
+        if ( (get_vattr(v_id) & BOUNDARY) && !(get_vattr(v_id) & FIXED) )
+        { /* to parameter form; basis vectors are d(coord)/d(param) */
+          int pcount = bdry_basis(v_id,basis);
+          for ( j = 0 ; j < pcount ; j++ )
+            B[vnum+j] = SDIM_dot(basis[j],f);
+        }
+        else
         for ( j = 0 ; j < SDIM ; j++ )
-           B[vnum+j] = get_force(v_id)[j];
+           B[vnum+j] = f[j];
       }
     mobility_mult(B);
     FOR_ALL_VERTICES(v_id)
@@ -1662,8 +1665,10 @@ void approx_curv_calc(
   { int NV = SDIM*(1+web.skel[VERTEX].max_ord);
     int bi;
 
-    vgef = dmatrix(0,maxquants+1,0,NV);
-    vgev = dmatrix(0,maxquants+1,0,NV);
+    if ( vgef ) free_matrix(vgef);
+    if ( vgev ) free_matrix(vgev);
+    vgef = dmatrix(0,fixcount,0,NV);
+    vgev = dmatrix(0,fixcount,0,NV);
     /* load volume gradients */
     FOR_ALL_VERTICES(v_id)
      {
@@ -1671,20 +1676,32 @@ void approx_curv_calc(
         ATTR attr = get_vattr(v_id);
         int ord = loc_ordinal(v_id);
 
+        int pcount = 0;
+
         if ( attr & FIXED ) continue;
+        if ( attr & BOUNDARY ) pcount = bdry_basis(v_id,basis);
 
         for ( vgptri=get_vertex_vgrad(v_id); vgptri ; vgptri = vgptri->chain )
         { bi = vgptri->fixnum;
+          if ( (bi < 0) || (bi >= fixcount) ) continue;
           if (valid_id(vgptri->bb_id) && !web.pressure_flag && !everything_quantities_flag )
             { if ( !(get_battr(vgptri->bb_id)&FIXEDVOL) ) continue;
             }
+          if ( attr & BOUNDARY )
+          { /* calc_volgrads() left grad as a parameter vector; make it a form */
+            for ( i = 0 ; i < pcount ; i++ )
+              for ( k = 0 ; k < pcount ; k++ )
+                vgef[bi][SDIM*ord+i] += 
+                   SDIM_dot(basis[i],basis[k])*vgptri->grad[k];
+          }
+          else
           for ( j = 0 ; j < SDIM ; j++ )
             vgef[bi][SDIM*ord+j] = vgptri->grad[j];
         }
      }
 
       /* convert gradients to vectors */
-     for ( bi = 0 ; bi <= maxquants ; bi++ )
+     for ( bi = 0 ; bi < fixcount ; bi++ )
      { memcpy((char*)vgev[bi],(char*)vgef[bi],NV*sizeof(REAL));
        mobility_mult(vgev[bi]); /* to vector */
      }

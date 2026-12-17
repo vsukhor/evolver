@@ -392,6 +392,8 @@ void mobility_setup()
 
   if ( web.modeltype != LINEAR )
      kb_error(2088,"approx_curv only for LINEAR model.\n",RECOVERABLE);
+  if ( web.representation == SIMPLEX )
+     kb_error(6100,"approx_curv not implemented for simplex model.\n",RECOVERABLE);
   proj = dmatrix(0,SDIM-1,0,SDIM-1);
   qq = dmatrix(0,SDIM-1,0,SDIM-1);
   qqq = dmatrix(0,SDIM-1,0,SDIM-1);
@@ -531,7 +533,7 @@ void mobility_setup()
         { for ( i = 0 ; i < dimf[tord] ; i++ )
             for ( j = i ; j < dimf[tord] ; j++ )
                  A[IA[tail+i]-A_OFF+(j-i)] += 
-                  quadratic_form(cbh->vec[i],proj,cbh->vec[j],SDIM)/3; 
+                  quadratic_form(cbt->vec[i],proj,cbt->vec[j],SDIM)/3; 
         }
       else
         { for ( i = 0 ; i < dimf[tord] ; i++ )
@@ -705,6 +707,7 @@ for ( i = 0 ; i < N ; i++ )
 * function: conbasis_mult()
 *
 * purpose:  multiply vector (form) by constraint bases of vertices
+*           Boundary vertices are already in terms of parameters.
 *
 */
 
@@ -724,7 +727,7 @@ void conbasis_mult(
         int dim = dimf[ord];
         k = ord*SDIM;
         i = IA_INV[ord];
-        if ( (cb = cb_list[ord]) != NULL )
+        if ( ((cb = cb_list[ord]) != NULL) && !(get_vattr(v_id) & BOUNDARY) )
          { for ( j = 0 ; j < dim ; j++,i++ )
               Y[i] = SDIM_dot(X+k,cb->vec[j]);
           }
@@ -740,6 +743,7 @@ void conbasis_mult(
 * function: conbasis_tmult()
 *
 * purpose:  form linear combos of constraint bases of vertices
+*           Boundary vertices are left in terms of parameters.
 *
 */
 
@@ -759,7 +763,7 @@ void conbasis_tmult(
         int dim = dimf[ord];
         k = ord*SDIM;
         i = IA_INV[ord];
-        if ( (cb = cb_list[ord]) != NULL )
+        if ( ((cb = cb_list[ord]) != NULL) && !(get_vattr(v_id) & BOUNDARY) )
          { for ( m = 0 ; m < SDIM ; m++ )
               { Y[k+m] = 0.0; 
                 for ( j = 0 ; j < dim ; j++ )
@@ -803,6 +807,7 @@ void mobility_mult(doublereal *B)
 #endif
  
   conbasis_tmult(temp,B);
+  temp_free((char *)temp);
 } // end mobility_mult()
 
 /***********************************************************************
@@ -814,8 +819,6 @@ void mobility_mult(doublereal *B)
 void mobility_cleanup()
 {
   /* free stuff */
-  free_matrix(vgef); vgef = NULL;
-  free_matrix(vgev); vgev = NULL;
   temp_free((char *)IA); IA = NULL;
   temp_free((char *)IA_INV); IA_INV = NULL;
   temp_free((char *)A);  A = NULL;
