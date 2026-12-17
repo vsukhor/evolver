@@ -1175,6 +1175,45 @@ def metric_totals_case(exe, model, method):
     return r
 
 
+def edge_tension_case(exe, setup, args=()):
+    """Edges of a film with a tension must move it the same after converting to named
+    quantities, whether the tension was set before or after."""
+    show = ('recalc\nprintf "@@ST {} %.17g %.17g\\n",total_energy,'
+            "sum(vertex,x+2*y+3*z)\n").format
+    tension, convert = "set edge tension 0.5 where id < 20\n", "convert_to_quantities\n"
+    script = ("m 0.001\n" + show("start") + "g 3\nr\ng 2\n" + show("refined")
+              + "u\nV\ng 2\n" + show("changed"))
+    runs = [evolver(exe, FIXTURES / "quantity_cube.fe", setup + first + script, args=args)
+            for first in (tension, tension + convert, convert + tension)]
+    yield "survives", all(r.ended for r in runs), "; ".join(r.why() for r in runs)
+    plain = evolver(exe, FIXTURES / "quantity_cube.fe", setup + script, args=args)
+    yield "reference_usable", diff(runs[0].state("start"), plain.state("start")) > 0.01, "no tension"
+    for r, when in zip(runs[1:], ("before", "after")):
+        for label in ("start", "refined", "changed"):
+            yield f"{label}_set_{when}", *close(r.state(label), runs[0].state(label), 1e-9)
+    return runs[1]
+
+
+def edge_tension_energy_case(exe, model, setup):
+    """The tension of the edges of a converted film must add its part to the energy, also
+    after an error in the same command, and after dumping and loading the surface,
+    also in addition to itself."""
+    show = ('recalc\nprintf "@@ST {} %.17g %.17g %.17g\\n",total_energy,sum(facet,area*density)'
+            "+sum(edge,length*tension),sum(edge,length*tension)\n").format
+    r = evolver(exe, FIXTURES / model,
+                setup + "set body density 0\nconvert_to_quantities\n"
+                "{ set edge tension 2 where id < 4; print log(-vertex_count) }\n" + show("set")
+                + 'dump "e.dmp"\nload "e.dmp"\n' + show("loaded")
+                + ("" if "lagrange" in setup else 'addload "e.dmp"\n' + show("added")))
+    yield "survives", r.ended, r.why()
+    yield "error_raised", "ERROR" in r.out, "no error"
+    for label in ("set", "loaded") + (() if "lagrange" in setup else ("added",)):
+        got = r.state(label) or [0, 1, 0]
+        yield f"{label}_tension", got[2] > 1, f"{got}"
+        yield label, *close(got[:1], got[1:2], 1e-9)
+    return r
+
+
 # Curve for edges with tension in a metric, inside the Klein disk.
 METRIC_EDGES = """vertices
 1 0.1 0.2 0
@@ -1345,13 +1384,22 @@ def recovery_cases():
                          ("none", "")):
         yield (f"recovery/metric_length_{name}",
                lambda exe, m=metric: metric_error_case(exe, m))
+    for name, setup, args in (("linear", "", ()), ("quadratic", "quadratic\n", ()),
+                              ("threads", "", ("-p4",))):
+        yield (f"recovery/edge_tension_{name}",
+               lambda exe, a=(setup, args): edge_tension_case(exe, *a))
     for metric, text in EDGE_METRICS.items():
         for rep, head in (("film", ""), ("string", "string\nspace_dimension 3\n")):
             for how, setup in (("plain", ""), ("converted", "convert_to_quantities\n")):
-                if rep == "film" and setup:
-                    continue  # converting leaves the tension out
                 yield (f"recovery/metric_tension_{metric}_{rep}_{how}",
                        lambda exe, a=(head + text, setup): metric_tension_case(exe, *a))
+    for name, args in {
+            "flat": ("quantity_cube.fe", ""),
+            "lagrange": ("quantity_cube.fe", "lagrange 3\n"),
+            "metric": ("metric_loop.fe", "r\n"),
+            "metric_quadratic": ("metric_loop.fe", "quadratic\n")}.items():
+        yield (f"recovery/edge_tension_energy_{name}",
+               lambda exe, a=args: edge_tension_energy_case(exe, *a))
     yield "recovery/twist_straight", twist_case
     yield "recovery/plane_sq_torsion", sq_torsion_plane_case
     for name in ("drop", "sheet"):

@@ -2231,6 +2231,85 @@ void read_transform_generators(int count /* number, if known from command */ )
   calc_view_transform_gens();
 } // end read_transform_generators()
 
+/****************************************************************************
+*
+* function: new_length_instance()
+*
+* purpose: Create a method instance for the length of edges that suits the 
+*          metric, or is as the user wants by length_method_name.
+*
+* return: instance number, or -1 if edges have no length.
+*/
+static int new_length_instance(char *inst_name)
+{ int meth = -1;
+  char formula[1000];
+  char *gformula;
+
+  if ( length_method_name[0] )
+  { meth = dup_method_instance(length_method_name,inst_name);  
+    if ( meth < 0 )  /* try pre-defined method */
+      meth = new_method_instance(length_method_name,inst_name);
+  }
+  else if ( web.dimension >= 3 )
+    return -1;   /* can't do edges in simplex model */
+  else if ( klein_metric_flag )
+    meth = new_method_instance("klein_length",inst_name);
+  else if ( web.conformal_flag )
+  { int oldflag = datafile_flag;
+    meth = new_method_instance("edge_scalar_integral",inst_name);
+    strcpy(formula,"density*sqrt(");
+    gformula = print_express(&web.metric[0][0],'X');
+    if ( strlen(gformula) > sizeof(formula)-20 )
+      kb_error(1755,"Conformal metric formula too long.\n",RECOVERABLE);
+
+    strcat(formula,gformula);
+    strcat(formula,")");
+    METH_INSTANCE(meth)->expr[0] = 
+         (struct expnode *)mycalloc(1,sizeof(struct expnode));
+    cmdptr = formula;
+    datafile_flag = 1; 
+    exparse(SDIM,METH_INSTANCE(meth)->expr[0],USERCOPY); line_no--;
+    sprintf(METH_INSTANCE(meth)->expr[0]->name,"conformal metric");
+    cmdptr = NULL; datafile_flag = oldflag;
+  }
+  else if ( web.metric_flag )
+    meth = new_method_instance("metric_edge_length",inst_name);
+  else if ( web.representation == STRING )
+    meth = new_method_instance("density_edge_length",inst_name);
+  else
+    meth = new_method_instance("edge_length",inst_name);
+  return meth;
+} // end new_length_instance()
+
+/****************************************************************************
+*
+* function: apply_edge_tension()
+*
+* purpose: With everything converted to quantities, make the energy of an edge 
+*          with a tension count in the soapfilm model. Creates the quantity 
+*          for that when the first such edge comes.
+*/
+void apply_edge_tension(edge_id e_id)
+{ int q,meth;
+
+  if ( !everything_quantities_flag || (web.representation != SOAPFILM) )
+    return;
+  if ( !(get_eattr(e_id) & DENSITY) ) 
+    return;
+
+  q = find_quantity("edge_tension_quant");
+  if ( q < 0 )
+  { meth = new_length_instance("edge_tension_inst");
+    METH_INSTANCE(meth)->flags &= ~DEFAULT_INSTANCE;  /* records lengths */
+    METH_INSTANCE(meth)->flags |= IMPLICIT_INSTANCE|USE_DENSITY;
+    METH_INSTANCE(meth)->flags2 |= METH_NO_DUMP;
+    q = new_quantity("edge_tension_quant",Q_ENERGY);
+    GEN_QUANT(q)->flags |= DEFAULT_QUANTITY;
+    attach_method_num(q,meth);
+  }
+  apply_method_num(positive_id(e_id),GEN_QUANT(q)->meth_inst[0]);
+} // end apply_edge_tension()
+
 /***************************************************************************
 *
 * function: convert_to_quantities()
@@ -2275,51 +2354,13 @@ void convert_to_quantities()
   else q = new_quantity("default_length",Q_INFO);
   GEN_QUANT(q)->flags |= DEFAULT_QUANTITY; 
   
+  meth = -1;
   if ( length_method_name[0] )
-  { meth = find_method_instance(length_method_name);  /* user instance? */
-    if ( meth < 0 )  /* try pre-defined method */
-    { meth = new_method_instance(length_method_name,"default_length_inst");
+    meth = find_method_instance(length_method_name);  /* user instance? */
+  if ( meth < 0 )
+  { meth = new_length_instance("default_length_inst");
+    if ( meth >= 0 )
       METH_INSTANCE(meth)->flags |= DEFAULT_INSTANCE;
-    }
-  }
-  else if ( web.dimension >= 3 )
-  { /* can't do edges in simplex model */
-    meth = -1;
-  }
-  else if ( klein_metric_flag )
-  { meth = new_method_instance("klein_length","default_length_inst");
-    METH_INSTANCE(meth)->flags |= DEFAULT_INSTANCE;
-  }
-  else if ( web.conformal_flag )
-  {  int oldflag = datafile_flag;
-     meth = new_method_instance("edge_scalar_integral","default_length_inst");
-     METH_INSTANCE(meth)->flags |= DEFAULT_INSTANCE;
-     strcpy(formula,"density*sqrt(");
-     gformula = print_express(&web.metric[0][0],'X');
-     if ( strlen(gformula) > sizeof(formula)-20 )
-       kb_error(1755,"Conformal metric formula too long.\n",RECOVERABLE);
-
-     strcat(formula,gformula);
-     strcat(formula,")");
-     METH_INSTANCE(meth)->expr[0] = 
-          (struct expnode *)mycalloc(1,sizeof(struct expnode));
-     cmdptr = formula;
-     datafile_flag = 1; 
-     exparse(SDIM,METH_INSTANCE(meth)->expr[0],USERCOPY); line_no--;
-     sprintf(METH_INSTANCE(meth)->expr[0]->name,"conformal metric");
-     cmdptr = NULL; datafile_flag = oldflag;
-  }
-  else if ( web.metric_flag )
-  { meth = new_method_instance("metric_edge_length","default_length_inst");
-    METH_INSTANCE(meth)->flags |= DEFAULT_INSTANCE;
-  }
-  else if ( web.representation == STRING )
-  { meth = new_method_instance("density_edge_length","default_length_inst");
-    METH_INSTANCE(meth)->flags |= DEFAULT_INSTANCE;
-  }
-  else
-  { meth = new_method_instance("edge_length","default_length_inst");
-    METH_INSTANCE(meth)->flags |= DEFAULT_INSTANCE;
   }
   length_method_number = meth;
   if ( meth >= 0 )
@@ -2457,6 +2498,10 @@ void convert_to_quantities()
   }
 
   quantities_only_flag = everything_quantities_flag = 1;
+
+  /* tension of edges in soap films */
+  FOR_ALL_EDGES(e_id)
+    apply_edge_tension(e_id);
 
   outstring("Done.\n");
 } // end convert_to_quantities()

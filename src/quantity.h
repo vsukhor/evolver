@@ -228,6 +228,7 @@ struct method_instance {
 #define METH_IN_DEFINITION 0x00000004   /* created by it */
 #define METH_WAS_FORWARD   0x00000008   /* was a forward definition before */
 #define METH_MADE_GLOBAL   0x00000010   /* made global by it */
+#define METH_NO_DUMP       0x00000020   /* made anew by convert_to_quantities */
 
 /* start for self_id, to distinguish from bodies and quantities */
 #define METHBASE 0x10000

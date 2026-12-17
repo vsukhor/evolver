@@ -204,7 +204,8 @@ REAL klein_length_method(struct qinfo *e_info)
 { REAL area;
   area = kb_acosh(coshKleinLength(e_info->x[1], e_info->x[0]));
   if ( everything_quantities_flag  && 
-      (METH_INSTANCE(e_info->method)->quants[0] == default_area_quant_num) )
+      ((METH_INSTANCE(e_info->method)->quants[0] == default_area_quant_num) 
+         || (METH_INSTANCE(e_info->method)->flags & USE_DENSITY)) )
      area *= get_edge_density(e_info->id);
 
   return(area);
@@ -222,7 +223,8 @@ REAL klein_length_method_grad(struct qinfo *e_info)
   REAL *tail = e_info->x[0];
   REAL fudge;
   if ( everything_quantities_flag  && 
-      (METH_INSTANCE(e_info->method)->quants[0] == default_area_quant_num) )
+      ((METH_INSTANCE(e_info->method)->quants[0] == default_area_quant_num) 
+         || (METH_INSTANCE(e_info->method)->flags & USE_DENSITY)) )
      fudge = get_edge_density(e_info->id);
   else fudge = 1.0;
 

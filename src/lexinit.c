@@ -1701,6 +1701,10 @@ define_exit:
   else if ( everything_quantities_flag && replace_load_flag )
   {  convert_bodies_to_quantities();
   }
+  { edge_id e_id;
+    FOR_ALL_EDGES(e_id)  /* if converted before the edges were read */
+      apply_edge_tension(e_id);
+  }
   for ( i = 0 ; i < web.bdrymax ; i++ )
     if ( (web.boundaries[i].attr & (CON_ENERGY|CON_CONTENT)) 
                  && !everything_quantities_flag  )

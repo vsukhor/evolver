@@ -1008,6 +1008,7 @@ void other_stuff(
               if ( density != 1.0 ) set_attr(id,DENSITY);
               switch ( id_type(id) )
                  { case EDGE: set_edge_density(id,density); 
+                       apply_edge_tension(id);
                        pressure_set_flag = 0; break;
                    case FACET: set_facet_density(id,density);
                        pressure_set_flag = 0; break;
@@ -1536,6 +1537,7 @@ void other_stuff(
                  }
               switch ( id_type(id) )
                  { case EDGE: set_edge_density(id,density); 
+                       apply_edge_tension(id);
                        pressure_set_flag = 0; break;
                    case FACET: set_facet_density(id,density);
                        pressure_set_flag = 0; break;

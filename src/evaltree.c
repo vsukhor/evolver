@@ -4160,7 +4160,8 @@ REAL eval (
       { REAL density = *(stacktop--);
          if ( density != 1.0 ) set_attr(q_id,DENSITY);
          switch ( node->op2.eltype )
-            { case EDGE: set_edge_density(q_id,density); break;
+            { case EDGE: set_edge_density(q_id,density); 
+                         apply_edge_tension(q_id); break;
               case FACET: set_facet_density(q_id,density); break;
               case BODY: set_body_density(q_id,density); break;
             }

@@ -852,6 +852,8 @@ void top_dump(FILE *fd  /* destination file */)
       continue; /* has a quantity */ 
     if ( mi->flags & (Q_DELETED|DEFAULT_INSTANCE|PRINTED_INST) )
        continue;
+    if ( mi->flags2 & METH_NO_DUMP )
+       continue;
     list_method_instance(k);
     mi->flags |= PRINTED_INST; 
   }
