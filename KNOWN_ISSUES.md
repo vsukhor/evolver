@@ -20,14 +20,6 @@ To reproduce, in `fe/cube.fe`: `r`, `g 5`, `squared_gradient on`, `g 2`.
 
 **Workaround:** use `hessian_seek`, which works in this mode, or turn the mode off for `g`.
 
-### `stability_test` reads and writes outside its buffer
-
-This happens when some vertices are fixed or held by constraints or boundaries, as in
-`fe/cat.fe` and `fe/catman.fe`. The buffer is sized for the free coordinates only, but is
-used as if it held all of them. The command may crash, or print meaningless ratios.
-
-**Workaround:** none; do not use it on such surfaces.
-
 ### `fe/crystal.fe` does not load on Linux
 
 It asks for `octa.wlf`, but the file is named `OCTA.WLF`, and Linux file names are case
@@ -88,12 +80,14 @@ It reads a third coordinate that does not exist, so its value is arbitrary.
 | `longj` did not recalculate, so `total_energy` and other totals stayed out of date until the next `recalc` | `6ece24a` |
 | The squared gradient ignored fixed volumes and quantities, so it did not reach zero at equilibrium (4.82 instead of about 0 on the cube). `hessian_seek`, and `S` in `hessian_menu`, minimized the wrong quantity in this mode, and wrong body pressures were stored | `7536c78` |
 | The same remained where vertices can move along a boundary | `47c9cf8` |
-| `full_gravity_method` always gave 0, so it added no gravity to the energy. It now gives the same value as built-in gravity | "Fix full_gravity_method" |
+| `full_gravity_method` always gave 0, so it added no gravity to the energy. It now gives the same value as built-in gravity | `82c37e8` |
+| `stability_test` could print wrong ratios, with no message, on surfaces with fixed or constrained vertices (1.0 instead of 4.53 on `quadm.fe`) | "Fix stability_test" |
 | With `approximate_curvature`, vertices on boundaries moved by the wrong amount | `02643f2` |
 
 If you used `squared_gradient on`, or `G` in `hessian_menu`, on a surface with a fixed
 volume or quantity, repeat those runs. The same goes for `approximate_curvature` with
-vertices that move along a boundary, and for `full_gravity_method`.
+vertices that move along a boundary, for `full_gravity_method`, and for `stability_test`
+on surfaces with fixed or constrained vertices.
 
 ### Threads (`-p`)
 
@@ -117,13 +111,14 @@ All fixed in `be8e2c4`.
 | `approximate_curvature` on string models with constraints | `02643f2` |
 | `approximate_curvature` on simplex models; now refused with ERROR 6100 | `02643f2` |
 | `facet_area` and other facet methods in a string model with faces; now refused with ERROR 5996. They cannot work there, because such a face has no surface | `5271499` |
-| `full_gravity_method` without `convert_to_quantities`; it failed in some runs only | "Fix full_gravity_method" |
+| `full_gravity_method` without `convert_to_quantities`; it failed in some runs only | `82c37e8` |
 | `help`, when `doc/` is on `EVOLVERPATH` | `d0e7e18` |
 
 ### Memory errors
 
 | Problem | Commit |
 |---|---|
+| `stability_test` wrote outside its buffer on surfaces with fixed or constrained vertices, and usually crashed or hung | "Fix stability_test" |
 | File names of about 1000 characters, long `EVOLVERPATH` entries, long `#include` names and long `help` keywords overflowed buffers. Names that cannot fit are now refused | `ea4ae92` |
 | Reads just before a buffer: for any datafile name without a directory, and for empty command text | `ea4ae92`, `555a952` |
 | `approximate_curvature` used more and more memory during a long `g` | `02643f2` |

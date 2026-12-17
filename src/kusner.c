@@ -842,26 +842,58 @@ void mobility_cleanup()
 *
 * purpose: find largest eigenvalue of mobility matrix, by starting
 *             with random vector and repeatedly applying mobility
-*             matrix.
+*             matrix.  Works in space coordinates, so the result does
+*             not depend on how boundaries are parametrized.
 */
 
 void stability_test()
 {
-  doublereal *B;
-  int i;
+  REAL *B;  /* SDIM coords per vertex, by ordinal, as for mobility_mult() */
+  int size = SDIM*(web.skel[VERTEX].max_ord+1);
+  int i,j,k;
   REAL oldmag,newmag;
+  vertex_id v_id;
 
   mobility_setup();
-  B  = (REAL *)temp_calloc(mobN,sizeof(REAL));  
-  for ( i = 0 ; i < mobN ; i++ ) B[i] = drand48(); /* random vector */
-  oldmag = dot(B,B,mobN);
-  for ( i = 0 ; i < 20 ; i++ )
-    {
-        mobility_mult(B);
-        newmag = dot(B,B,mobN);
-        printf("%3d. ratio %f \n",i,(DOUBLE)sqrt(newmag/oldmag));
-        oldmag = newmag;
+  B  = (REAL *)temp_calloc(size,sizeof(REAL));  
+  /* random vector; fixed vertices must stay 0 to not count in the ratio */
+  FOR_ALL_VERTICES(v_id)
+  { int ord = loc_ordinal(v_id);
+    if ( dimf[ord] > 0 )
+      for ( j = 0 ; j < SDIM ; j++ ) 
+        B[SDIM*ord+j] = drand48();
+  }
+  oldmag = dot(B,B,size);
+  if ( oldmag == 0.0 ) outstring("No vertices are free to move.\n");
+  for ( i = 0 ; i < 20 && oldmag > 0.0 ; i++ )
+  { REAL temp[MAXCOORD];
+
+    /* mobility_mult() needs boundary vertices in terms of parameters */
+    FOR_ALL_VERTICES(v_id)
+    { int ord = loc_ordinal(v_id);
+      REAL *b = B + SDIM*ord;
+      if ( (dimf[ord] == 0) || !(get_vattr(v_id) & BOUNDARY) ) continue;
+      for ( k = 0 ; k < dimf[ord] ; k++ )
+        temp[k] = SDIM_dot(cb_list[ord]->vec[k],b);
+      for ( k = 0 ; k < dimf[ord] ; k++ )
+        b[k] = temp[k];
     }
+    mobility_mult(B);
+    FOR_ALL_VERTICES(v_id)
+    { int ord = loc_ordinal(v_id);
+      REAL *b = B + SDIM*ord;
+      if ( (dimf[ord] == 0) || !(get_vattr(v_id) & BOUNDARY) ) continue;
+      for ( k = 0 ; k < dimf[ord] ; k++ )
+        temp[k] = b[k];
+      for ( j = 0 ; j < SDIM ; j++ )
+        for ( k = 0, b[j] = 0.0 ; k < dimf[ord] ; k++ )
+          b[j] += temp[k]*cb_list[ord]->vec[k][j];
+    }
+
+    newmag = dot(B,B,size);
+    printf("%3d. ratio %f \n",i,(DOUBLE)sqrt(newmag/oldmag));
+    oldmag = newmag;
+  }
   mobility_cleanup();
   temp_free((char *)B);
 } // end stability_test()

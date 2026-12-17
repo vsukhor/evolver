@@ -556,6 +556,48 @@ def full_gravity_case(exe, setup):
     return r
 
 
+def stability_ratios(exe, model, script):
+    r = evolver(exe, model, script + mark("S") + "stability_test\n" + mark("E")
+                + "g 2\nstability_test\n", timeout=20)
+    return r, [float(x) for x in re.findall(r"ratio (\S+)", r.between("S", "E"))]
+
+
+STABILITY = {  # name: (model, commands that leave one vertex free to move)
+    "fixed": (SAMPLES / "cube.fe", "r\nset vertex fixed where id != 5\n"),
+    "constraint": (FIXTURES / "drop_constraint.fe", "r\nset vertex fixed where id != 1\n"),
+    "boundary": (FIXTURES / "drop_boundary.fe", "r\nset vertex fixed where id != 1\n"),
+}
+
+
+def stability_single_case(exe, model, setup):
+    """With one free vertex, the eigenvalue is 6/(area of the facets around it)."""
+    area = ('printf "@@ST area %.17g\\n",'
+            "sum(vertex vv where not vv.fixed,sum(vv.facet,area))\n")
+    r, ratios = stability_ratios(exe, model, setup + area)
+    yield "survives", r.ended, r.why()
+    expected = 6 / r.state("area")[0] if r.state("area") else float("nan")
+    yield "value", len(ratios) == 20 and abs(ratios[-1] - expected) < 2e-6, \
+        f"last ratio {ratios[-1] if ratios else None}, expected {expected:.6f}"
+    return r
+
+
+def stability_same_surface_case(exe):
+    """A contact line held by a constraint or by a boundary must give the same ratios."""
+    a, ra = stability_ratios(exe, FIXTURES / "drop_constraint.fe", "r\nr\n")
+    b, rb = stability_ratios(exe, FIXTURES / "drop_boundary.fe", "r\nr\n")
+    yield "survives", a.ended and b.ended, f"{a.why()}; {b.why()}"
+    yield "same_ratios", len(ra) == 20 and diff(ra, rb) < 1e-6, f"{ra[-1:]} and {rb[-1:]}"
+    yield "ratios_increase", ra == sorted(ra), str(ra)
+    return b
+
+
+def stability_none_free_case(exe):
+    r, ratios = stability_ratios(exe, SAMPLES / "cube.fe", "set vertex fixed\n")
+    yield "survives", r.ended, r.why()
+    yield "says_so", not ratios and "No vertices are free" in r.out, f"ratios: {ratios}"
+    return r
+
+
 def recovery_cases():
     for name, setup, command, single in TRAPPED:
         yield f"recovery/{name}", lambda exe, a=(name, setup, command, single): trapped_case(exe, *a)
@@ -581,6 +623,10 @@ def recovery_cases():
     yield "recovery/string_facet_load", string_facet_load_case
     for name, setup in FULL_GRAVITY_MODELS.items():
         yield f"recovery/full_gravity_{name}", lambda exe, s=setup: full_gravity_case(exe, s)
+    for name, args in STABILITY.items():
+        yield f"recovery/stability_{name}", lambda exe, a=args: stability_single_case(exe, *a)
+    yield "recovery/stability_same_surface", stability_same_surface_case
+    yield "recovery/stability_none_free", stability_none_free_case
     for name, args in SQUARE_GRAD_CONVERGES.items():
         yield (f"recovery/square_grad_converges_{name}",
                lambda exe, a=args: square_grad_converges_case(exe, *a))
