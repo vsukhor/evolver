@@ -66,6 +66,8 @@ In the quadratic model it uses only x and y, though the manual allows any dimens
   belongs to only one facet, its formula divides by zero, and rounding makes that a number
   like 1e33. `star_normal_sq_mean_curvature` does the same. Fix such vertices, or use
   another method.
+- **`knot_local_thickness` needs two edges at a vertex.** It is `nan` at open ends, and uses
+  only two of the edges at a branch. Its total is `nan` for a curve with open ends.
 - **`approximate_curvature` needs much smaller steps** than the default mode, as the
   manual explains. Let Evolver choose the scale; a fixed one such as `m 0.02` can make the
   surface blow up.
@@ -154,7 +156,8 @@ In the quadratic model it uses only x and y, though the manual allows any dimens
 | The forces of `mean_curvature_integral` at the top of a datafile were wrong with `normal_curvature` | `cdee289` |
 | With `h_zero`, the built-in curvature energy was not projected to constraints as the manual says and as the named method does, and its forces did not match it. **Its values are now slightly different**, but only for vertices on constraints | `b798e00` |
 | The forces of all curvature energies were wrong at vertices on curved constraints | `d6b93eb` |
-| The forces of all curvature energies were wrong with `self_similar` | "Match curvature forces with self_similar" |
+| The forces of all curvature energies were wrong with `self_similar` | `c11fd77` |
+| The forces of `knot_thickness_0` did not match its energy at branches of a curve or if there was a vertex without edges, because they assumed one or two edges at each vertex | "Match knot_thickness_0 forces at branches" |
 | `g` in squared gradient mode searched in the wrong direction, so the squared gradient could go up instead of down | `1fa26e8` |
 | `full_gravity_method` always gave 0, so it added no gravity to the energy. It now gives the same value as built-in gravity | `82c37e8` |
 | `stability_test` could print wrong ratios, with no message, on surfaces with fixed or constrained vertices (1.0 instead of 4.53 on `quadm.fe`) | `0ed54de` |

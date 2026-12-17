@@ -1711,6 +1711,8 @@ KNOT_CURVES = {  # edges between the same six points
     "link": "1 2, 2 3, 3 1, 4 5, 5 6, 6 4",
     "open": "1 2, 2 3, 3 4, 4 5, 5 6",
     "branched": "1 2, 2 3, 3 4, 4 5, 5 1, 1 6, 6 3",
+    "star": "1 2, 1 3, 4 1, 1 5, 1 6",
+    "alone": "1 2, 2 3, 3 4, 4 5, 5 1",  # and a vertex without edges
 }
 
 
@@ -2317,7 +2319,8 @@ def recovery_cases():
         yield (f"recovery/knot_forces_uniform_{name}",
                lambda exe, a=a: knot_forces_case(exe, "uniform_knot_energy", "closed", *a))
     yield "recovery/knot_circle", knot_circle_case
-    for method, curves in (("knot_thickness_p", ("closed", "link", "open")),
+    for method, curves in (("knot_thickness_0", tuple(KNOT_CURVES)),
+                           ("knot_thickness_p", ("closed", "link", "open")),
                            ("knot_thickness_p2", ("closed", "link"))):
         for curve in curves:
             yield (f"recovery/knot_forces_{method[5:]}_{curve}",

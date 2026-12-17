@@ -238,32 +238,33 @@ REAL knot_thickness_0(struct qinfo *v_info)
 */
 
 REAL knot_thickness_0_gradient(struct qinfo *v_info)
-{ REAL *a , *b, *c, *d;
+{ REAL *a , *b, *c;
   REAL thick = 0.0;  /* thickness at this vertex */
-  edge_id e_id;  /* edge to create triple */
-  vertex_id v_id, v1_id, v2_id;  /* vertex to create triple */
+  edge_id e_id,first_id;  /* edge to create triple */
+  vertex_id v_id, w_id;
 
-  a = get_coord(v_info->id);
+  v_id = v_info->id;
+  a = get_coord(v_id);
   FOR_ALL_EDGES(e_id)
   { vertex_id eh_id = get_edge_headv(e_id);
     vertex_id et_id = get_edge_tailv(e_id);
-    if ( v_info->id == eh_id || v_info->id == et_id ) continue; /* incident */
+    if ( v_id == eh_id || v_id == et_id ) continue; /* incident */
     b = get_coord(eh_id); c = get_coord(et_id);
     thick += dradp(a,b,c, v_info->grad[0], 1.);
   }
-  e_id = get_vertex_edge(v_info->id);
-  b = get_coord(v1_id=get_edge_headv(e_id));
-  e_id = get_next_tail_edge(e_id);  /* assuming <= two edges per vertex */
-  c = get_coord(v2_id=get_edge_headv(e_id)); /* b and c are now two nbrs of v */
-  if (v1_id != v2_id) /* skip this if v had valence 1 */
-    dradp(a,b,c, v_info->grad[0], 2.); /* case of triples (v,v1,v2),(v,v2,v1) */
-  FOR_ALL_VERTICES(v_id)
-  { if (v_id == v_info->id || v_id == v1_id || v_id == v2_id) continue;
-    d = get_coord(v_id);
-    dradp(a,b,d, v_info->grad[0], 1.);
-    if (v1_id != v2_id)
-      dradp(a,c,d, v_info->grad[0], 1.);
-  }
+
+  /* effect on other vertices through the edges at v */
+  first_id = e_id = get_vertex_edge(v_id);
+  if ( !valid_id(e_id) ) return thick;
+  do
+  { vertex_id v1_id = get_edge_headv(e_id);
+    b = get_coord(v1_id);
+    FOR_ALL_VERTICES(w_id)
+    { if ( w_id == v_id || w_id == v1_id ) continue;
+      dradp(a,b,get_coord(w_id), v_info->grad[0], 1.);
+    }
+    e_id = get_next_tail_edge(e_id);
+  } while ( !equal_id(e_id,first_id) );
   return thick;
 } // end knot_thickness_0_gradient()
 
