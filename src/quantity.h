@@ -224,6 +224,10 @@ struct method_instance {
 /* flags2 */
 #define CALC_IN_3D    0x00000001
 #define METH_PARAMETER_2 0x00000002
+/* for undoing a definition with errors, see definition_abort() */
+#define METH_IN_DEFINITION 0x00000004   /* created by it */
+#define METH_WAS_FORWARD   0x00000008   /* was a forward definition before */
+#define METH_MADE_GLOBAL   0x00000010   /* made global by it */
 
 /* start for self_id, to distinguish from bodies and quantities */
 #define METHBASE 0x10000

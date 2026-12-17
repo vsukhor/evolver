@@ -3213,11 +3213,15 @@ void more_makenode(
          /* Parse-time evaluation and construction of quantity */
 		 datafile_flag = 1; old_verb_flag = verb_flag; verb_flag = 0; 
          old_list = list;
+         definition_start();
          retval = read_quantity(); // calls exec(), so wipes "list" at exit
          list = old_list;
          list[listtop].op1.quant_id = retval;
 		 datafile_flag = 0;
          verb_flag = old_verb_flag;
+         if ( !definition_end() )
+            kb_error(6104,"Quantity not defined, because of the errors.\n",
+                COMMAND_ERROR);
          if ( tok == ';' ) /* in case reentrant parser ate ';' */
             kb_unput(';');
        }
@@ -3231,11 +3235,15 @@ void more_makenode(
          /* Parse-time evaluation and construction of quantity */
 		 datafile_flag = 1; old_verb_flag = verb_flag; verb_flag = 0; 
          old_list = list;
+         definition_start();
          retval = read_method_instance(); 
          list = old_list;
          list[listtop].op1.quant_id = retval;
 		 datafile_flag = 0;
          verb_flag = old_verb_flag;
+         if ( !definition_end() )
+            kb_error(6105,"Method instance not defined, because of the errors.\n",
+                COMMAND_ERROR);
          if ( tok == ';' ) /* in case reentrant parser ate ';' */
             kb_unput(';');
        }

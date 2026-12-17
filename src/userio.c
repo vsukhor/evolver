@@ -771,6 +771,10 @@ void kb_error(
   else { fullmsg = errmsg; size = sizeof(errmsg); }
 
   last_error = errnum;
+#if defined(WIN32) || defined(PTHREADS)
+  if ( this_thread == main_thread_id )
+#endif
+    if ( mode != WARNING ) definition_error();
 
 /*  if ( read_depth > 1 ) 
   { sprintf(fullmsg,"\n%s Line %d:\n",
@@ -970,6 +974,7 @@ void kb_error(
         if ( exit_after_error ) my_exit(errnum);
         FPRESET;
         quiet_flag = 0;
+        definition_abort();
 #ifdef __cplusplus
         do_cmd_throw();
 #else
@@ -1066,7 +1071,9 @@ bailout:
 #if defined(WIN32) || defined(PTHREADS)
   if ( this_thread == main_thread_id )
 #endif
-    square_grad_resume();
+  { square_grad_resume();
+    definition_abort();
+  }
 
   /* Undo a partly done motion. Only the main thread may do this, since the
      graphics and worker threads can fail while the main thread is moving. */

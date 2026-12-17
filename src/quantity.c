@@ -475,6 +475,167 @@ void free_quantity(struct gen_quant *q)
 
 /*************************************************************************
 *
+*  Undoing the definition of a quantity or method instance by a command, if
+*  there is an error in it. Otherwise what was already set up would stay, with
+*  missing or partly parsed integrands that crash when evaluated.
+*  Only the main thread parses commands.
+*/
+
+static struct {
+  int active;      /* whether in a definition */
+  int errors;      /* number of errors so far */
+  int quant;       /* quantity being defined, -1 if none yet */
+  int new_quant;   /* whether it did not exist before */
+  struct gen_quant old_quant;  /* as before, if it did */
+} definition;
+
+/*************************************************************************
+*
+*  function: definition_start()
+*
+*  purpose: Start of a definition in a command.
+*/
+void definition_start()
+{ memset(&definition,0,sizeof(definition));
+  definition.active = 1;
+  definition.quant = -1;
+} // end definition_start()
+
+/*************************************************************************
+*
+*  function: definition_error()
+*
+*  purpose: Called by kb_error() for errors, since not all of them jump.
+*/
+void definition_error()
+{ definition.errors++;
+} // end definition_error()
+
+/*************************************************************************
+*
+*  function: definition_end()
+*
+*  purpose: End of a definition in a command. Undoes it if it had errors.
+*  return:  1 if defined, 0 if undone.
+*/
+int definition_end()
+{ int k;
+
+  if ( definition.errors )
+  { definition_abort();
+    return 0;
+  }
+  for ( k = LOW_INST ; k < meth_inst_count ; k++ )
+    METH_INSTANCE(k)->flags2 &= 
+          ~(METH_IN_DEFINITION|METH_WAS_FORWARD|METH_MADE_GLOBAL);
+  definition.active = 0;
+  return 1;
+} // end definition_end()
+
+/*************************************************************************
+*
+*  function: definition_free_expr()
+*
+*  purpose: Free expression, perhaps one whose parsing was interrupted. In
+*           that case it has no root yet, and command() or kb_error() will 
+*           free its list.
+*/
+static void definition_free_expr(struct expnode *ex)
+{ if ( ex->start && !ex->root )
+    ex->start = NULL;
+  else
+    free_expr(ex);
+} // end definition_free_expr()
+
+/*************************************************************************
+*
+*  function: definition_abort()
+*
+*  purpose: Undo a definition in a command, if there is an unfinished one.
+*/
+void definition_abort()
+{ int k,i,j;
+  int qnum = definition.quant;
+
+  if ( !definition.active ) return;
+  definition.active = 0;
+  datafile_flag = NOT_DATAFILE;  /* was pretending */
+  reading_comp_quant_flag = 0;
+  cur_quant = -1;
+
+  for ( k = LOW_INST ; k < meth_inst_count ; k++ )
+  { struct method_instance *mi = METH_INSTANCE(k);
+
+    if ( mi->flags & Q_DELETED ) continue;
+
+    /* detach from the quantity */
+    if ( qnum >= 0 )
+    { int compound = 0;
+      for ( i = 0, j = 0 ; i < MMAXQUANTS ; i++ )
+      { if ( mi->quants[i] == qnum ) continue;
+        if ( (mi->quants[i] >= 0) && 
+                      (GEN_QUANT(mi->quants[i])->flags & Q_COMPOUND) ) 
+          compound = 1;
+        mi->quants[j] = mi->quants[i];
+        mi->quants_index[j++] = mi->quants_index[i];
+      }
+      if ( (j < MMAXQUANTS) && !compound )
+        mi->flags &= ~Q_COMPOUND;
+      for ( ; j < MMAXQUANTS ; j++ )
+        mi->quants[j] = -1;
+    }
+
+    if ( mi->flags2 & METH_MADE_GLOBAL )
+    { int *list = global_meth_inst[mi->type];
+      int count = global_meth_inst_count[mi->type];
+      for ( i = 0, j = 0 ; i < count ; i++ )
+        if ( list[i] != k )
+          list[j++] = list[i];
+      global_meth_inst_count[mi->type] = j;
+      mi->flags &= ~GLOBAL_INST;
+      mi->flags2 &= ~METH_MADE_GLOBAL;
+    }
+
+    if ( mi->flags2 & METH_IN_DEFINITION )
+    { int forward = mi->flags2 & METH_WAS_FORWARD;
+      for ( i = 0 ; i < MAXMEXPR ; i++ )
+        if ( mi->expr[i] )
+          definition_free_expr(mi->expr[i]);
+      if ( mi->expr[0] )
+        myfree((char*)mi->expr[0]);  /* all are in one block */
+      memset((char*)mi->expr,0,sizeof(mi->expr));
+      mi->flags2 = 0;
+      if ( forward )
+        mi->flags = Q_FORWARD_DEF;
+      else
+        free_method_instance(mi);
+    }
+  }
+
+  if ( qnum >= 0 )
+  { struct gen_quant *q = GEN_QUANT(qnum);
+    int *link;
+
+    for ( link = &compound_quant_list_head ; *link >= 0 ; 
+                                link = &(GEN_QUANT(*link)->next_compound) )
+      if ( *link == qnum )
+      { *link = q->next_compound;
+        break;
+      }
+    definition_free_expr(&q->expr);
+    if ( q->meth_inst )
+      myfree((char*)q->meth_inst);
+    q->meth_inst = NULL;
+    q->method_count = q->meth_inst_alloc = 0;
+    if ( definition.new_quant )
+      free_quantity(q);
+    else
+      *q = definition.old_quant;
+  }
+} // end definition_abort()
+
+/*************************************************************************
+*
 *  function: new_quantity()
 *
 *  purpose:  set up new named quantity.
@@ -497,6 +658,8 @@ int new_quantity(
     { if ( (GEN_QUANT(qq)->flags & Q_FORWARD_DEF) || addload_flag )
       { 
         q = qq;
+        definition.old_quant = *GEN_QUANT(q);
+        definition.new_quant = 0;
       }
       else
       { 
@@ -509,6 +672,7 @@ int new_quantity(
   { 
     /* initialize */
     q = new_quantity_alloc(); 
+    definition.new_quant = 1;
     g = lookup_global_hash(name,q,QUANTITYNAME,HASH_ADD);
     GEN_QUANT(q)->num = q;
     GEN_QUANT(q)->modulus = 1.0;
@@ -518,6 +682,7 @@ int new_quantity(
   }
     
   GEN_QUANT(q)->flags = mode;
+  definition.quant = q;
   return q;
 } // end new_quantity()
 
@@ -623,6 +788,8 @@ int new_method_instance(
   for ( j = 0 ; j < MMAXQUANTS ; j++ )
     m->quants[j] = -1; /* not attached to quantity yet */
   m->timestamp = -1;
+  if ( definition.active )
+    m->flags2 |= METH_IN_DEFINITION;
   if ( gm ) 
   { m->type = gm->type;
     if ( gm->spec_flags & SPEC_USE_DENSITY )
@@ -642,13 +809,16 @@ int new_method_instance(
 
     if ( datafile_flag == IN_DATAFILE )
     { if ( (METH_INSTANCE(inum)->flags & Q_FORWARD_DEF) || addload_flag )
-      { *METH_INSTANCE(inum) = *m; /* copy over initialization */
+      { if ( definition.active && (METH_INSTANCE(inum)->flags & Q_FORWARD_DEF) )
+          m->flags2 |= METH_WAS_FORWARD;
+        *METH_INSTANCE(inum) = *m; /* copy over initialization */
         inst_num = inum;
         METH_INSTANCE(inum)->self_id = METHBASE + inst_num;
       }
       else
       { sprintf(errmsg,"'%s' already declared.\n",inst_name);
-        memset((char*)m,0,sizeof(struct method_instance));    
+        m->name[0] = 0;  // so don't delete name from hash table
+        free_method_instance(m);
         kb_error(2503,errmsg,RECOVERABLE);
       }
     }
@@ -956,6 +1126,8 @@ void apply_method_num(
   }
   else /* global */
   { m->flags |= GLOBAL_INST;
+    if ( definition.active )
+      m->flags2 |= METH_MADE_GLOBAL;
     type = gm->type;
     /* see if already there */
     for ( i = 0 ; i < global_meth_inst_count[type] ; i++ )

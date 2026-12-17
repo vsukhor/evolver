@@ -895,6 +895,72 @@ def attribute_errors_case(exe):
     return r
 
 
+BAD_DEFINITIONS = {  # name: the rest of "define ", with an error in it
+    "unknown_name": "quantity bad info_only method edge_scalar_integral global scalar_integrand: nonsense",
+    "syntax": "quantity bad info_only method edge_scalar_integral global scalar_integrand: x^^2",
+    "second_method": "quantity bad energy method edge_length global "
+                     "method edge_scalar_integral global scalar_integrand: nonsense",
+    "vector": "quantity bad info_only method edge_vector_integral global "
+              "vector_integrand: q1: x q2: nonsense q3: 0",
+    "vector_gap": "quantity bad info_only method edge_vector_integral global "
+                  "vector_integrand: q1: x q3: 0",
+    "no_integrand": "quantity bad info_only method edge_scalar_integral global",
+    "no_method": "quantity bad info_only method nosuch global",
+    "no_target": "quantity bad fixed = method edge_length global",
+    "function": "quantity bad info_only function shared.value + nonsense",
+    "shared": "quantity bad info_only global_method shared "
+              "method edge_scalar_integral global scalar_integrand: nonsense",
+    "instance": "method_instance bad method edge_scalar_integral global scalar_integrand: nonsense",
+    "instance_no_integrand": "method_instance bad method edge_scalar_integral global",
+    "instance_no_method": "method_instance bad method nosuch",
+}
+
+
+def bad_definition_case(exe, definition):
+    """A definition with an error must leave nothing behind, so that the name is free, and
+    everything else works as if it had not been tried."""
+    r = evolver(exe, FIXTURES / "quantity_string.fe",
+                "define method_instance shared method edge_length\n"
+                "define quantity other info_only method shared\n"
+                "set edge method_instance shared where id < 4\n"
+                + mark("BAD") + "define " + definition + "\n" + mark("BADEND")
+                + mark("USE") + "foreach edge ee where ee.id==1 do print ee.bad\n" + mark("USEEND")
+                + 'printf "@@ST other %.17g %.17g\\n",other.value,sum(edge where id<4,length)\n'
+                + mark("NEW") + "define quantity bad info_only method edge_scalar_integral global "
+                "scalar_integrand: 2\n" + mark("NEWEND")
+                + 'printf "@@ST bad %.17g %.17g\\n",bad.value,2*sum(edge,length)\n'
+                + mark("GO") + "g\nconvert_to_quantities\ng\n" + mark("GOEND"))
+    yield "survives", r.ended, r.why()
+    yield "error_raised", "ERROR" in r.between("BAD", "BADEND"), "no error"
+    yield "not_defined", "ERROR 3458" in r.between("USE", "USEEND"), r.between("USE", "USEEND")
+    yield "name_free", "ERROR" not in r.between("NEW", "NEWEND"), r.between("NEW", "NEWEND")
+    for name in ("other", "bad"):
+        got = r.state(name) or [0, 1]
+        yield f"{name}_right", *close(got[:1], got[1:], 1e-9)
+    yield "evolves", "ERROR" not in r.between("GO", "GOEND"), r.between("GO", "GOEND")
+    return r
+
+
+def bad_forward_case(exe):
+    """After an error, something declared before can still be defined."""
+    good = "method edge_scalar_integral global scalar_integrand: 2\n"
+    bad = good.replace("2", "nonsense")
+    script = ""
+    for what in ("quantity fwd", "method_instance fwdm"):
+        kind = " info_only " if "quantity" in what else " "
+        script += (f"define {what};\n" + mark("BAD" + what[-1]) + f"define {what}{kind}{bad}"
+                   + mark("BADEND" + what[-1]) + f"define {what}{kind}{good}")
+    r = evolver(exe, FIXTURES / "quantity_string.fe",
+                script + "define quantity fq info_only global_method fwdm\n"
+                'printf "@@ST end %.17g %.17g %.17g\\n",fwd.value,fq.value,2*sum(edge,length)\n')
+    yield "survives", r.ended, r.why()
+    for c in "dm":
+        yield f"error_raised_{c}", "ERROR" in r.between("BAD" + c, "BADEND" + c), "no error"
+    end = r.state("end") or [0, 0, 1]
+    yield "right", *close(end[:2], end[2:] * 2, 1e-9)
+    return r
+
+
 STABILITY = {  # name: (model, commands that leave one vertex free to move)
     "fixed": (SAMPLES / "cube.fe", "r\nset vertex fixed where id != 5\n"),
     "constraint": (FIXTURES / "drop_constraint.fe", "r\nset vertex fixed where id != 1\n"),
@@ -981,6 +1047,10 @@ def recovery_cases():
                 yield (f"recovery/converted_{method}{suffix}",
                        lambda exe, a=(model, total, method, args): converted_case(exe, *a))
     yield "recovery/attribute_errors", attribute_errors_case
+    for name, definition in BAD_DEFINITIONS.items():
+        yield (f"recovery/bad_definition_{name}",
+               lambda exe, d=definition: bad_definition_case(exe, d))
+    yield "recovery/bad_definition_forward", bad_forward_case
     yield "recovery/twist_straight", twist_case
     yield "recovery/plane_sq_torsion", sq_torsion_plane_case
     for name in ("drop", "sheet"):

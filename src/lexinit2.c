@@ -933,8 +933,8 @@ int read_method_instance()
   
   tok = yylex();
   
-  if ( mi >= 0 ) 
-     read_instance_attr(mi);
+  if ( mi < 0 ) return -1;  /* no such method */
+  read_instance_attr(mi);
   METH_INSTANCE(mi)->flags &= ~Q_FORWARD_DEF;
   
   return mi;

@@ -58,14 +58,13 @@ In the quadratic model it uses only x and y, though the manual allows any dimens
 
 **Workaround:** use it only in the plane.
 
-### A quantity with an error in its integrand stays half defined
+### A constraint or boundary defined with an error stays half defined
 
-After the error message, using the quantity on one element crashes Evolver. For example, with
-an unknown name in the `scalar_integrand` of `bad`, `print ee.bad` in a loop over edges `ee`
-crashes.
+After the error message, applying it to a vertex and using `recalc` crashes Evolver. This
+happens with `define constraint` if the formula contains an unknown name, for example, and
+with `define boundary`.
 
-**Workaround:** load the surface again and define the quantity correctly. Correcting it in the
-same session does not help, and later commands can also print repeated values.
+**Workaround:** load the surface again before defining it correctly.
 
 ### Not checked, or not settled
 
@@ -123,8 +122,9 @@ same session does not help, and later commands can also print repeated values.
 | In the quadratic model, strings with gravity had a wrong energy, total length and forces, as on `slidestr.fe` | `f48b7d3` |
 | 41 methods meant only for the linear model, including most knot energies, also ran in the quadratic and Lagrange models, where they gave wrong values, wrong or `nan` forces, or hung. They are now refused there with ERROR 6102 | `9817333` |
 | With an energy that works only in the linear model, such as `hooke_energy`, `linear` after `lagrange 3` stopped halfway, and every later command failed | `9817333` |
-| After `convert_to_quantities`, or `lagrange 3` followed by `linear`, seven methods that use lengths of edges or areas of facets gave wrong values and forces, such as `uniform_knot_energy` (0 instead of 340.8 on a test curve), and four knot energy normalizers hung | "Fix methods that need lengths or areas of named quantities" |
-| After `convert_to_quantities`, `total_length` and `total_area` could be too large with those methods, or with any energy quantity when using `-p` | "Fix methods that need lengths or areas of named quantities" |
+| After `convert_to_quantities`, or `lagrange 3` followed by `linear`, seven methods that use lengths of edges or areas of facets gave wrong values and forces, such as `uniform_knot_energy` (0 instead of 340.8 on a test curve), and four knot energy normalizers hung | `ffc0d89` |
+| After `convert_to_quantities`, `total_length` and `total_area` could be too large with those methods, or with any energy quantity when using `-p` | `ffc0d89` |
+| A `define` command with an error, such as an unknown name in an integrand, left a half-defined quantity or method instance. Using it crashed, later commands could print repeated values, and the name could not be defined again. Such a definition is now dropped as a whole | "Drop quantity definitions that have errors" |
 | `g` in squared gradient mode searched in the wrong direction, so the squared gradient could go up instead of down | `1fa26e8` |
 | `full_gravity_method` always gave 0, so it added no gravity to the energy. It now gives the same value as built-in gravity | `82c37e8` |
 | `stability_test` could print wrong ratios, with no message, on surfaces with fixed or constrained vertices (1.0 instead of 4.53 on `quadm.fe`) | `0ed54de` |
