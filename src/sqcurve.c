@@ -519,29 +519,7 @@ void sqcurve_force_end()
     for ( i = 0 ; i < SDIM  ;i++ ) /* alloc area deriv */
         if ( boundary_curvature_flag ) ad[i] = vc->star_force[i]/3;
         else ad[i] = vc->force[i]/3;
-    if ( attr & CONSTRAINT )
-    { conmap_t *conmap = get_v_constraint_map(v_id);
-      int oncount = 0;
-      struct constraint *con[MAXCONHIT];
-      REAL perp[MAXCOORD];
-
-      for ( j = 1 ; j <= (int)conmap[0] ; j++ )
-      { if ( (conmap[j] & CON_HIT_BIT) && (oncount < web.sdim))
-          con[oncount++] = get_constraint(conmap[j]);
-      }
-
-      constr_proj(TANGPROJ,oncount,con,get_coord(v_id),
-                                 vc->force,perp,NULL,NO_DETECT,v_id);
-      for ( j = 0 ; j < SDIM ; j++ )
-        vc->force[j] -= perp[j];
-
-      if ( effective_area_flag || normal_curvature_flag || h0_flag )
-      { constr_proj(TANGPROJ,oncount,con,get_coord(v_id),
-                              vc->normal,perp,NULL,NO_DETECT,v_id);
-        for ( j = 0 ; j < SDIM ; j++ )
-          vc->normal[j] -= perp[j];
-      }
-    }
+    if ( attr & CONSTRAINT ) project_curvature(v_id);
 
     /* vertex self-second derivatives */
     if ( mean_curv_int_flag && !normal_curvature_flag ) /* unsquared curvature */
@@ -549,7 +527,7 @@ void sqcurve_force_end()
       for ( i = 0 ; i < SDIM ; i++ )
         if ( e == 0.0 ) f[i] = 0.0; /* no curvature */
         else
-          f[i] = part*SDIM_dot(vc->force,vc->deriv2[i])/e/2
+          f[i] = part*(SDIM_dot(vc->force,vc->deriv2[i]) + vc->fpgradf[i]/2)/e/2
                  + e*(3*ad[i] - part*vc->force[i])/vc->area/2;
     }
     else if ( normal_curvature_flag )
@@ -564,8 +542,8 @@ void sqcurve_force_end()
           fudge2 = fudge1*e/denom/2;
           fudge3 = h/3;
           for ( i = 0 ; i < SDIM ; i++ )
-            f[i] = fudge1*dot(vc->force,vc->deriv2[i],SDIM)
-                   - fudge2*(nf[i]+dot(vc->normal,vc->deriv2[i],SDIM))
+            f[i] = fudge1*(dot(vc->force,vc->deriv2[i],SDIM) + vc->fpgradf[i]/2)
+                   - fudge2*(nf[i]+dot(vc->normal,vc->deriv2[i],SDIM)+vc->fpgradn[i])
                    + fudge3*(boundary_curvature_flag ? vc->star_force[i] :
                                   vc->force[i]);
 /* Note: Convex Exemplar cc 6.2.1 chokes on SDIM_dot here */
@@ -575,8 +553,8 @@ void sqcurve_force_end()
           fudge2 = fudge1*e/denom/2;
           fudge3 = h*h/3;
           for ( i = 0 ; i < SDIM ; i++ )
-            f[i] = fudge1*dot(vc->force,vc->deriv2[i],SDIM)
-                  - fudge2*(nf[i]+dot(vc->normal,vc->deriv2[i],SDIM))
+            f[i] = fudge1*(dot(vc->force,vc->deriv2[i],SDIM) + vc->fpgradf[i]/2)
+                  - fudge2*(nf[i]+dot(vc->normal,vc->deriv2[i],SDIM)+vc->fpgradn[i])
                      + fudge3*(boundary_curvature_flag ? vc->star_force[i] :
                               vc->force[i]);
         }
@@ -590,8 +568,9 @@ void sqcurve_force_end()
       if ( denom != 0.0 )
       { normal_variation(vc->rim,vc->normal,nn);
         for ( i = 0 ; i < SDIM ; i++ )
-          f[i] = 18*SDIM_dot(vc->force,vc->deriv2[i])/denom*a
-                + 9*e/denom*ad[i] - 18*e/denom/denom*nn[i]*a;
+          f[i] = (18*SDIM_dot(vc->force,vc->deriv2[i]) + 9*vc->fpgradf[i])/denom*a
+                + 9*e/denom*ad[i]
+                - (18*nn[i] + 9*vc->npgradn[i])*e/denom/denom*a;
       }
       else
          for ( i = 0 ; i < SDIM ; i++ ) f[i] =0.0;
@@ -599,7 +578,7 @@ void sqcurve_force_end()
     else /* squared curvature */
     { e = SDIM_dot(vc->force,vc->force)/vc->area*3.0/4;
       for ( i = 0 ; i < SDIM ; i++ )
-        f[i] = (2*part*SDIM_dot(vc->force,vc->deriv2[i])
+        f[i] = (part*(2*SDIM_dot(vc->force,vc->deriv2[i]) + vc->fpgradf[i])
                + 4/3.0*e*(3*ad[i] - 2*part*vc->force[i]))/vc->area*3.0/4;
     }
 
@@ -613,8 +592,9 @@ void sqcurve_force_end()
       normal_variation(vc->rim,vc->force,nf);
       normal_variation(vc->rim,vc->normal,nn);
       for ( i = 0 ; i < SDIM  ;i++ )
-        fd[i] = ((SDIM_dot(vc->normal,vc->deriv2[i]) + nf[i])/vc->norm
-                  - 2*vc->f*nn[i]/vc->norm/vc->norm)*3;
+        fd[i] = ((SDIM_dot(vc->normal,vc->deriv2[i]) + nf[i]
+                         + vc->fpgradn[i])/vc->norm
+               - vc->f*(2*nn[i] + vc->npgradn[i])/vc->norm/vc->norm)*3;
       for ( i = 0 ; i < SDIM  ;i++ )
       { aread[i] = vc->force[i]/3;
         if ( boundary_curvature_flag ) ad[i] = vc->star_force[i]/3;

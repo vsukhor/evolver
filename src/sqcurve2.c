@@ -150,12 +150,6 @@ void sqcurve_method_init(
   if ( ( mode == METHOD_GRADIENT )
      && ( sqcurve_grad_init_timestamp < global_timestamp || !v_curve )  ) 
   {
-     MAT2D(a,MAXCOORD,MAXCOORD);
-     REAL af[MAXCOORD], gaf[MAXCOORD];
-     MAT2D(grad,MAXCOORD,MAXCOORD);
-     MAT2D(adft,MAXCOORD,MAXCOORD);
-     MAT3D(seconds,MAXCOORD,MAXCOORD,MAXCOORD);
-
      v_curve = (struct v_curve_t *)temp_calloc(web.skel[VERTEX].max_ord+1,
                          sizeof(struct v_curve_t));
      e_curve = (struct e_curve_t *)temp_calloc(web.skel[EDGE].max_ord+1,
@@ -190,52 +184,7 @@ void sqcurve_method_init(
     { struct v_curve_t *vc = v_curve + loc_ordinal(vv_id);
       if ( !boundary_curvature_flag ) vc->a = vc->area; 
       if ( (get_vattr(vv_id) & CONSTRAINT) && !(sqcurve_ignore_constr) )
-      { conmap_t * conmap = get_v_constraint_map(vv_id);
-        int i,j,oncount = 0;
-         struct constraint *con[MAXCONHIT];
-         REAL perp[MAXCOORD];
-         REAL dummy;
-
-         for ( j = 1 ; j <= (int)conmap[0] ; j++ )
-          if ( (conmap[j] & CON_HIT_BIT) && (oncount < web.sdim) )
-             con[oncount++] = get_constraint(conmap[j]);
-
-         /* stuff for gradient of projection operator */
-         for ( j = 0 ; j < oncount ; j++ )
-           eval_second(con[j]->formula,get_coord(vv_id),SDIM,&dummy,
-                  grad[j],seconds[j],vv_id);
-
-         /* construct matrix A */
-         for ( i = 0 ; i < oncount ; i++ )
-            for ( j = 0 ; j < oncount ; j++ )
-              a[i][j] = SDIM_dot(grad[i],grad[j]);
-
-         /* invert */
-         mat_inv(a,oncount);
-
-         mat_mult(a,grad,adft,oncount,oncount,SDIM);
-         matvec_mul(adft,vc->force,af,oncount,SDIM);
-         vec_mat_mul(af,grad,gaf,oncount,SDIM);
-         for ( k = 0 ; k < SDIM ; k++ )
-         { REAL sum = 0.0;
-           for ( i = 0 ; i < oncount ; i++ )
-             for ( j = 0 ; j < SDIM ; j++ )
-             { sum += af[i]*seconds[i][k][j]*gaf[j];
-               sum += vc->force[j]*seconds[i][k][j]*af[i];
-             }
-           vc->fpgradf[k] = -2*sum;
-         } 
-  
-         constr_proj(TANGPROJ,oncount,con,get_coord(vv_id),
-                                 vc->force,perp,NULL,NO_DETECT,NULLID);
-         for ( j = 0 ; j < SDIM ; j++ )
-           vc->force[j] -= perp[j];
-
-         constr_proj(TANGPROJ,oncount,con,get_coord(vv_id),
-                                 vc->normal,perp,NULL,NO_DETECT,NULLID);
-         for ( j = 0 ; j < SDIM ; j++ )
-                  vc->normal[j] -= perp[j];
-       }
+        project_curvature(vv_id);
 
        if ( h0_flag ) 
        { vc->norm = SDIM_dot(vc->normal,vc->normal);
@@ -500,6 +449,108 @@ void normal_variation(
 
 /***********************************************************************
 *
+*  Function: normal_part()
+*
+*  Purpose: Find the coefficients of the gradients of constraints in
+*           the normal part of a vector. Constraints can be redundant.
+*/
+
+static void normal_part(
+  int count,    /* number of constraints */
+  REAL **dots,  /* products of gradients of constraints */
+  REAL **grad,  /* gradients of constraints */
+  REAL *u,      /* the vector */
+  REAL *coeff   /* the result */
+)
+{ int i,j;
+  MAT2D(a,MAXCOORD,MAXCOORD);
+
+  for ( i = 0 ; i < count ; i++ )
+  { for ( j = 0 ; j < count ; j++ )
+      a[i][j] = dots[i][j];
+    coeff[i] = SDIM_dot(grad[i],u);
+  }
+  mat_approx_solve(a,count,coeff);
+} // end normal_part()
+
+/***********************************************************************
+*
+*  Function: project_variation()
+*
+*  Purpose: Find the gradient of u*P*w for fixed vectors u and w, where
+*           P is the projection to the tangent space of constraints.
+*/
+
+static void project_variation(
+  int count,       /* number of constraints */
+  REAL ***seconds, /* second derivatives of constraints */
+  REAL *cu,        /* coefficients of normal part of u */
+  REAL *pu,        /* tangential part of u */
+  REAL *cw,        /* the same for w */
+  REAL *pw,
+  REAL *grad       /* the result */
+)
+{ int i,j,k;
+
+  for ( k = 0 ; k < SDIM ; k++ )
+  { grad[k] = 0.0;
+    for ( i = 0 ; i < count ; i++ )
+      for ( j = 0 ; j < SDIM ; j++ )
+        grad[k] -= seconds[i][k][j]*(cu[i]*pw[j] + cw[i]*pu[j]);
+  }
+} // end project_variation()
+
+/***********************************************************************
+*
+*  Function: project_curvature()
+*
+*  Purpose: Project force and normal of a vertex to the tangent space of
+*           its constraints, and find how their products change because
+*           that space turns when the vertex moves.
+*/
+
+void project_curvature(vertex_id v_id)
+{ struct v_curve_t *vc = v_curve + loc_ordinal(v_id);
+  conmap_t *conmap = get_v_constraint_map(v_id);
+  struct constraint *con[MAXCONHIT];
+  int i,j,oncount = 0;
+  REAL perp[MAXCOORD];
+  REAL cf[MAXCOORD],cn[MAXCOORD]; /* coefficients of normal parts */
+  REAL dummy;
+  MAT2D(a,MAXCOORD,MAXCOORD);
+  MAT2D(grad,MAXCOORD,MAXCOORD);
+  MAT3D(seconds,MAXCOORD,MAXCOORD,MAXCOORD);
+
+  for ( j = 1 ; j <= (int)conmap[0] ; j++ )
+    if ( (conmap[j] & CON_HIT_BIT) && (oncount < web.sdim) )
+      con[oncount++] = get_constraint(conmap[j]);
+  if ( oncount == 0 ) return;
+
+  for ( j = 0 ; j < oncount ; j++ )
+    eval_second(con[j]->formula,get_coord(v_id),SDIM,&dummy,grad[j],
+                  seconds[j],v_id);
+  for ( i = 0 ; i < oncount ; i++ )
+    for ( j = 0 ; j < oncount ; j++ )
+      a[i][j] = SDIM_dot(grad[i],grad[j]);
+  normal_part(oncount,a,grad,vc->force,cf);
+  normal_part(oncount,a,grad,vc->normal,cn);
+
+  constr_proj(TANGPROJ,oncount,con,get_coord(v_id),vc->force,perp,NULL,
+                NO_DETECT,v_id);
+  for ( j = 0 ; j < SDIM ; j++ )
+    vc->force[j] -= perp[j];
+  constr_proj(TANGPROJ,oncount,con,get_coord(v_id),vc->normal,perp,NULL,
+                NO_DETECT,v_id);
+  for ( j = 0 ; j < SDIM ; j++ )
+    vc->normal[j] -= perp[j];
+
+  project_variation(oncount,seconds,cf,vc->force,cf,vc->force,vc->fpgradf);
+  project_variation(oncount,seconds,cf,vc->force,cn,vc->normal,vc->fpgradn);
+  project_variation(oncount,seconds,cn,vc->normal,cn,vc->normal,vc->npgradn);
+} // end project_curvature()
+
+/***********************************************************************
+*
 *  Function: sqcurve_method_cleanup()
 *
 *  Purpose: Initializes data structures for square curvature.
@@ -711,8 +762,9 @@ REAL sqcurve_method_grad(struct qinfo *v_info)
        fudge3 = h*h/3;
        normal_variation(vc->rim,vc->force,nf);
        for ( i = 0 ; i < SDIM ; i++ )
-       f[i] = fudge1*SDIM_dot(vc->force,vc->deriv2[i])
-                   - fudge2*(nf[i]+SDIM_dot(vc->normal,vc->deriv2[i]))
+       f[i] = fudge1*(SDIM_dot(vc->force,vc->deriv2[i]) + vc->fpgradf[i]/2)
+                   - fudge2*(nf[i]+SDIM_dot(vc->normal,vc->deriv2[i])
+                              + vc->fpgradn[i])
                    + fudge3*(boundary_curvature_flag ? vc->star_force[i] :
                         vc->force[i]);
     }
@@ -754,8 +806,9 @@ REAL sqcurve_method_grad(struct qinfo *v_info)
       normal_variation(vc->rim,vc->force,nf);
       normal_variation(vc->rim,vc->normal,nn);
       for ( i = 0 ; i < SDIM  ;i++ )
-        fd[i] = ((SDIM_dot(vc->normal,vc->deriv2[i]) + nf[i])/vc->norm
-                  - 2*vc->f*nn[i]/vc->norm/vc->norm)*3;
+        fd[i] = ((SDIM_dot(vc->normal,vc->deriv2[i]) + nf[i]
+                         + vc->fpgradn[i])/vc->norm
+               - vc->f*(2*nn[i] + vc->npgradn[i])/vc->norm/vc->norm)*3;
       for ( i = 0 ; i < SDIM  ;i++ )
       { aread[i] = vc->force[i]/3;
         if ( boundary_curvature_flag ) ad[i] = vc->star_force[i]/3;
@@ -775,8 +828,9 @@ REAL sqcurve_method_grad(struct qinfo *v_info)
     if ( denom != 0.0 )
     { normal_variation(vc->rim,vc->normal,nn);
       for ( i = 0 ; i < SDIM ; i++ )
-        f[i] = 18*SDIM_dot(vc->force,vc->deriv2[i])/denom*a
-          + 9*e/denom*ad[i] - 18*e/denom/denom*nn[i]*a;
+        f[i] = (18*SDIM_dot(vc->force,vc->deriv2[i]) + 9*vc->fpgradf[i])/denom*a
+          + 9*e/denom*ad[i]
+          - (18*nn[i] + 9*vc->npgradn[i])*e/denom/denom*a;
       venergy = 9*e/denom;  /* 9 = 36/4 */
     }
     else
@@ -801,8 +855,9 @@ REAL sqcurve_method_grad(struct qinfo *v_info)
       normal_variation(vc->rim,vc->force,nf);
       normal_variation(vc->rim,vc->normal,nn);
       for ( i = 0 ; i < SDIM  ;i++ )
-        fd[i] = ((SDIM_dot(vc->normal,vc->deriv2[i]) + nf[i])/vc->norm
-                  - 2*vc->f*nn[i]/vc->norm/vc->norm)*3;
+        fd[i] = ((SDIM_dot(vc->normal,vc->deriv2[i]) + nf[i]
+                         + vc->fpgradn[i])/vc->norm
+               - vc->f*(2*nn[i] + vc->npgradn[i])/vc->norm/vc->norm)*3;
       for ( i = 0 ; i < SDIM  ;i++ )
       { aread[i] = vc->force[i]/3;
         if ( boundary_curvature_flag ) ad[i] = vc->star_force[i]/3;

@@ -1922,6 +1922,7 @@ BUILT_IN = {  # the energies of the first lines of a datafile
 }
 H_ZERO = "parameter h_zero = 0.3\n"
 PLANE = "constraint 1\nformula: 0.3*x + 0.2*y + z = 0.1\n"
+ELLIPSOID = "constraint 1\nformula: x^2 + y^2 + 2*z^2 = 1\n"
 HELIX = "boundary 1 parameters 1\nx1: 1.1*cos(p1)\nx2: sin(p1)\nx3: 0.2*p1\n"
 
 
@@ -2379,6 +2380,9 @@ def recovery_cases():
         "integral_normal": ("normal_curvature\n" + BUILT_IN["integral"],),
         "integral_normal_h_zero": (H_ZERO + "normal_curvature\n" + BUILT_IN["integral"],),
         "plane_built_in_h_zero": (H_ZERO + PLANE + BUILT_IN["plain"], "disk", two_on),
+        **{f"ellipsoid_{k}": (ELLIPSOID + m, "disk", two_on)
+           for k, m in {"plain": sq, "eff": eff, "normal": normal, "h_zero": H_ZERO + sq,
+                        **{f"built_in_{k}": b for k, b in BUILT_IN.items()}}.items()},
     }
     for name, a in cases.items():
         yield (f"recovery/curvature_forces_{name}",
