@@ -203,6 +203,11 @@ REAL **force       /* the gradients */
 REAL klein_length_method(struct qinfo *e_info)
 { REAL area;
   area = kb_acosh(coshKleinLength(e_info->x[1], e_info->x[0]));
+  if ( METH_INSTANCE(e_info->method)->flags & DEFAULT_INSTANCE )
+  { set_edge_length(e_info->id,area);
+    if ( web.representation == STRING )
+      add_total_area(area);
+  }
   if ( everything_quantities_flag  && 
       ((METH_INSTANCE(e_info->method)->quants[0] == default_area_quant_num) 
          || (METH_INSTANCE(e_info->method)->flags & USE_DENSITY)) )
@@ -268,7 +273,11 @@ REAL klein_area_method(struct qinfo *f_info)
   for ( s = 0 ; s < 3 ; s++ )
   { coshs[s] = coshKleinLength(triangle[(s+1)%3], triangle[(s+2)%3]);
     sinhs[s] = sqrt(coshs[s]*coshs[s] - 1);
-    if ( sinhs[s] == 0.0  ) return 0.0;
+    if ( sinhs[s] == 0.0  ) 
+    { if ( METH_INSTANCE(f_info->method)->flags & DEFAULT_INSTANCE )
+        set_facet_area(f_info->id,0.0);
+      return 0.0;
+    }
   }
   for(v=0;v<3;v++) 
       coss[v] = (coshs[(v+1)%3]*coshs[(v+2)%3] - coshs[v]) /
@@ -278,6 +287,10 @@ REAL klein_area_method(struct qinfo *f_info)
   for(i=0;i<3;i++)
      area -= acos(coss[i]);
 
+  if ( METH_INSTANCE(f_info->method)->flags & DEFAULT_INSTANCE )
+  { set_facet_area(f_info->id,area);
+    add_total_area(area);
+  }
   if ( everything_quantities_flag  && 
       (METH_INSTANCE(f_info->method)->quants[0] == default_area_quant_num) )
      area *= get_facet_density(f_info->id);

@@ -1494,7 +1494,7 @@ def recovery_cases():
                lambda exe, a=(setup, args): edge_tension_case(exe, *a))
     yield "recovery/simplex_converted", simplex_converted_case
     yield "recovery/simplex_converted_threads", lambda exe: simplex_converted_case(exe, ("-p3",))
-    for metric in ("conformal",):
+    for metric in ("klein", "conformal"):
         for rep, head in (("film", ""), ("string", "string\nspace_dimension 3\n")):
             text = head + EDGE_METRICS[metric] + METRIC_EDGES
             models = {"linear": ("",), "threads": ("", ("-p3",))}
