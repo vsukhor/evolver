@@ -35,19 +35,18 @@ sensitive. The errors are 1386 and 1325.
 
 **Workaround:** copy `fe/OCTA.WLF` to `fe/octa.wlf`.
 
-### Some named methods crash on input they do not support
+### `stress_integral` crashes while loading
 
-These should give an error message, but crash instead, with or without `-p`:
+This happens when it is defined with nothing but a scalar integrand, with or without `-p`.
+It should give an error message instead.
 
-| Method | When |
-|---|---|
-| `full_gravity_method` | The datafile defines no gravity quantity. Crashes in some runs only |
-| `stress_integral` | Defined with nothing but a scalar integrand. Crashes while loading |
+**Workaround:** none; do not use it that way.
 
-`true_writhe` in the plane does not crash, but its value is meaningless: it reads a third
-coordinate that does not exist.
+### `true_writhe` is meaningless in the plane
 
-**Workaround:** none; avoid these combinations.
+It reads a third coordinate that does not exist, so its value is arbitrary.
+
+**Workaround:** none; use it only in three dimensions.
 
 ## Limitations, not bugs
 
@@ -62,6 +61,8 @@ coordinate that does not exist.
   `hessian` far from a minimum, can enlarge the difference.
 - **The Windows version of the threading code has not been built or tested** since the fix
   below.
+- **`full_gravity_method` comes on top of built-in gravity.** Bodies with a density already
+  have gravity, so using the method as an energy as well counts it twice.
 - **`approximate_curvature` needs much smaller steps** than the default mode, as the
   manual explains. Let Evolver choose the scale; a fixed one such as `m 0.02` can make the
   surface blow up.
@@ -87,11 +88,12 @@ coordinate that does not exist.
 | `longj` did not recalculate, so `total_energy` and other totals stayed out of date until the next `recalc` | `6ece24a` |
 | The squared gradient ignored fixed volumes and quantities, so it did not reach zero at equilibrium (4.82 instead of about 0 on the cube). `hessian_seek`, and `S` in `hessian_menu`, minimized the wrong quantity in this mode, and wrong body pressures were stored | `7536c78` |
 | The same remained where vertices can move along a boundary | `47c9cf8` |
+| `full_gravity_method` always gave 0, so it added no gravity to the energy. It now gives the same value as built-in gravity | "Fix full_gravity_method" |
 | With `approximate_curvature`, vertices on boundaries moved by the wrong amount | `02643f2` |
 
 If you used `squared_gradient on`, or `G` in `hessian_menu`, on a surface with a fixed
 volume or quantity, repeat those runs. The same goes for `approximate_curvature` with
-vertices that move along a boundary.
+vertices that move along a boundary, and for `full_gravity_method`.
 
 ### Threads (`-p`)
 
@@ -114,7 +116,8 @@ All fixed in `be8e2c4`.
 | `approximate_curvature` on any surface with a fixed volume or quantity | `02643f2` |
 | `approximate_curvature` on string models with constraints | `02643f2` |
 | `approximate_curvature` on simplex models; now refused with ERROR 6100 | `02643f2` |
-| `facet_area` and other facet methods in a string model with faces; now refused with ERROR 5996. They cannot work there, because such a face has no surface | "Refuse facet methods in the string model" |
+| `facet_area` and other facet methods in a string model with faces; now refused with ERROR 5996. They cannot work there, because such a face has no surface | `5271499` |
+| `full_gravity_method` without `convert_to_quantities`; it failed in some runs only | "Fix full_gravity_method" |
 | `help`, when `doc/` is on `EVOLVERPATH` | `d0e7e18` |
 
 ### Memory errors

@@ -527,6 +527,35 @@ def string_facet_load_case(exe):
     return r
 
 
+FULL_GRAVITY_MODELS = {"linear": "", "quadratic": "quadratic\n", "lagrange": "lagrange 2\n"}
+
+
+def full_gravity_case(exe, setup):
+    """full_gravity_method must act just like built-in gravity, so adding it to the
+    energy equals doubling the gravitational constant."""
+    def run(gravity, quantity, script):
+        return evolver(exe, FIXTURES / "quantity_cube.fe", setup + script,
+                       prepend=f"gravity_constant {gravity}\n{quantity}")
+    quantity = "quantity probe {} method full_gravity_method global\n"
+    value = 'printf "@@ST {} %.17g\\n",{}\n'.format
+    change = "gravity_constant := {}\n" + "recalc\n"
+    r = run(1, quantity.format("info_only"),
+            value("on", "probe.value") + value("total_on", "total_energy")
+            + change.format(0) + value("off", "probe.value") + value("total_off", "total_energy")
+            + change.format(2) + value("double", "probe.value"))
+    yield "survives", r.ended, r.why()
+    on, total_on, off, total_off, double = (
+        (r.state(k) or [float("nan")])[0] for k in ("on", "total_on", "off", "total_off", "double"))
+    yield "value", on > 1 and abs(on - (total_on - total_off)) < 1e-9, \
+        f"method gives {on:.10g}, built-in gravity {total_on - total_off:.10g}"
+    yield "follows_constant", off == 0 and abs(double - 2 * on) < 1e-9, \
+        f"{off:.10g} with constant 0, {double:.10g} with 2, {on:.10g} with 1"
+    steps = "g 5\nhessian\n" + state("end")
+    added = run(0.1, quantity.format("energy"), steps)
+    yield "moves_like_gravity", *close(run(0.2, "", steps).state("end"), added.state("end"), 1e-7)
+    return r
+
+
 def recovery_cases():
     for name, setup, command, single in TRAPPED:
         yield f"recovery/{name}", lambda exe, a=(name, setup, command, single): trapped_case(exe, *a)
@@ -550,6 +579,8 @@ def recovery_cases():
     for name, setup in STRING_FACET_MODELS.items():
         yield f"recovery/string_facet_{name}", lambda exe, s=setup: string_facet_case(exe, s)
     yield "recovery/string_facet_load", string_facet_load_case
+    for name, setup in FULL_GRAVITY_MODELS.items():
+        yield f"recovery/full_gravity_{name}", lambda exe, s=setup: full_gravity_case(exe, s)
     for name, args in SQUARE_GRAD_CONVERGES.items():
         yield (f"recovery/square_grad_converges_{name}",
                lambda exe, a=args: square_grad_converges_case(exe, *a))
@@ -686,7 +717,7 @@ METHODS = {
     ("quantity_cube.fe", ("value", "gradient")): {
         "vertex_scalar_integral": SCALAR, "edge_length": "", "edge_vector_integral": VECTOR,
         "facet_area": "", "facet_scalar_integral": SCALAR, "facet_vector_integral": VECTOR,
-        "gravity_method": "", "dihedral_hooke": "", "sq_mean_curvature": "",
+        "gravity_method": "", "full_gravity_method": "", "dihedral_hooke": "", "sq_mean_curvature": "",
         "star_perp_sq_mean_curvature": "", "facet_knot_energy": "",
     },
     ("quantity_string.fe", ("value", "gradient", "hessian")): {
