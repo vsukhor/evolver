@@ -182,7 +182,7 @@ void facet_energy_q(
   get_facet_verts(f_id,x,wraps);
 
   if ( web.metric_flag )
-  { energy = simplex_energy_metric(v_id,x);
+  { energy = simplex_energy_metric(v_id,x,mode == ALL_ENERGIES);
     goto skip_from_metric;
   }
 

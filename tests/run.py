@@ -1260,11 +1260,11 @@ def metric_tension_case(exe, head, setup):
 
 
 def length_totals_case(exe, text, setup, args=()):
-    """Lengths and areas must be the same before and after converting
+    """Lengths, areas and the Euclidean measure must be the same before and after converting
     to named quantities, also when tensions are not 1 and after the surface moved."""
     show = ('recalc\nprintf "@@ST {} %.17g %.17g %.17g %.17g %.17g\\n",total_energy,total_area,'
             "total_length,sum(edge,length),sum(facet,area)\n").format
-    states = []
+    states, euclid = [], []
     for convert in ("", "convert_to_quantities\n"):
         with tempfile.TemporaryDirectory(prefix="evmodel_") as tmp:
             model = Path(tmp) / "metric_edges.fe"
@@ -1272,12 +1272,16 @@ def length_totals_case(exe, text, setup, args=()):
             r = evolver(exe, model,
                         "r\n" + setup + "set facet tension 3 where id < 3\n"
                         "set edge tension 2 where id < 3\n" + convert + show("start")
-                        + "g 3\n" + show("moved"), args)
+                        + "i\ng 3\n" + show("moved"), args)
         yield ("converted" if convert else "plain") + "_survives", r.ended, r.why()
         states.append([r.state(k) or [0] for k in ("start", "moved")])
+        euclid.append([float(x) for x in re.findall(r"Euclidean measure: *(\S+)", r.out)])
     yield "reference_usable", min(states[0][0][:4]) > 0.1, f"{states[0][0]}"
     yield "start", *close(states[1][0], states[0][0], 1e-9)
     yield "moved", *close(states[1][1], states[0][1], 1e-9)
+    if "conformal" in text:
+        yield "euclidean_counted", min(euclid[0] + euclid[1] + [1]) > 0.1, f"{euclid}"
+        yield "euclidean", *close(euclid[1], euclid[0], 1e-9)
     return r
 
 

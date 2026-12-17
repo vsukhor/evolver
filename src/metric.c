@@ -275,8 +275,9 @@ void edge_force_q_metric(edge_id e_id)
 
 REAL simplex_energy_metric(
   vertex_id *v, /* list of vertices */
-  REAL **pt  /* pointer to list of vertex coords for simplex */
+  REAL **pt, /* pointer to list of vertex coords for simplex */
                     /* order must agree with that used to set up gauss arrays */
+  int total_flag /* whether to add to the Euclidean total, as for energy */
 )
 { int i,j,k;
   REAL gpt[MAXCOORD];
@@ -318,11 +319,12 @@ REAL simplex_energy_metric(
       kb_error(2170,"Metric not positive definite.\n",RECOVERABLE);
     new_area = gauss2Dwt[k]*sqrt(det);
     area += new_area;
-    if ( web.conformal_flag )
+    if ( web.conformal_flag && total_flag )
     { REAL euclidean = new_area/pow(metric[0][0],web.dimension/2.0)
                                 /web.simplex_factorial;
 #ifdef THREADS
-      if ( threadflag )
+      /* only facets are done by worker threads, not the edges of strings */
+      if ( threadflag && (web.representation != STRING) )
         GET_THREAD_DATA->euclidean_area += euclidean;
       else
 #endif

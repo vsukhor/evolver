@@ -67,7 +67,7 @@ void facet_energy_l(
   if ( web.metric_flag )
   { if ( klein_metric_flag )
       energy = klein_area(x);
-    else energy = simplex_energy_metric(v_id,x);
+    else energy = simplex_energy_metric(v_id,x,mode == ALL_ENERGIES);
     set_facet_area(f_id,energy);
     goto skip_from_metric;
   }
@@ -194,7 +194,7 @@ void facet_force_l(facet_id f_id)
     }
     else
       { simplex_force_metric(v_id,x,density,forceptr);
-        area = simplex_energy_metric(v_id,x);
+        area = simplex_energy_metric(v_id,x,0);
       }
     goto end_euclidean;
   }
