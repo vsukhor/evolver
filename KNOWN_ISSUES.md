@@ -15,8 +15,6 @@ None of them gives a message unless it says so.
 
 ### Not checked, or not settled
 
-- `levine_energy` gave `nan` on a closed test surface. It is not in the manual, so it may
-  need something that was not set up.
 - The checks did not cover simplex models, `gap_energy`, `carter_energy`, `ackerman`,
   `bouzidi`, or the elastic methods that need five dimensions.
 
@@ -41,6 +39,10 @@ None of them gives a message unless it says so.
   another method.
 - **`knot_local_thickness` needs two edges at a vertex.** It is `nan` at open ends, and uses
   only two of the edges at a branch. Its total is `nan` for a curve with open ends.
+- **`levine_energy` is `nan` where a principal curvature reaches 1/`levine_t`**, since its
+  formula takes the logarithm of 1 - curvature*`levine_t`; it warns "Levine energy
+  infinite". `levine_t` is 1 unless defined, so a unit cube, with its sharp corners, gives
+  `nan`. It is not in the manual.
 - **Methods that compare pairs of elements cannot be used for a curve or surface that goes
   around a torus.** Examples are `knot_energy`, `writhe` and `knot_thickness`. Their value is
   for the shape in ordinary space, and such a shape has none. The datafile is refused with
@@ -143,7 +145,8 @@ None of them gives a message unless it says so.
 | `circular_arc_length` used only x and y in the quadratic model, though the manual allows any dimension: a unit circle in a tilted plane had length 4.95. In space its `g` and `hessian` also wrote past the end of arrays on the stack | `c0f4e57` |
 | `sq_mean_curvature` and `square_curvature` with `h_zero` or `self_similar` in two dimensions gave `nan`, or numbers that changed with unrelated parts of the datafile, because the normal of the surface was made from unset memory. A surface in the plane has no normal, so these are now refused with ERROR 6116 | `b31ed2f` |
 | `effective_area` for a surface in two dimensions made squared mean curvature 0 or a number that changed with unrelated parts of the datafile, and stopped motion with "Zero area star" in named-quantity mode. `normal_curvature` in the datafile, which skipped the check of its command, gave `nan` or 0. Both need the normal of a surface, so both are now refused there, in the datafile with the errors of their commands; strings in the plane keep `effective_area` | `340b91c` |
-| `effective_area` and `normal_curvature` did not change `square_curvature` after `convert_to_quantities` or with `-q` (4.61 instead of 4.76 on a test surface with `effective_area`). Named quantities now use `eff_area_sq_mean_curvature` or `normal_sq_mean_curvature`, also when the toggles change later | "Use effective_area and normal_curvature in named quantities" |
+| `effective_area` and `normal_curvature` did not change `square_curvature` after `convert_to_quantities` or with `-q` (4.61 instead of 4.76 on a test surface with `effective_area`). Named quantities now use `eff_area_sq_mean_curvature` or `normal_sq_mean_curvature`, also when the toggles change later | `2bc10eb` |
+| `levine_energy` wrote past the end of arrays on the stack in its forces at a vertex with more than 10 neighbors, so forces there could be wrong (by 0.038 on a test surface). It also kept about 11 KB more memory after every evaluation of such a surface, and gave wrong values outside 3 dimensions, where it is now refused with ERROR 6117 | "Fix levine_energy at vertices with many neighbors" |
 | `g` in squared gradient mode searched in the wrong direction, so the squared gradient could go up instead of down | `1fa26e8` |
 | `full_gravity_method` always gave 0, so it added no gravity to the energy. It now gives the same value as built-in gravity | `82c37e8` |
 | `stability_test` could print wrong ratios, with no message, on surfaces with fixed or constrained vertices (1.0 instead of 4.53 on `quadm.fe`) | `0ed54de` |

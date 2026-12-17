@@ -1022,6 +1022,10 @@ void levine_energy_init(
 )
 { int k;
 
+  /* the normal is a cross product of three coordinates */
+  if ( SDIM != 3 )
+    kb_error(6117,"levine_energy method only for 3D space.\n",RECOVERABLE);
+
   /* find the two variables */
 
   k = lookup_global("levine_a");
@@ -1073,10 +1077,9 @@ REAL levine_energy_all(
   MAT3D(ddss11,16*MAXV,MAXCOORD,MAXCOORD);
   REAL hh0;  /* curvature adjusted for h-h0 */
   REAL gc,root,kappa1,kappa2;
-  REAL dgc[MAXV][MAXCOORD];
-  REAL dhh0[MAXV][MAXCOORD];
-  REAL darea[MAXV][MAXCOORD];
-  REAL ddef[MAXV][MAXCOORD];
+  REAL dspace[4*MAXV][MAXCOORD];
+  REAL (*dgc)[MAXCOORD],(*dhh0)[MAXCOORD],(*darea)[MAXCOORD],(*ddef)[MAXCOORD];
+  int big = (v_info->vcount > MAXV); /* star too big for arrays here */
 
   variety = NORMAL_SQ;
 
@@ -1098,9 +1101,9 @@ REAL levine_energy_all(
   pairs = (v_info->vcount - 1);
   if ( pairs <= 0 ) return 0.0;
 
-  if ( v_info->vcount > MAXV )
-  { a = (REAL*)mycalloc(5*pairs,sizeof(REAL));
-    ds1 = dmatrix(0,12*v_info->vcount,0,SDIM-1);
+  if ( big )
+  { a = (REAL*)temp_calloc(5*pairs,sizeof(REAL));
+    ds1 = temp_dmatrix(0,12*v_info->vcount,0,SDIM-1);
   } else
   { memset((char*)aa,0,sizeof(REAL)*5*pairs);
     a = aa;
@@ -1162,9 +1165,20 @@ REAL levine_energy_all(
   if ( !is_finite(energy) )
       kb_error(2586,"Levine energy infinite.\n",WARNING);
   if ( mode == METHOD_VALUE )
+  { if ( big )
+    { temp_free((char*)a);
+      free_temp_matrix(ds1);
+    }
     return energy;
+  }
 
   /* now individual vertex gradients */
+  if ( big )
+    dgc = (REAL (*)[MAXCOORD])temp_calloc(4*v_info->vcount,sizeof(*dgc));
+  else dgc = dspace;
+  dhh0 = dgc + v_info->vcount;
+  darea = dhh0 + v_info->vcount;
+  ddef = darea + v_info->vcount;
   for ( k = 0 ; k < v_info->vcount ; k++ )
    for ( i = 0 ; i < SDIM ; i++ )
    { dgc[k][i] = dhh0[k][i] = darea[k][i] = ddef[k][i] = 0.0;
@@ -1209,8 +1223,8 @@ REAL levine_energy_all(
 
 
   /* other part */
-    if ( v_info->vcount > MAXV )
-      ddss11 = dmatrix3(16*pairs,SDIM,SDIM);
+    if ( big )
+      ddss11 = temp_dmatrix3(16*pairs,SDIM,SDIM);
     else memset((char*)ddss11[0][0],0,sizeof(REAL)*16*pairs*MAXCOORD*MAXCOORD);
     ddss12 = ddss11 + pairs; ddss21 = ddss12 + pairs; ddss22 = ddss21 + pairs;
     ddAdv1dv1 = ddss22 + pairs; ddAdv1dv2 = ddAdv1dv1 + pairs;
@@ -1318,8 +1332,12 @@ REAL levine_energy_all(
    } 
 #endif
 
-  if ( mode == METHOD_GRADIENT )  
-    return energy;
+  if ( big )
+  { temp_free((char*)a);
+    free_temp_matrix(ds1);
+    free_temp_matrix3(ddss11);
+    temp_free((char*)dgc);
+  }
 
   /* No hessian yet */
   return energy;

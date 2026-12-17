@@ -1956,6 +1956,84 @@ def curvature_toggle_case(exe, toggle, how):
     return runs["q"]
 
 
+def bipyramid(n=12, dim=3, head=""):
+    """A closed surface: n triangles around each of two apexes, which so have n neighbors.
+    In four dimensions it is turned in the z-w plane."""
+    c, s = math.cos(0.6), math.sin(0.6)
+    points = ([(2*math.cos(2*math.pi*i/n), 2*math.sin(2*math.pi*i/n), 0.3*math.sin(3*i))
+               for i in range(n)] + [(0.1, 0.2, 1.5), (-0.1, 0, -1.5)])
+    if dim == 4:
+        points = [(x, y, z*c, z*s) for x, y, z in points]
+    faces = []
+    for i in range(n):
+        j = (i + 1) % n
+        faces.append(f"{i + 1} {n + 1 + j} {-(n + 1 + i)}")
+        faces.append(f"{-(i + 1)} {2*n + 1 + i} {-(2*n + 1 + j)}")
+    edges = ([(i + 1, (i + 1) % n + 1) for i in range(n)] + [(i + 1, n + 1) for i in range(n)]
+             + [(i + 1, n + 2) for i in range(n)])
+    return (f"space_dimension {dim}\n{head}vertices\n"
+            + "".join(f"{i} {' '.join(f'{c:.17g}' for c in p)}\n" for i, p in enumerate(points, 1))
+            + "edges\n" + "".join(f"{i} {a} {b}\n" for i, (a, b) in enumerate(edges, 1))
+            + "faces\n" + "".join(f"{i} {f} tension 0\n" for i, f in enumerate(faces, 1)))
+
+
+def levine_forces_case(exe):
+    """The forces of levine_energy must be the slope of its energy, also at vertices with more
+    neighbors than its arrays for a vertex star held."""
+    h = 1e-6
+    script = ('m 0\ng\nforeach vertex vv do printf "@@F %.12g %.12g %.12g\\n",'
+              "vv.v_force[1],vv.v_force[2],vv.v_force[3]\n")
+    vertices = (1, 2, 13, 14)  # two on the equator and both apexes
+    for v in vertices:
+        for c in "xyz":
+            script += (f"old := vertex[{v}].{c}\nvertex[{v}].{c} := old+{h}\nrecalc\n"
+                       f"up := total_energy\nvertex[{v}].{c} := old-{h}\nrecalc\n"
+                       f'printf "@@N {v} %.12g\\n",(total_energy-up)/2/{h}\n'
+                       f"vertex[{v}].{c} := old\n")
+    with tempfile.TemporaryDirectory(prefix="evmodel_") as tmp:
+        model = Path(tmp) / "bipyramid.fe"
+        model.write_text(bipyramid(head="parameter levine_t = 0.1\n"
+                                   "quantity lev energy method levine_energy global\n"))
+        r = evolver(exe, model, script)
+    yield "survives", r.ended, r.why()
+    forces = [[float(x) for x in line.split()] for line in re.findall(r"@@F (.*)", r.out)]
+    picked = [f for v in vertices for f in (forces[v - 1] if len(forces) >= v else [math.nan]*3)]
+    slopes = [float(x.split()[1]) for x in re.findall(r"@@N (.*)", r.out)]
+    yield "usable", len(slopes) == 12 and max(map(abs, slopes)) > 1e-3, f"{slopes}"
+    worst = max((abs(a - b) for a, b in zip(picked, slopes)), default=math.inf)
+    yield "forces", worst < 1e-7 and math.isfinite(worst), (
+        f"a force differs from the slope of the energy by {worst:.3g}")
+    return r
+
+
+def levine_sphere_case(exe):
+    """On a sphere the principal curvatures are equal, so levine_energy is levine_t times the
+    total Gauss curvature, 4 pi."""
+    with tempfile.TemporaryDirectory(prefix="evmodel_") as tmp:
+        model = Path(tmp) / "sphere.fe"
+        model.write_text("parameter levine_t = 0.1\n"
+                         "quantity lev info_only method levine_energy global\n"
+                         + bipyramid(n=6).replace("space_dimension 3\n", ""))
+        r = evolver(exe, model, "r 3\nforeach vertex vv do {\n  rr := sqrt(vv.x^2+vv.y^2+vv.z^2);\n"
+                    "  vv.x := 2*vv.x/rr; vv.y := 2*vv.y/rr; vv.z := 2*vv.z/rr\n}\nrecalc\n"
+                    'printf "@@ST end %.17g\\n",lev.value\n')
+    yield "survives", r.ended, r.why()
+    yield "value", *close(r.state("end"), [0.4*math.pi], 0.01)
+    return r
+
+
+def levine_space_case(exe):
+    """levine_energy takes the normal from x, y and z, so it must refuse other dimensions."""
+    with tempfile.TemporaryDirectory(prefix="evmodel_") as tmp:
+        model = Path(tmp) / "bipyramid.fe"
+        model.write_text(bipyramid(dim=4, head="parameter levine_t = 0.1\n"
+                                   "quantity lev info_only method levine_energy global\n"))
+        r = evolver(exe, model, 'printf "@@ST end %.17g\\n",lev.value\n')
+    yield "survives", r.ended or "ERROR 6117" in r.out, r.why()
+    yield "refused", "ERROR 6117" in r.out, "no ERROR 6117"
+    return r
+
+
 def knot_forces_case(exe, method, curve, power=2, args=(), points=KNOT_POINTS):
     """The forces of a knot energy must be the slope of the energy."""
     h = 1e-5
@@ -2747,6 +2825,9 @@ def recovery_cases():
             yield (f"recovery/knot_forces_{method[5:]}_{curve}",
                    lambda exe, a=(method, curve): knot_forces_case(exe, *a))
     yield "recovery/plane_curvature/string_effective_area", plane_string_effective_area_case
+    yield "recovery/levine/forces", levine_forces_case
+    yield "recovery/levine/sphere", levine_sphere_case
+    yield "recovery/levine/space_4d", levine_space_case
     for toggle in ("effective_area", "normal_curvature"):
         for how in ("keyword", "command"):
             yield (f"recovery/curvature_toggle/{toggle}_{how}",
