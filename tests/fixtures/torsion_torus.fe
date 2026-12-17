@@ -1,0 +1,22 @@
+// The same curve as torsion_wire.fe, but crossing the cell boundaries of a torus.
+define edge attribute sq_torsion_mark integer
+string
+torus
+periods
+1.1 0 0
+0 1.1 0
+0 0 1.1
+vertices
+1 0 0 0
+2 1 0 0.3
+3 0.3 0.8 0
+4 1 0.4 0.5
+5 0.1 0.1 0.1
+6 0.7 0.6 0.4
+edges
+1 1 2 * * * tension 0 sq_torsion_mark 1 probe
+2 2 3 + * * tension 0 sq_torsion_mark 1 probe
+3 3 4 - + * tension 0 sq_torsion_mark 1 probe
+4 4 5 * * * tension 0 sq_torsion_mark 1 probe
+5 5 6 - - * tension 0 sq_torsion_mark 1 probe
+6 6 1 + * * tension 0 sq_torsion_mark 1 probe

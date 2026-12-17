@@ -684,21 +684,26 @@ def writhe_case(exe, method):
     return r
 
 
-def twist_case(exe, args=()):
-    """Splitting straight edges does not change the curve, so it must not change twist."""
-    # The corners of quantity_string.fe. Its edges are already split in four when loaded.
+def torsion_angles():
+    """(angle, length) for each edge of the curve in quantity_string.fe, torsion_wire.fe
+    and torsion_torus.fe: how far the plane of the curve turns at that edge."""
     p = [(0, 0, 0), (1, 0, .3), (1.4, .8, 0), (1, 1.5, .5), (.1, 1.2, .1), (-.4, .6, .4)]
     def cross(a, b):
         return [a[k - 2] * b[k - 1] - a[k - 1] * b[k - 2] for k in range(3)]
     def dot(a, b):
         return sum(x * y for x, y in zip(a, b))
     side = [[b - a for a, b in zip(p[i - 1], p[i])] for i in range(6)]
-    expected = 0
     for i in range(6):
         a, b, c = side[i - 2], side[i - 1], side[i]
         ab, bc = cross(a, b), cross(b, c)
-        expected += math.asin(dot(ab, c) * math.sqrt(dot(b, b) / dot(ab, ab) / dot(bc, bc)))
-    expected /= 2 * math.pi
+        yield (math.asin(dot(ab, c) * math.sqrt(dot(b, b) / dot(ab, ab) / dot(bc, bc))),
+               math.sqrt(dot(b, b)))
+
+
+def twist_case(exe, args=()):
+    """Splitting straight edges does not change the curve, so it must not change twist."""
+    # The edges of quantity_string.fe are already split in four when loaded.
+    expected = sum(angle for angle, _ in torsion_angles()) / (2 * math.pi)
     show = 'printf "@@ST {} %.17g %.17g\\n",probe.value,sum(edge,probe)\n'.format
     r = evolver(exe, FIXTURES / "quantity_string.fe",
                 show("loaded") + "r\n" + show("refined")
@@ -709,6 +714,47 @@ def twist_case(exe, args=()):
         got = r.state(label)
         yield label, got is not None and max(abs(v - expected) for v in got) < 1e-12, \
             f"{got}, expected {expected:.17g}"
+    return r
+
+
+def sq_torsion_case(exe, fixture, args=()):
+    """As for twist. The forces must also be the slope of the energy."""
+    expected = sum(angle ** 2 / length for angle, length in torsion_angles())
+    show = 'printf "@@ST {} %.17g\\n",probe.value\n'.format
+    def run(script, use="info_only"):
+        return evolver(exe, FIXTURES / fixture, script, args=args,
+                       prepend=f"quantity probe {use} method sq_torsion\n")
+    r = run(show("loaded") + "r\n" + show("refined") + "r\n" + show("twice")
+            + "reverse_orientation edge where id%3==0\nrecalc\n" + show("reversed"))
+    yield "survives", r.ended, r.why()
+    for label in ("loaded", "refined", "twice", "reversed"):
+        got = r.state(label)
+        yield label, got is not None and abs(got[0] - expected) < 1e-9, f"{got}, expected {expected:.12g}"
+
+    # Move the corners a little either way before splitting the edges.
+    h = 1e-5
+    def moved(step):
+        return run(f"foreach vertex vv do {{ vv.x += {step}*sin(3*vv.id); vv.y += {step}*cos(5*vv.id);"
+                   f" vv.z += {step}*sin(7*vv.id) }}\nr\nm 0\ng\n" + show("energy")
+                   + 'foreach vertex vv do printf "@@F %.17g %.17g %.17g %.17g %.17g %.17g\\n",'
+                     "vv.x,vv.y,vv.z,vv.v_force[1],vv.v_force[2],vv.v_force[3]\n", "energy")
+    low, mid, high = (moved(s) for s in (-h, 0, h))
+    rows = [[[float(v.strip("()")) for v in line.split()] for line in re.findall(r"@@F (.*)", m.out)]
+            for m in (low, mid, high)]
+    if not all(m.ended and m.state("energy") for m in (low, mid, high)) or not all(rows):
+        yield "force", False, "no forces"
+    else:
+        slope = (low.state("energy")[0] - high.state("energy")[0]) / (2 * h)
+        work = sum(f[3 + k] * (b[k] - a[k]) / (2 * h) for a, f, b in zip(*rows) for k in range(3))
+        yield "force", abs(work - slope) < 1e-6, f"force gives {work:.9g}, energy {slope:.9g}"
+    return r
+
+
+def sq_torsion_plane_case(exe):
+    r = evolver(exe, FIXTURES / "plane_string.fe", "", prepend="define edge attribute sq_torsion_mark "
+                "integer\nquantity probe info_only method sq_torsion global\n")
+    yield "survives", r.rc == 0, r.why()
+    yield "error_raised", "ERROR 6101" in r.out, "no ERROR 6101"
     return r
 
 
@@ -782,6 +828,10 @@ def recovery_cases():
     for method in ("true_writhe", "writhe", "twist"):
         yield f"recovery/plane_{method}", lambda exe, m=method: writhe_case(exe, m)
     yield "recovery/twist_straight", twist_case
+    yield "recovery/plane_sq_torsion", sq_torsion_plane_case
+    for name in ("wire", "torus"):
+        yield (f"recovery/sq_torsion_{name}",
+               lambda exe, f=f"torsion_{name}.fe": sq_torsion_case(exe, f))
     for name, setup in FULL_GRAVITY_MODELS.items():
         yield f"recovery/full_gravity_{name}", lambda exe, s=setup: full_gravity_case(exe, s)
     for name, args in STABILITY.items():
@@ -969,6 +1019,7 @@ def threads_cases(counts, repeats):
         yield (f"threads/trap_{t[0]}",
                lambda exe, a=t: trapped_case(exe, *a, args=[f"-p{max(counts)}"]))
     yield "threads/twist_straight", lambda exe: twist_case(exe, ["-p4"])
+    yield "threads/sq_torsion", lambda exe: sq_torsion_case(exe, "torsion_torus.fe", ["-p4"])
     yield ("threads/string_facet",
            lambda exe: string_facet_case(exe, "", args=[f"-p{max(counts)}"]))
     for (fixture, ops), methods in METHODS.items():

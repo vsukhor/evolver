@@ -397,10 +397,6 @@ Gradient not implemented.
 *           back, or is straight all the way around.
 */
 
-/* Edges count as in line if the sine of the angle between them is below 
-   1e-8, which is well above rounding error but below any real bend. */
-#define TWIST_STRAIGHT 1e-16   /* square of sine */
-
 static int twist_run_end(
   edge_id e_id,
   int headflag,
@@ -419,7 +415,7 @@ static int twist_run_end(
     get_edge_side(next_e,bend);
     cross_prod(side,bend,cr);
     if ( SDIM_dot(cr,cr) > 
-           TWIST_STRAIGHT*SDIM_dot(side,side)*SDIM_dot(bend,bend) )
+           STRAIGHT_SINE_SQ*SDIM_dot(side,side)*SDIM_dot(bend,bend) )
       return 1;
 
     /* An edge going straight on has the opposite orientation here. */
@@ -506,6 +502,9 @@ Since this method is meant to be used on boundary wires of surfaces, it
 uses a "sq_torsion_mark" attribute on edges to tell which edges are to be
 included.
 
+Edges in line, as after refining, act as one long edge B and share its
+energy in proportion to their lengths.
+
 */
 
 /************************************************************************
@@ -521,6 +520,9 @@ void sq_torsion_init(
   struct method_instance *mi
 )
 { int eltype;
+
+  if ( SDIM != 3 )
+    kb_error(6101,"sq_torsion method only for 3D space.\n",RECOVERABLE);
 
   if ( web.modeltype != LINEAR )
     kb_error(2865,"Method sq_torsion only for LINEAR model.\n",
@@ -539,31 +541,25 @@ REAL sq_torsion_all(
       int mode /* METHOD_VALUE, METHOD_GRADIENT, or METHOD_HESSIAN */
       )
 {
-  REAL *a = NULL,*b = NULL,*c = NULL;
+  REAL a[3],b[3],c[3];
   REAL AxB[MAXCOORD], BxC[MAXCOORD], AxC[MAXCOORD],ABC,bb,ab,bc;
   REAL dbb[4][3],dab_da[3],dab_db[3],dbc_db[3],dbc_dc[3],dABC[4][3],dab[4][3],dbc[4][3];
   REAL dangle[4][3],denergy[4][3];
-  REAL angle,energy;
-  struct method_instance *mi = METH_INSTANCE(e_info->method);
-  int i,j,k,k1=0,k2=0;
+  REAL angle,energy,sine,cosq;
+  REAL share = 1.0; /* of this edge in a straight stretch */
+  int tail = 0, head = 1; /* vertex index of ends of b */
+  int i,j;
   
-  // find the marked edges
-  b = e_info->sides[0][0];
-  for ( k = 1 ; k < e_info->vcount ; k++ )
-  { if ( e_info->marked[k] )
-    { if ( a == NULL ) 
-      { a = e_info->sides[0][k]; k1 = k; }  // note: negative orientation
-	  else if ( c == NULL )
-	  { c = e_info->sides[0][k]; k2 = k; }
-	  else 
-	  { 
-	    sprintf(errmsg,"More than 2 marked edges at vertex %s\n",ELNAME(e_info->id));
-		kb_error(2666,errmsg,RECOVERABLE);
-	  }
-    }
-  }
+  if ( !e_info->marked[2] || !e_info->marked[3] )
+    return 0.0;  // nothing to measure an angle to
 
-  if ( k2 == 0 ) return 0.0;
+  if ( e_info->vcount == 6 )  // in line with neighbors
+  { tail = 4; head = 5; }
+  for ( i = 0 ; i < 3 ; i++ )
+  { a[i] = e_info->x[2][i] - e_info->x[tail][i];  // note: negative orientation
+    b[i] = e_info->x[head][i] - e_info->x[tail][i];
+    c[i] = e_info->x[3][i] - e_info->x[head][i];
+  }
 
   AxB[0] = -(a[1]*b[2] - a[2]*b[1]);
   AxB[1] = -(a[2]*b[0] - a[0]*b[2]);
@@ -582,11 +578,17 @@ REAL sq_torsion_all(
   bb = b[0]*b[0]+b[1]*b[1]+b[2]*b[2];
   ab = AxB[0]*AxB[0]+AxB[1]*AxB[1]+AxB[2]*AxB[2];
   bc = BxC[0]*BxC[0]+BxC[1]*BxC[1]+BxC[2]*BxC[2];
-  angle = asin(ABC*sqrt(bb)/sqrt(ab)/sqrt(bc));
+  if ( ab*bc == 0.0 ) return 0.0;
+  sine = ABC*sqrt(bb)/sqrt(ab)/sqrt(bc);
+  if ( sine > 1.0 ) sine = 1.0;  // rounding
+  if ( sine < -1.0 ) sine = -1.0;
+  angle = asin(sine);
   energy = angle*angle/sqrt(bb);
+  if ( tail != 0 || head != 1 )
+    share = sqrt(SDIM_dot(e_info->sides[0][0],e_info->sides[0][0])/bb);
 
   if ( mode == METHOD_VALUE ) 
-      return energy;
+      return share*energy;
 
     
   // Now the gradient
@@ -627,9 +629,11 @@ REAL sq_torsion_all(
     dABC[3][i] = AxB[i];
   }
 
+  // At a right angle, arcsin has a peak and no gradient.
+  cosq = 1.0 - ABC*ABC*bb/ab/bc;
   for ( j = 0 ; j < 4 ; j++ )
    for ( i = 0 ; i < SDIM ; i++ )
-    dangle[j][i] = 1/sqrt(1.0 - ABC*ABC*bb/ab/bc)*(dABC[j][i]*sqrt(bb)/sqrt(ab)/sqrt(bc)
+    dangle[j][i] = cosq <= 1e-14 ? 0.0 : 1/sqrt(cosq)*(dABC[j][i]*sqrt(bb)/sqrt(ab)/sqrt(bc)
        + ABC*0.5/sqrt(bb)*dbb[j][i]/sqrt(ab)/sqrt(bc)
        + ABC*sqrt(bb)*(-0.5)/ab/sqrt(ab)*dab[j][i]/sqrt(bc)
        + ABC*sqrt(bb)/sqrt(ab)*(-0.5)/bc/sqrt(bc)*dbc[j][i]);
@@ -637,10 +641,20 @@ REAL sq_torsion_all(
   for ( j = 0 ; j < 4 ; j++ )
    for ( i = 0 ; i < SDIM ; i++ )
    { denergy[j][i] = 2*angle*dangle[j][i]/sqrt(bb) - 0.5*angle*angle/bb/sqrt(bb)*dbb[j][i];
-     e_info->grad[j][i] += denergy[j][i];
+     e_info->grad[j == 0 ? tail : j == 1 ? head : j][i] += share*denergy[j][i];
    }
 
-  return energy;
+  if ( head != 1 )  // gradient of share
+   for ( i = 0 ; i < SDIM ; i++ )
+   { REAL own = energy*e_info->sides[0][0][i]/share/bb;
+     REAL whole = energy*share*b[i]/bb;
+     e_info->grad[1][i] += own;
+     e_info->grad[0][i] -= own;
+     e_info->grad[head][i] -= whole;
+     e_info->grad[tail][i] += whole;
+   }
+
+  return share*energy;
 } // end sq_torsion_all()
 
 REAL sq_torsion_energy(struct qinfo *e_info)

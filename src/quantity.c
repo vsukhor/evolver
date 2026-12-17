@@ -3435,6 +3435,100 @@ vset_exit: ;
 
 /*******************************************************************
 *
+*  function: marked_run_end()
+* 
+*  purpose:  For sq_torsion. Follow marked edges from the head of an edge 
+*            as long as they go straight on, to the first that bends away.
+*            Puts head of that edge in vertex slot "bend" of e_info and 
+*            the end of the straight stretch in slot "end".
+*            e_info->marked[bend] is set to 0 if there is no bend, i.e.
+*            if the curve ends, doubles back, or is straight all around.
+*
+*  return:   Number of further edges in line.
+*/
+
+static int marked_run_end(
+  struct qinfo *e_info,
+  edge_id e_id,    /* edge, oriented in the direction to go */
+  int start,       /* e_info vertex index of head of e_id */
+  int bend,        /* index to use for far end of bending edge */
+  int end,         /* index to use for end of straight stretch */
+  int errnum       /* for wrong number of marked edges at start */
+)
+{ edge_id ee_id,next_e = NULLID;
+  vertex_id v_id = e_info->v[start];
+  WRAPTYPE wrap = web.symmetry_flag ? e_info->wraps[start] : 0;
+  REAL side[MAXCOORD],next_side[MAXCOORD],cr[MAXCOORD];
+  REAL *x = e_info->x[start];
+  REAL along;
+  edge_id this_e = e_id;
+  int count = 0;
+  int found,j;
+
+  for ( j = 0 ; j < SDIM ; j++ )
+    side[j] = e_info->x[start][j] - e_info->x[1-start][j];
+  e_info->marked[bend] = 0;
+  for (;;)
+  { /* end of stretch so far */
+    e_info->v[end] = v_id;
+    e_info->wraps[end] = wrap;
+    if ( x != e_info->xx[end] )
+      for ( j = 0 ; j < SDIM ; j++ ) e_info->xx[end][j] = x[j];
+    e_info->x[end] = e_info->xx[end];
+
+    /* the one other marked edge here */
+    found = 0;
+    for ( ee_id = get_next_tail_edge(inverse_id(this_e)) ; 
+          !equal_id(ee_id,inverse_id(this_e)) ;
+          ee_id = get_next_tail_edge(ee_id) )
+      if ( (sqtor_marked_edge_attr>0) && *EINT(ee_id,sqtor_marked_edge_attr) )
+      { next_e = ee_id; found++; }
+    if ( found != 1 )
+    { if ( count == 0 )
+      { sprintf(errmsg,
+          "sq_torsion method: Must be exactly two marked edges at vertex %s\n",
+          ELNAME(v_id));
+        kb_error(errnum,errmsg,RECOVERABLE);
+      }
+      /* give bend slot some valid vertex */
+      e_info->v[bend] = v_id;
+      e_info->wraps[bend] = wrap;
+      e_info->x[bend] = e_info->xx[end];
+      return count;
+    }
+
+    v_id = get_edge_headv(next_e);
+    e_info->v[bend] = v_id;
+    e_info->x[bend] = get_coord(v_id);
+    if ( web.symmetry_flag )
+    { wrap = (*sym_compose)(wrap,get_edge_wrap(next_e));
+      (*sym_wrap)(e_info->x[bend],e_info->xx[bend],wrap);
+      e_info->x[bend] = e_info->xx[bend];
+    }
+    e_info->wraps[bend] = wrap;
+    for ( j = 0 ; j < SDIM ; j++ )
+      next_side[j] = e_info->x[bend][j] - e_info->x[end][j];
+    cross_prod(side,next_side,cr);
+    along = SDIM_dot(side,next_side);
+    if ( SDIM_dot(cr,cr) > STRAIGHT_SINE_SQ
+                   *SDIM_dot(side,side)*SDIM_dot(next_side,next_side) )
+    { e_info->marked[bend] = *EINT(next_e,sqtor_marked_edge_attr);
+      return count;
+    }
+    if ( (along <= 0.0) || equal_element(next_e,e_id)
+           || (count > web.skel[EDGE].count) )
+      return count;
+
+    /* straight on */
+    x = e_info->x[bend];
+    for ( j = 0 ; j < SDIM ; j++ ) side[j] = next_side[j];
+    this_e = next_e;
+    count++;
+  }
+} // end marked_run_end()
+
+/*******************************************************************
+*
 *  function: q_edge_setup()
 * 
 *  purpose:  calculate edge attributes needed for quantities.
@@ -3494,62 +3588,15 @@ void q_edge_setup(
     }
   }
   if ( needs & NEED_MARKED_WINGS )
-  { int found;
-    edge_id ee_id;
+  { /* Vertices 2 and 3 are the far ends of the marked edges that come 
+       before and after. Edges in line act as one long edge, whose ends
+       are then added as vertices 4 and 5. */
+    int count;
 
-    ee_id = get_next_tail_edge(e_info->id);
-    found = 0;
-    while ( !equal_id(ee_id,e_info->id) )
-    { 
-      if ( (sqtor_marked_edge_attr>0) && *EINT(ee_id,sqtor_marked_edge_attr) )
-      { int i = e_info->vcount;            
-        e_info->v[i] = get_edge_headv(ee_id);
-        e_info->marked[i] = *EINT(ee_id,sqtor_marked_edge_attr);
-        e_info->x[i] = get_coord(e_info->v[i]);
-        if ( web.symmetry_flag )
-        { (*sym_wrap)(e_info->x[i],e_info->xx[i],get_edge_wrap(ee_id));
-          e_info->x[i] = e_info->xx[i];
-        }
-        for ( j = 0 ; j < SDIM ; j++ )
-           e_info->sides[0][i][j] = e_info->x[i][j] - e_info->x[0][j];
-        e_info->vcount++;
-        found++;
-        if ( e_info->vcount >= MAXVCOUNT ) break;
-      }
-      ee_id = get_next_tail_edge(ee_id);
-    };
-    if ( found != 1 )
-    { sprintf(errmsg,"sq_torsion method: Must be exactly two marked edges at vertex %s\n",
-        ELNAME(get_edge_tailv(e_info->id)));
-      kb_error(6589,errmsg,RECOVERABLE);
-    }
-
-    ee_id = get_next_head_edge(e_info->id);
-    found = 0;
-    while ( !equal_id(ee_id,e_info->id) )
-    { 
-      if ( (sqtor_marked_edge_attr>0) && *EINT(ee_id,sqtor_marked_edge_attr) )
-      { int i = e_info->vcount;           
-        e_info->v[i] = get_edge_tailv(ee_id);
-        e_info->marked[i] = *EINT(ee_id,sqtor_marked_edge_attr);      
-        e_info->x[i] = get_coord(e_info->v[i]);
-        if ( web.symmetry_flag )
-        { (*sym_wrap)(e_info->x[i],e_info->xx[i],get_edge_wrap(inverse_id(ee_id)));
-          e_info->x[i] = e_info->xx[i];
-        }
-        for ( j = 0 ; j < SDIM ; j++ )
-           e_info->sides[0][i][j] = e_info->x[i][j] - e_info->x[1][j];
-        e_info->vcount++;
-        found++;
-        if ( e_info->vcount >= MAXVCOUNT ) break;
-      }
-      ee_id = get_next_head_edge(ee_id);
-    };
-    if ( found != 1 )
-    { sprintf(errmsg,"sq_torsion method: Must be exactly two marked edges at vertex %s\n",
-        ELNAME(get_edge_tailv(e_info->id)));
-      kb_error(6590,errmsg,RECOVERABLE);
-    }
+    e_info->vcount = 4;
+    count = marked_run_end(e_info,inverse_id(e_info->id),0,2,4,6589);
+    count += marked_run_end(e_info,e_info->id,1,3,5,6590);
+    if ( count > 0 ) e_info->vcount = 6;
   } // end NEED_MARKED_WINGS
 
   if ( needs & NEED_STRING_STAR )

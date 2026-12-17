@@ -137,6 +137,11 @@ struct gen_quant_method {
 #define NEED_STAR  0x100
 #define NEED_STRING_STAR  0x200
 #define NEED_MARKED_WINGS 0x400
+
+/* Neighboring edges count as in line if the square of the sine of the angle 
+   between them is below this, which is well above rounding error but below 
+   any real bend.  For twist and sq_torsion methods. */
+#define STRAIGHT_SINE_SQ 1e-16
 #define NEED_PART_STAR 0x800
 #define NEED_FULL_STAR 0x1000
 #define NEED_SURROUNDING_VERTICES 0x2000

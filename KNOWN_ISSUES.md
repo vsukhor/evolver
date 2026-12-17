@@ -9,13 +9,7 @@ were not affected.
 
 ## Open
 
-### `sq_torsion` fails where a curve has straight stretches
-
-Where two neighboring marked edges lie in a line, the calculation divides by zero, or
-divides rounding errors by each other, and the result can be `nan` or arbitrary. This
-always happens after `r`, which splits each edge into two in line.
-
-**Workaround:** use `sq_torsion` only where neighboring marked edges are not in line.
+None at present.
 
 ## Limitations, not bugs
 
@@ -66,13 +60,17 @@ always happens after `r`, which splits each edge into two in line.
 | `full_gravity_method` always gave 0, so it added no gravity to the energy. It now gives the same value as built-in gravity | `82c37e8` |
 | `stability_test` could print wrong ratios, with no message, on surfaces with fixed or constrained vertices (1.0 instead of 4.53 on `quadm.fe`) | `0ed54de` |
 | `true_writhe`, `writhe` and `twist` gave arbitrary values in the plane, because they use a third coordinate. They are now refused with ERROR 6101 unless the space has three dimensions | `fbc9fd0` |
-| `twist` gave an arbitrary value or `nan` where neighboring edges lie in a line, as always after `r`. Such edges now count as one long edge | "Fix twist on straight stretches" |
+| `twist` gave an arbitrary value or `nan` where neighboring edges lie in a line, as always after `r`. Such edges now count as one long edge | `acda266` |
+| `sq_torsion` gave an arbitrary value or `nan` where neighboring marked edges lie in a line, as always after `r`, so `g` and the energy failed there. Such edges now count as one long edge, and the forces match | "Fix sq_torsion on straight stretches and on a torus" |
+| `sq_torsion` gave wrong values and forces on a torus where the curve crosses the edge of the cell (5.49 instead of 10.08 on a test curve) | "Fix sq_torsion on straight stretches and on a torus" |
+| `sq_torsion` outside three dimensions is now refused with ERROR 6101 | "Fix sq_torsion on straight stretches and on a torus" |
 | With `approximate_curvature`, vertices on boundaries moved by the wrong amount | `02643f2` |
 
 If you used `squared_gradient on`, or `G` in `hessian_menu`, on a surface with a fixed
 volume or quantity, repeat those runs. The same goes for `approximate_curvature` with
 vertices that move along a boundary, for `full_gravity_method`, for `stability_test` on
-surfaces with fixed or constrained vertices, and for `twist` on refined curves.
+surfaces with fixed or constrained vertices, for `twist` on refined curves, and for
+`sq_torsion` on refined curves or on a torus.
 
 ### Threads (`-p`)
 
@@ -126,6 +124,7 @@ All fixed in `be8e2c4`.
 ## Checking and updating this list
 
 `python3 tests/run.py` covers the fixed behavior, with and without threads; see
-[tests/README.md](tests/README.md). The open issue has no test yet.
+[tests/README.md](tests/README.md).
 
-When you fix an open issue, move it to "Fixed" with its commit and add a test.
+When you find a bug, list it under "Open". When you fix it, move it to "Fixed" with its
+commit and add a test.
