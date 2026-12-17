@@ -199,6 +199,10 @@ REAL edge_grav_density(edge_id e_id)
   REAL density = 0.0;
   facet_id f_id;
 
+  /* In a soap film the facets have the gravity, even if edges have tension. */
+  if ( web.representation != STRING )
+    return 0.0;
+
   /* if body is on facet agreeing with edge orientation,
       then pressure is positive. */
 

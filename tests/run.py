@@ -1285,6 +1285,19 @@ def density_change_case(exe, model, command, energy):
     return r
 
 
+def film_gravity_case(exe, setup):
+    """A tension on the edges around an open film must not change its gravity. The weight of
+    a unit cube standing on z = 0 is 1/2 in energy."""
+    r = evolver(exe, FIXTURES / "content_box.fe",
+                setup + "set body density 1\nG 1\nset facet tension 0\n"
+                "set edge tension 2 where id <= 4\nm 0\ng\nrecalc\n"
+                'printf "@@ST end %.17g\\n",total_energy\n',
+                prepend="#define LIMIT\n#define RIM 0\n#define ONRIM\n")
+    yield "survives", r.ended, r.why()
+    yield "energy", *close(r.state("end"), [8.5], 1e-9)
+    return r
+
+
 STABILITY = {  # name: (model, commands that leave one vertex free to move)
     "fixed": (SAMPLES / "cube.fe", "r\nset vertex fixed where id != 5\n"),
     "constraint": (FIXTURES / "drop_constraint.fe", "r\nset vertex fixed where id != 1\n"),
@@ -1428,6 +1441,9 @@ def recovery_cases():
                lambda exe, a=args: edge_tension_energy_case(exe, *a))
     for name, args in DENSITY_CHANGES.items():
         yield f"recovery/density_{name}", lambda exe, a=args: density_change_case(exe, *a)
+    for name, setup in (("linear", ""), ("quadratic", "quadratic\n"),
+                        ("converted", "convert_to_quantities\n")):
+        yield f"recovery/film_gravity_{name}", lambda exe, a=setup: film_gravity_case(exe, a)
     yield "recovery/twist_straight", twist_case
     yield "recovery/plane_sq_torsion", sq_torsion_plane_case
     for name in ("drop", "sheet"):
