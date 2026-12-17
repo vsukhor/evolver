@@ -1290,7 +1290,8 @@ def recovery_cases():
                    lambda exe, a=(model, setup): metric_length_case(exe, *a))
         yield (f"recovery/metric_length_{space}_threads",
                lambda exe, m=model: metric_length_case(exe, m, "", ("-p4",)))
-        for name, method in (("alone", ""),):
+        for name, method in (("alone", ""), ("length", "metric_edge_length"),
+                             ("area", "metric_facet_area")):
             if (space, name) != ("string", "area"):
                 yield (f"recovery/metric_totals_{space}_{name}",
                        lambda exe, a=(model, method): metric_totals_case(exe, *a))

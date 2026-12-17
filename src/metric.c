@@ -755,7 +755,7 @@ REAL metric_area_all(
             q_info->hess[m][n][i][j] = q_info->hess[n][m][j][i];
 
   area = value/factorial;
-  if ( quantities_only_flag )
+  if ( METH_INSTANCE(q_info->method)->flags & DEFAULT_INSTANCE )
   { if ( edge_flag )
       set_edge_length(q_info->id,area);
     else set_facet_area(q_info->id,area);
