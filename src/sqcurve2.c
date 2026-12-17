@@ -846,7 +846,10 @@ REAL sqcurve_method_grad(struct qinfo *v_info)
     vc1 = v_curve + loc_ordinal(tailv);
     vc2 = v_curve + loc_ordinal(headv);
     
-    if ( (vc1->area == 0.0) || (vc2->area == 0.0) ) continue;
+    if ( (vc1->area == 0.0) || (vc2->area == 0.0) )
+    { eee_id = get_next_tail_edge(eee_id);
+      continue;
+    }
     if ( mi->gen_method == normal_sq_mean_curvature_mi )
      { normal_variation(ec->arm[1],vc1->force,cross1);
         normal_variation(ec->arm[0],vc2->force,cross2);

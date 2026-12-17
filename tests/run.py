@@ -2354,6 +2354,9 @@ def recovery_cases():
     for name, a in cases.items():
         yield (f"recovery/curvature_forces_{name}",
                lambda exe, a=a: curvature_forces_case(exe, *a))
+    for name, head in {"plain": sq, "eff": eff, "normal": normal}.items():
+        yield (f"recovery/curvature_forces_loose_{name}",
+               lambda exe, head=head: curvature_forces_case(exe, head, loose=True))
     yield "recovery/simplex_converted", simplex_converted_case
     yield "recovery/simplex_converted_threads", lambda exe: simplex_converted_case(exe, ("-p3",))
     for metric in ("klein", "conformal"):

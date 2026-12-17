@@ -146,7 +146,8 @@ In the quadratic model it uses only x and y, though the manual allows any dimens
 | `proj_knot_energy` was `nan` for such pairs when `knot_power` was not an even number | `8a1b47a` |
 | The forces of `eff_area_sq_mean_curvature` and `normal_sq_mean_curvature` did not match the energy at free edges of a surface. With `h_zero`, nor did those of `sq_mean_curvature`, also where more than two facets meet | `147b337` |
 | The built-in curvature energies (`SQUARE_CURVATURE` and `mean_curvature_integral` at the top of a datafile) had the same fault with `effective_area`, `normal_curvature` or `h_zero` | `439a6e2` |
-| With a vertex attribute `h_zero`, the forces of `normal_sq_mean_curvature` used the value of the wrong vertex, also on closed surfaces | "Use h_zero of the right vertex in curvature forces" |
+| With a vertex attribute `h_zero`, the forces of `normal_sq_mean_curvature` used the value of the wrong vertex, also on closed surfaces | `733d56a` |
+| `g` never ended with these three methods if a vertex of a facet also had an edge without facets | "End the loop over edges in curvature forces" |
 | `g` in squared gradient mode searched in the wrong direction, so the squared gradient could go up instead of down | `1fa26e8` |
 | `full_gravity_method` always gave 0, so it added no gravity to the energy. It now gives the same value as built-in gravity | `82c37e8` |
 | `stability_test` could print wrong ratios, with no message, on surfaces with fixed or constrained vertices (1.0 instead of 4.53 on `quadm.fe`) | `0ed54de` |
