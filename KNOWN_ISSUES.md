@@ -20,11 +20,8 @@ None of them gives a message unless it says so.
 - `knot_thickness_p` and `knot_thickness_p2` on curves with branches or vertices without
   edges. `knot_thickness_p2` also does not work for curves with open ends, where its energy
   can be `nan`.
-- `sq_mean_curvature`, `eff_area_sq_mean_curvature` and `normal_sq_mean_curvature` on
-  surfaces with a free boundary. On closed surfaces they are right.
 
-**Workaround:** for mean curvature, use the `star_...` methods. For the others, use the
-energy only as `info_only`.
+**Workaround:** use the energy only as `info_only`.
 
 ### Wrong values on a torus where the surface crosses the edge of the cell
 
@@ -65,6 +62,10 @@ In the quadratic model it uses only x and y, though the manual allows any dimens
   below.
 - **`full_gravity_method` comes on top of built-in gravity.** Bodies with a density already
   have gravity, so using the method as an energy as well counts it twice.
+- **`normal_sq_mean_curvature` can be extremely large at corners of a surface.** If a vertex
+  belongs to only one facet, its formula divides by zero, and rounding makes that a number
+  like 1e33. `star_normal_sq_mean_curvature` does the same. Fix such vertices, or use
+  another method.
 - **`approximate_curvature` needs much smaller steps** than the default mode, as the
   manual explains. Let Evolver choose the scale; a fixed one such as `m 0.02` can make the
   surface blow up.
@@ -142,7 +143,8 @@ In the quadratic model it uses only x and y, though the manual allows any dimens
 | The manual said that `knot_power` sets the power of `facet_knot_energy` and `facet_knot_energy_fix`. It is `surface_knot_power`, with default 4 | `be5c9bc` |
 | The forces of `proj_knot_energy` did not match its energy, because of a wrong exponent. Its energy was right | `9dd4c5f` |
 | The forces of `proj_knot_energy` left out pairs of edges where one points straight at the middle of the other | `48c8fa1` |
-| `proj_knot_energy` was `nan` for such pairs when `knot_power` was not an even number | "Avoid nan in proj_knot_energy" |
+| `proj_knot_energy` was `nan` for such pairs when `knot_power` was not an even number | `8a1b47a` |
+| The forces of `eff_area_sq_mean_curvature` and `normal_sq_mean_curvature` did not match the energy at free edges of a surface. With `h_zero`, nor did those of `sq_mean_curvature`, also where more than two facets meet | "Match curvature forces at free edges" |
 | `g` in squared gradient mode searched in the wrong direction, so the squared gradient could go up instead of down | `1fa26e8` |
 | `full_gravity_method` always gave 0, so it added no gravity to the energy. It now gives the same value as built-in gravity | `82c37e8` |
 | `stability_test` could print wrong ratios, with no message, on surfaces with fixed or constrained vertices (1.0 instead of 4.53 on `quadm.fe`) | `0ed54de` |

@@ -740,6 +740,7 @@ void sqcurve_energy (vertex_id*, REAL (*)[MAXCOORD]);
 void sqcurve_force (vertex_id*,edge_id*,REAL(*)[MAXCOORD]); 
 void sqcurve_energy_end(void);
 void sqcurve_force_end(void);
+void normal_variation(REAL*,REAL*,REAL*);
 void top_dump (FILE *);
 void bottom_dump (FILE *);
 void vertex_dump (vertex_id,FILE *);

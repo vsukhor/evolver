@@ -1801,6 +1801,7 @@ KNOT_SURFACES = {  # facets between these points
     "sheet": ((1, 2, 3), (2, 5, 3), (3, 5, 4)),
     "branched": ((1, 2, 3), (1, 2, 4), (1, 2, 5)),
     "apart": ((1, 2, 3), (1, 4, 2), (2, 4, 3), (3, 4, 1), (5, 6, 7)),
+    "disk": ((1, 2, 3), (1, 3, 4), (1, 4, 5), (1, 5, 2)),
 }
 
 
@@ -1909,6 +1910,72 @@ def bi_surface_area_case(exe):
     yield "survives", r.ended, r.why()
     end = r.state("end") or [0, 1]
     yield "areas", *close(end[:1], end[1:], 1e-9)
+    return r
+
+
+NAMED = "quantity pr energy method {} global\n"
+H_ZERO = "parameter h_zero = 0.3\n"
+
+
+def curvature_file(path, surface, head, places=None, flat=False, loose=False):
+    """Write a datafile for a curvature energy and return its number of vertices. places has
+    a line for some of the vertices; one that starts with a space goes after coordinates."""
+    count = knot_surface_file(path, surface, head)
+    before, vertices, edges = re.match(r"(.*\nvertices\n)(.*)(edges\n.*)", path.read_text(),
+                                       re.S).groups()
+    lines = vertices.splitlines()
+    if flat:
+        lines = ["1 0 0 0", "2 1 0 0", "3 0 1 0", "4 -1 0 0", "5 0 -1 0"]
+    for v, text in (places or {}).items():
+        lines[v - 1] = lines[v - 1] + text if text[0] == " " else f"{v} {text}"
+    if loose:
+        lines.append("6 2 2 2")
+        edges = edges.replace("faces\n", "98 1 6\nfaces\n")
+    path.write_text(before + "\n".join(lines) + "\n" + edges)
+    return count
+
+
+def curvature_forces_case(exe, head, surface="disk", places=None, start="", args=(), **options):
+    """The forces of a curvature energy must be the slope of the energy for the way a vertex
+    really moves, for it can be on a constraint or a boundary."""
+    h = 1e-5
+    with tempfile.TemporaryDirectory(prefix="evmodel_") as tmp:
+        model = Path(tmp) / "curvature.fe"
+        count = curvature_file(model, surface, head, places, **options)
+        script = ("set facet tension 0\n" + start + "recalc\nm 0\ng\nforeach vertex vv do "
+                  'printf "@@F %.12g %.12g %.12g\\n",vv.v_force[1],vv.v_force[2],vv.v_force[3]\n')
+        moves = []
+        for v in range(1, count + 1):
+            place = (places or {}).get(v, "")
+            if "fixed" in place:
+                continue
+            script += "".join(f"old{c} := vertex[{v}].{c}\n" for c in "xyz")
+            for c in ("p1",) if "boundary" in place else "xyz":
+                back = f"vertex[{v}].{c} := old\n"
+                if "constraint" in place:  # every change projects to the constraint
+                    back = ("for ( n := 0 ; n < 60 ; n += 1 ) { "
+                            + " ".join(f"vertex[{v}].{d} := old{d};" for d in "xyz") + " }\n")
+                at = (f'printf "@@P %.15g %.15g %.15g %.15g\\n",vertex[{v}].x,vertex[{v}].y,'
+                      f"vertex[{v}].z,total_energy\n")
+                script += (f"old := vertex[{v}].{c}\nvertex[{v}].{c} := old+{h}\nrecalc\n{at}"
+                           f"{back}vertex[{v}].{c} := old-{h}\nrecalc\n{at}{back}")
+                moves.append(v - 1)
+        r = evolver(exe, model, script, args, timeout=20)
+    yield "survives", r.ended, r.why()
+    out = re.sub(r"(?i)\(?-?nan\)?", "nan", r.out)
+    forces, places = ([[float(x) for x in line.split()] for line in re.findall(f"@@{k} (.*)", out)]
+                      for k in "FP")
+    ok = len(forces) == count + ("loose" in options) and len(places) == 2*len(moves)
+    slopes = [(b[3] - a[3])/2/h for a, b in zip(places[::2], places[1::2])]
+    yield "usable", ok and max(map(abs, slopes)) > 0.05, f"{slopes}"
+    if not ok:
+        return r
+    worst = max(abs(sum(f*(p - q) for f, p, q in zip(forces[v], a, b))/2/h - s)
+                for v, a, b, s in zip(moves, places[::2], places[1::2], slopes))
+    # Vertices do not come back to the same place of a constraint.
+    limit = 5e-4 if "constraint" in head else 1e-7
+    yield "forces", worst < limit*max(map(abs, slopes)), (
+        f"a force differs from the slope of the energy by {worst:.3g}; {slopes}")
     return r
 
 
@@ -2262,6 +2329,19 @@ def recovery_cases():
                lambda exe, a=(name.split("_")[0], *a): surface_forces_case(
                    exe, "bi_surface", *a))
     yield "recovery/bi_surface_areas", bi_surface_area_case
+    # curvature energies
+    sq, eff, normal = (NAMED.format(m + "sq_mean_curvature") for m in ("", "eff_area_", "normal_"))
+    cases = {
+        "eff_closed": (eff, "closed"), "eff_sheet": (eff, "sheet"), "eff_disk": (eff,),
+        "normal_closed": (normal, "closed"), "normal_disk": (normal,),
+        "plain_sheet": (sq, "sheet"),
+        "h_zero_closed": (H_ZERO + sq, "closed"), "h_zero_sheet": (H_ZERO + sq, "sheet"),
+        "h_zero_branched": (H_ZERO + sq, "branched"), "h_zero_normal": (H_ZERO + normal,),
+        "threads": (eff, "disk", None, "", ("-p3",)),
+    }
+    for name, a in cases.items():
+        yield (f"recovery/curvature_forces_{name}",
+               lambda exe, a=a: curvature_forces_case(exe, *a))
     yield "recovery/simplex_converted", simplex_converted_case
     yield "recovery/simplex_converted_threads", lambda exe: simplex_converted_case(exe, ("-p3",))
     for metric in ("klein", "conformal"):

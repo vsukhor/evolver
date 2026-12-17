@@ -461,8 +461,41 @@ void sqcurve_grad_precalc(
       for ( i = 0 ; i < 3 ; i ++ )
          for ( j = 0 ; j < SDIM ; j++ )
             vc[i]->normal[j] += normal[j];
+
+      /* and what its derivatives need */
+      for ( i = 0 ; i < FACET_VERTS ; i++ )
+      { int i1 = (i+1)%FACET_VERTS;
+        int i2 = (i+2)%FACET_VERTS;
+        int head = inverted(e_id[i]) ? 1 : 0;
+        for ( j = 0 ; j < SDIM ; j++ )
+        { vc[i]->rim[j] -= side[i1][j];
+          ec[i]->arm[head][j] -= side[i1][j];
+          ec[i]->arm[1-head][j] -= side[i2][j];
+        }
+      }
     }
 } // end sqcurve_grad_precalc()
+
+/***********************************************************************
+*
+*  Function: normal_variation()
+*
+*  Purpose: Find the gradient of the scalar product of a fixed vector
+*           and the normal at a vertex, as a function of the position of
+*           the vertex or of a neighbor. Takes the sum of sides of facets
+*           in struct v_curve_t or e_curve_t. Only for 3D space.
+*/
+
+void normal_variation(
+  REAL *sides, /* rim of vertex or arm of edge */
+  REAL *vec,   /* the fixed vector */
+  REAL *grad   /* the result */
+)
+{ int i;
+
+  cross_prod(sides,vec,grad);
+  for ( i = 3 ; i < SDIM ; i++ ) grad[i] = 0.0;
+} // end normal_variation()
 
 /***********************************************************************
 *
@@ -637,6 +670,7 @@ REAL sqcurve_method_grad(struct qinfo *v_info)
   struct v_curve_t *vc = v_curve + loc_ordinal(v_id);
   ATTR attr = get_vattr(v_id);
   REAL  ad[MAXCOORD];
+  REAL nf[MAXCOORD],nn[MAXCOORD]; /* gradients of force and normal times normal */
   REAL venergy = 0.0;
   REAL *grad = v_info->grad[0]; 
   struct method_instance *mi = METH_INSTANCE(v_info->method);
@@ -674,9 +708,10 @@ REAL sqcurve_method_grad(struct qinfo *v_info)
        fudge1 = 4*h/denom*vc->area;
        fudge2 = fudge1*e/denom/2;
        fudge3 = h*h/3;
+       normal_variation(vc->rim,vc->force,nf);
        for ( i = 0 ; i < SDIM ; i++ )
        f[i] = fudge1*SDIM_dot(vc->force,vc->deriv2[i])
-                   - fudge2*SDIM_dot(vc->normal,vc->deriv2[i])
+                   - fudge2*(nf[i]+SDIM_dot(vc->normal,vc->deriv2[i]))
                    + fudge3*(boundary_curvature_flag ? vc->star_force[i] :
                         vc->force[i]);
     }
@@ -715,8 +750,11 @@ REAL sqcurve_method_grad(struct qinfo *v_info)
       REAL net;
       REAL fd[MAXCOORD];
       REAL aread[MAXCOORD];
+      normal_variation(vc->rim,vc->force,nf);
+      normal_variation(vc->rim,vc->normal,nn);
       for ( i = 0 ; i < SDIM  ;i++ )
-        fd[i] = SDIM_dot(vc->normal,vc->deriv2[i])/vc->norm*3;
+        fd[i] = ((SDIM_dot(vc->normal,vc->deriv2[i]) + nf[i])/vc->norm
+                  - 2*vc->f*nn[i]/vc->norm/vc->norm)*3;
       for ( i = 0 ; i < SDIM  ;i++ )
       { aread[i] = vc->force[i]/3;
         if ( boundary_curvature_flag ) ad[i] = vc->star_force[i]/3;
@@ -734,9 +772,10 @@ REAL sqcurve_method_grad(struct qinfo *v_info)
   { e = SDIM_dot(vc->force,vc->force);
     denom = SDIM_dot(vc->normal,vc->normal);
     if ( denom != 0.0 )
-    { for ( i = 0 ; i < SDIM ; i++ )
+    { normal_variation(vc->rim,vc->normal,nn);
+      for ( i = 0 ; i < SDIM ; i++ )
         f[i] = 18*SDIM_dot(vc->force,vc->deriv2[i])/denom*a
-          + 9*e/denom*ad[i];
+          + 9*e/denom*ad[i] - 18*e/denom/denom*nn[i]*a;
       venergy = 9*e/denom;  /* 9 = 36/4 */
     }
     else
@@ -757,8 +796,11 @@ REAL sqcurve_method_grad(struct qinfo *v_info)
       REAL net,sim;
       REAL fd[MAXCOORD],simd[MAXCOORD];
       REAL aread[MAXCOORD];
+      normal_variation(vc->rim,vc->force,nf);
+      normal_variation(vc->rim,vc->normal,nn);
       for ( i = 0 ; i < SDIM  ;i++ )
-        fd[i] = SDIM_dot(vc->normal,vc->deriv2[i])/vc->norm*3;
+        fd[i] = ((SDIM_dot(vc->normal,vc->deriv2[i]) + nf[i])/vc->norm
+                  - 2*vc->f*nn[i]/vc->norm/vc->norm)*3;
       for ( i = 0 ; i < SDIM  ;i++ )
       { aread[i] = vc->force[i]/3;
         if ( boundary_curvature_flag ) ad[i] = vc->star_force[i]/3;
@@ -792,12 +834,9 @@ REAL sqcurve_method_grad(struct qinfo *v_info)
     struct e_curve_t *ec;
     struct v_curve_t *vc1;
     struct v_curve_t *vc2;
-    REAL s[MAXCOORD],cross1[MAXCOORD],cross2[MAXCOORD];
+    REAL cross1[MAXCOORD],cross2[MAXCOORD];
     REAL denom1=0.0,denom2=0.0;
-    REAL s0[MAXCOORD];
-    REAL wa[MAXCOORD],wb[MAXCOORD],w[MAXCOORD],aw[MAXCOORD],vw[MAXCOORD];
-    facetedge_id fe;
-    facet_id f_id;
+    REAL aw[MAXCOORD],vw[MAXCOORD];
   
     if ( inverted(eee_id) ) e_id = inverse_id(eee_id);
     else e_id = eee_id;
@@ -809,29 +848,9 @@ REAL sqcurve_method_grad(struct qinfo *v_info)
     
     if ( (vc1->area == 0.0) || (vc2->area == 0.0) ) continue;
     if ( mi->gen_method == normal_sq_mean_curvature_mi )
-     { facetedge_id fe_a;
-        facetedge_id fe_b;
-        REAL sa[MAXCOORD],sb[MAXCOORD];
-  
-        fe = get_edge_fe(e_id);
-        fe_a = get_prev_edge(fe);
-        fe_b = get_prev_edge(get_next_facet(fe));
-        get_edge_side(e_id,s0);
-  
-        get_edge_side(get_fe_edge(fe_a),sa);
-        cross_prod(vc1->force,sa,cross1);
-        if ( (assume_oriented_flag && inverted(get_fe_facet(fe_a)))
-           || (!assume_oriented_flag && triple_prod(vc1->normal,sa,s0) < 0.0 ) )
-          for ( i = 0 ; i < SDIM ; i++ ) cross1[i] = -cross1[i];
-        if ( fe_b != fe_a ) /* check for single edge on constraint */
-        { get_edge_side(get_fe_edge(fe_b),sb);
-          cross_prod(vc1->force,sb,s);
-          if ( (assume_oriented_flag && inverted(get_fe_facet(fe_b)))
-           || (!assume_oriented_flag && triple_prod(vc1->normal,sb,s0) < 0.0 ) )
-             for ( i = 0 ; i < SDIM ; i++ ) cross1[i] -= s[i];
-          else  for ( i = 0 ; i < SDIM ; i++ ) cross1[i] += s[i];
-        }
-  
+     { normal_variation(ec->arm[1],vc1->force,cross1);
+        normal_variation(ec->arm[0],vc2->force,cross2);
+
         e1 = SDIM_dot(vc1->force,vc1->force);
         denom1 = SDIM_dot(vc1->force,vc1->normal);
         if ( denom1 != 0.0 )
@@ -858,61 +877,16 @@ REAL sqcurve_method_grad(struct qinfo *v_info)
           fudge22 = fudge21*e2/denom2/2;
           fudge23 = h*h/3;
         }
-        else  fudge21 = fudge22 = fudge23 = 0.0; 
-  
-        cross_prod(vc2->force,sa,cross2);
-        if ( (assume_oriented_flag && !inverted(get_fe_facet(fe_a)))
-           || (!assume_oriented_flag && triple_prod(vc2->normal,sa,s0) > 0.0 ) )
-          for ( i = 0 ; i < SDIM ; i++ ) cross2[i] = -cross2[i];
-        if ( fe_b != fe_a ) /* check for single edge on constraint */
-        { cross_prod(vc2->force,sb,s);
-          if ( (assume_oriented_flag && !inverted(get_fe_facet(fe_b)))
-           || (!assume_oriented_flag && triple_prod(vc2->normal,sb,s0) > 0.0 ) )
-              for ( i = 0 ; i < SDIM ; i++ ) cross2[i] -= s[i];
-          else  for ( i = 0 ; i < SDIM ; i++ ) cross2[i] += s[i];
-        }
+        else  fudge21 = fudge22 = fudge23 = 0.0;
      }
     else if ( mi->gen_method == eff_area_sq_mean_curvature_mi )
-     { 
-        facetedge_id fe_a;
-        facetedge_id fe_b;
-        REAL sa[MAXCOORD],sb[MAXCOORD];
-  
-        fe = get_edge_fe(e_id);
-        fe_a = get_prev_edge(fe);
-        fe_b = get_prev_edge(get_next_facet(fe));
-        get_edge_side(e_id,s0);
-  
-        get_edge_side(get_fe_edge(fe_a),sa);
-        cross_prod(vc1->normal,sa,cross1);
-        if ( (assume_oriented_flag && inverted(get_fe_facet(fe_a)))
-             || (!assume_oriented_flag &&  SDIM_dot(cross1,s0) < 0.0 ) )
-          for ( i = 0 ; i < SDIM ; i++ ) cross1[i] = -cross1[i];
-        if ( fe_b != fe_a ) /* check for single edge on constraint */
-        { get_edge_side(get_fe_edge(fe_b),sb);
-          cross_prod(vc1->normal,sb,s);
-          if ( (assume_oriented_flag && inverted(get_fe_facet(fe_b)))
-               || (!assume_oriented_flag && SDIM_dot(s,s0) < 0.0 ) )
-             for ( i = 0 ; i < SDIM ; i++ ) cross1[i] -= s[i];
-          else  for ( i = 0 ; i < SDIM ; i++ ) cross1[i] += s[i];
-        }
-  
+     { normal_variation(ec->arm[1],vc1->normal,cross1);
+        normal_variation(ec->arm[0],vc2->normal,cross2);
+
         e1 = SDIM_dot(vc1->force,vc1->force);
         denom1 = SDIM_dot(vc1->normal,vc1->normal);
         e2 = SDIM_dot(vc2->force,vc2->force);
         denom2 = SDIM_dot(vc2->normal,vc2->normal);
-  
-        cross_prod(vc2->normal,sa,cross2);
-        if ( (assume_oriented_flag && !inverted(get_fe_facet(fe_a)))
-              || (!assume_oriented_flag &&  SDIM_dot(cross2,s0) > 0.0 ) )
-          for ( i = 0 ; i < SDIM ; i++ ) cross2[i] = -cross2[i];
-        if ( fe_b != fe_a ) /* check for single edge on constraint */
-          { cross_prod(vc2->normal,sb,s);
-             if ( (assume_oriented_flag && !inverted(get_fe_facet(fe_b)))
-              || (!assume_oriented_flag &&  SDIM_dot(s,s0) > 0.0 ) )
-                for ( i = 0 ; i < SDIM ; i++ ) cross2[i] -= s[i];
-             else  for ( i = 0 ; i < SDIM ; i++ ) cross2[i] += s[i];
-          }
      }
     else  /* squared curvature */
     { e1 = SDIM_dot(vc1->force,vc1->force)/vc1->area*3.0/4;
@@ -945,15 +919,8 @@ REAL sqcurve_method_grad(struct qinfo *v_info)
             + 2*SDIM_dot(vc1->force,ec->deriv2[i]))/vc1->area*3.0/4;
          if ( h0_flag && !(mi->gen_method == normal_sq_mean_curvature_mi) )
           { REAL fd[MAXCOORD],net;
-            fe = get_edge_fe(e_id);
-            get_edge_side(get_fe_edge(get_next_edge(fe)),wa);
-            get_edge_side(get_fe_edge(get_next_edge(get_next_facet(fe))),wb);
-            f_id = get_fe_facet(fe);
-            if ( inverted(f_id) )
-              for ( i = 0 ; i < SDIM ; i++ ) w[i] = wb[i] - wa[i];
-            else for ( i = 0 ; i < SDIM ; i++ ) w[i] = wa[i] - wb[i];
-            cross_prod(w,vc1->force,aw);
-            cross_prod(w,vc1->normal,vw);
+            normal_variation(ec->arm[1],vc1->force,aw);
+            normal_variation(ec->arm[1],vc1->normal,vw);
             for ( i = 0 ; i < SDIM ; i++ )
             { fd[i] = (SDIM_dot(vc1->normal,ec->deriv2[i])/vc1->norm
                 + aw[i]/vc1->norm - vc1->f*2*vw[i]/vc1->norm/vc1->norm)*3;
@@ -1006,15 +973,8 @@ REAL sqcurve_method_grad(struct qinfo *v_info)
   
          if ( h0_flag && !(mi->gen_method == normal_sq_mean_curvature_mi) )
           { REAL fd[MAXCOORD],net;
-            fe = get_edge_fe(e_id);
-            get_edge_side(get_fe_edge(get_next_edge(fe)),wa);
-            get_edge_side(get_fe_edge(get_next_edge(get_next_facet(fe))),wb);
-            f_id = get_fe_facet(fe);
-            if ( inverted(f_id) )
-              for ( i = 0 ; i < SDIM ; i++ ) w[i] = wb[i] - wa[i];
-            else for ( i = 0 ; i < SDIM ; i++ ) w[i] = wa[i] - wb[i];
-            cross_prod(vc2->force,w,aw);
-            cross_prod(vc2->normal,w,vw);
+            normal_variation(ec->arm[0],vc2->force,aw);
+            normal_variation(ec->arm[0],vc2->normal,vw);
             for ( i = 0 ; i < SDIM ; i++ )
             { for ( j = 0, fd[i] = 0.0 ; j < SDIM ; j++ )
                  fd[i] += vc2->normal[j]*ec->deriv2[j][i];

@@ -207,6 +207,7 @@ struct v_curve_t { REAL area;     /* area around vertex */
                  REAL star_force[MAXCOORD];  /* star area gradient */
                  REAL deriv2[MAXCOORD][MAXCOORD];  /* self second deriv */
                  REAL normal[MAXCOORD]; /* for effective area */
+                 REAL rim[MAXCOORD];  /* for derivative of normal wrt vertex */
                  REAL norm;        /* square length of normal */
                  REAL fpgradf[MAXCOORD]; /* for projection gradient part */
                  REAL vol;  /* allocated volume of vertex */
@@ -221,6 +222,8 @@ struct e_curve_t { REAL deriv[2][MAXCOORD]; /* dA_head/dv_tail */
                  REAL deriv2[MAXCOORD][MAXCOORD];
                  REAL volderiv[2][MAXCOORD];
                     /* [0] is deriv of head vol wrt tail */
+                 REAL arm[2][MAXCOORD]; /* for derivatives of normals: */
+                    /* [0] of head wrt tail, [1] of tail wrt head */
                };
 extern struct e_curve_t *e_curve; 
 
