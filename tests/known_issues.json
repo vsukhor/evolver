@@ -1,13 +1,5 @@
 [
   {
-    "id": "path-open-underread",
-    "summary": "path_open reads path[-1] for every datafile name without a directory",
-    "match": [
-      "asan:stack-buffer-overflow:path_open",
-      "ubsan:utility.c:load-of-address-with-insufficient"
-    ]
-  },
-  {
     "id": "catfulltext-underread",
     "summary": "catfulltext reads fulltext[-1] when the command text is empty",
     "match": [

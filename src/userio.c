@@ -519,7 +519,7 @@ void push_datafd(
   }
  
   if ( cfd == NULL )
-  { sprintf(errmsg,"Cannot open %s.",name);
+  { sprintf(errmsg,"Cannot open %.500s.",name);
      kb_error(1353,errmsg,DATAFILE_ERROR);
 
      return;
@@ -581,7 +581,7 @@ void push_commandfd(
 
 
   if ( cfd == NULL )
-  { sprintf(errmsg,"Cannot open %s.",name);
+  { sprintf(errmsg,"Cannot open %.500s.",name);
     kb_error(1355,errmsg,RECOVERABLE);
   }
   if ( (cfd == stdin) && (read_depth == 1) ) read_depth = 0;

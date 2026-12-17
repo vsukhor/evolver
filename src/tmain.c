@@ -953,7 +953,7 @@ file_retry:
   if (newfd == NULL)
   { if ( name[0] )
     { 
-	  sprintf(msg,"Cannot open datafile %s.\n",name);
+	  sprintf(msg,"Cannot open datafile %.500s.\n",name);
       erroutstring(msg);
       if ( exit_after_error ) my_exit(1);
       name = NULL;

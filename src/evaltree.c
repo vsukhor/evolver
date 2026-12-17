@@ -514,7 +514,7 @@ REAL eval (
            stacktop--;
            break;
          }
-         strncpy(loadfilename,*(char**)(stacktop--),sizeof(loadfilename));
+         strncpy(loadfilename,*(char**)(stacktop--),sizeof(loadfilename)-1);
 #ifdef __cplusplus
          loadstub();  /* indirect throw of exception */
 #else
@@ -530,7 +530,7 @@ REAL eval (
           if (newfd == NULL)
           { if ( name[0] )
             {
-              sprintf(errmsg,"Cannot open datafile %s.\n",name);
+              sprintf(errmsg,"Cannot open datafile %.500s.\n",name);
               sprintf(errmsg+strlen(errmsg),"(source file %s, line %d)\n",
                  file_names[node->file_no],node->line_no);
               kb_error(5431,errmsg,RECOVERABLE);
@@ -569,7 +569,7 @@ REAL eval (
           if (newfd == NULL)
           { if ( name[0] )
             {
-              sprintf(errmsg,"Cannot open datafile %s.\n",name);
+              sprintf(errmsg,"Cannot open datafile %.500s.\n",name);
               sprintf(errmsg+strlen(errmsg),"(source file %s, line %d)\n",
                  file_names[node->file_no],node->line_no);
               kb_error(5432,errmsg,RECOVERABLE);
@@ -654,7 +654,7 @@ REAL eval (
            memset(&(fr->base_ex),0,sizeof(struct expnode)); /* so doesn't do free_expr()later */        
            fr->base_ex = keeplist;
          }
-         strncpy(loadfilename,*(char**)(stacktop--),sizeof(loadfilename));
+         strncpy(loadfilename,*(char**)(stacktop--),sizeof(loadfilename)-1);
          startup(loadfilename);
          exec_commands(commandfd,"Enter command: "); /* from end of datafile */
          /* keeplist permanently allocated, but we'll live with memory leak

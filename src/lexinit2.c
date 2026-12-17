@@ -193,7 +193,7 @@ void read_parameter()
 
       if ( pfd == NULL )
       { 
-        sprintf(errmsg, "Cannot open parameter file %s.\n",yytext);
+        sprintf(errmsg, "Cannot open parameter file %.500s.\n",yytext);
         kb_error(1356,errmsg, DATAFILE_ERROR);
         return;
       }
@@ -1932,11 +1932,11 @@ void phase_initialize(char *phasename)
     B_PHASE_ATTR = add_attribute(BODY,"phase",INTEGER_TYPE,0,&one,0,NULL,MPI_NO_PROPAGATE);
 
   /* save  name */
-  strncpy(phase_file_name,phasename,sizeof(phase_file_name));
+  strncpy(phase_file_name,phasename,sizeof(phase_file_name)-1);
 
   pfd = path_open(phasename,NOTDATAFILENAME);
   if ( pfd == NULL )
-  { sprintf(errmsg, "Cannot open phase boundary energy file %s.\n",phasename);
+  { sprintf(errmsg, "Cannot open phase boundary energy file %.500s.\n",phasename);
     kb_error(1746,errmsg, DATAFILE_ERROR);
     return;
   }

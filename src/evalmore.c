@@ -5074,7 +5074,7 @@ skip: ;
          break;
 
     case SET_COLORMAP_NODE:
-         strncpy(cmapname,*(char**)(stacktop--),sizeof(cmapname));
+         strncpy(cmapname,*(char**)(stacktop--),sizeof(cmapname)-1);
          break;
 
     case RAW_CELLS_NODE: 

@@ -764,7 +764,9 @@ help_exit:
 
   /* Go to help file, even if found, for related entries */
  // if ( !found )
-    if ( !new_text_help(keyword,found) && !found )
+    if ( strlen(keyword) > 90 ) /* their buffers hold 100 */
+    { if ( !found ) outstring("No help for such a long keyword.\n"); }
+    else if ( !new_text_help(keyword,found) && !found )
       old_html_help(keyword,found);
 
 

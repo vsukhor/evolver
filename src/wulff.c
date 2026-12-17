@@ -79,7 +79,7 @@ void wulff_initialize(char *wulffname)
 
   wfd = path_open(wulffname,NOTDATAFILENAME);
   if ( wfd == NULL )
-     { sprintf(errmsg,"Cannot open Wulff vector file %s.\n",wulffname);
+     { sprintf(errmsg,"Cannot open Wulff vector file %.500s.\n",wulffname);
        kb_error(1386,errmsg,DATAFILE_ERROR);
        return;
      }

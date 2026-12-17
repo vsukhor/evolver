@@ -4445,7 +4445,14 @@ int kblex()
              }
              yyspot = yytext;
              do
+             { if ( yyspot - yytext >= yytext_max - 2 )
+               { int n = (int)(yyspot - yytext);
+                 yytext_max *= 2;
+                 yytext = realloc(yytext,yytext_max);
+                 yyspot = yytext + n;
+               }
                *(yyspot++) = nextchar = kb_input_new();
+             }
              while ( (nextchar != '"' && nextchar != 0x94) && nextchar > 0 && nextchar != '\n');
              if ( (nextchar != '"' && nextchar != 0x94) )
              { kb_error(6378,"Unclosed quote after #include.\n",UNRECOVERABLE);

@@ -11,7 +11,7 @@ modified.
 | Suite | What it checks |
 |---|---|
 | `recovery` | Makes a command fail after it has moved vertices, then checks that positions are restored, the reported energy is right, `C` is clean, and later commands work |
-| `asan` | Same cases under AddressSanitizer and UBSan, looking only for crashes and memory errors |
+| `asan` | Same cases, plus file names too long for the buffers, under AddressSanitizer and UBSan, looking only for crashes and memory errors |
 | `threads` | Every sample in `fe/` with `-p1,2,4,8` against the serial result |
 | `tsan` | Seven samples with `-p4` under ThreadSanitizer |
 

@@ -114,13 +114,13 @@ def energy(label):
     return f'printf "@@ST {label} %.17g\\n",total_energy\n'
 
 
-def evolver(exe, model, script, args=(), timeout=60, path=None):
-    """path overrides EVOLVERPATH."""
+def evolver(exe, model, script, args=(), timeout=60, prepend="", path=None):
+    """prepend goes before the datafile's own text; path overrides EVOLVERPATH."""
     with tempfile.TemporaryDirectory(prefix="evtest_") as tmp:
         # crystal.fe asks for octa.wlf but the file ships as OCTA.WLF.
         if (SAMPLES / "OCTA.WLF").exists():
             shutil.copy(SAMPLES / "OCTA.WLF", Path(tmp) / "octa.wlf")
-        shutil.copy(model, tmp)
+        (Path(tmp) / Path(model).name).write_bytes(prepend.encode() + Path(model).read_bytes())
         env = dict(os.environ, EVOLVERPATH=path or str(SAMPLES),
                    ASAN_OPTIONS="detect_leaks=0:halt_on_error=0",
                    TSAN_OPTIONS="halt_on_error=0")
@@ -332,6 +332,46 @@ def recovery_cases():
         yield f"recovery/context_{name}", lambda exe, s=script: context_case(exe, s)
 
 
+# File names and keywords too long for evolver's buffers must be refused, not overflow them.
+LONG_NAMES = {  # name: keyword arguments for evolver(), with LONG standing for the name
+    "command_line": dict(script="trap_cube.fe\n", args=["LONG"]),
+    "command_file": dict(script="", args=["-fLONG"]),
+    "read": dict(script='read "LONG"\n'),
+    "load": dict(script='load "LONG"\ntrap_cube.fe\n'),
+    "addload": dict(script='addload "LONG"\n'),
+    "replace_load": dict(script='replace_load "LONG"\ntrap_cube.fe\n'),
+    "include": dict(script="", prepend='#include "LONG"\n'),
+    "wulff": dict(script="", prepend='wulff "LONG"\n'),
+    "colorfile": dict(script='colorfile := "LONG"\n'),
+    "help": dict(script='help "LONG"\n'),
+    "evolverpath": dict(script='read "nosuch"\n', path="/LONG:/tmp"),
+}
+
+
+def long_name_case(exe, kwargs):
+    # About the size of the lexer, path and message buffers: 200, 1000 and 2000.
+    out, bad = "", []
+    for length in (200, 990, 1100, 2500):
+        fill = lambda v: ([fill(x) for x in v] if isinstance(v, list)
+                          else v.replace("LONG", "a" * length))
+        r = evolver(exe, FIXTURES / "trap_cube.fe", **{k: fill(v) for k, v in kwargs.items()})
+        out += r.out
+        if not r.ended:
+            bad.append(f"length {length}: {r.why()}")
+    yield "survives", not bad, "; ".join(bad)
+    return Run(0, out)
+
+
+def path_search_case(exe):
+    """An unusable EVOLVERPATH entry must not stop the search of later ones."""
+    with tempfile.TemporaryDirectory() as d:
+        (Path(d) / "found.cmd").write_text(mark("FOUND"))
+        r = evolver(exe, FIXTURES / "trap_cube.fe", 'read "found.cmd"\n',
+                    path="/" + "a" * 1100 + ":" + d)
+    yield "found", "@@FOUND\n" in r.out, "the file was not found"
+    return r
+
+
 def help_case(exe):
     """Look up help the way users do, with doc/ on EVOLVERPATH."""
     r = evolver(exe, FIXTURES / "trap_cube.fe", 'help hessian\nhelp "gravity"\nhelp "nosuchword"\n',
@@ -342,7 +382,8 @@ def help_case(exe):
 
 
 def asan_cases():
-    """The recovery cases again, for memory errors only: the numbers were already judged."""
+    """The recovery cases again, for memory errors only (the numbers were already
+    judged), and over-long names."""
     def memory_only(case, exe):
         gen = case(exe)
         try:
@@ -354,6 +395,9 @@ def asan_cases():
             return stop.value
     for cid, case in recovery_cases():
         yield "asan/" + cid.partition("/")[2], lambda exe, c=case: memory_only(c, exe)
+    for name, kwargs in LONG_NAMES.items():
+        yield f"asan/long_name_{name}", lambda exe, k=kwargs: long_name_case(exe, k)
+    yield "asan/evolverpath_search", path_search_case
     yield "asan/help", help_case
 
 

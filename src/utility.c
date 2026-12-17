@@ -3113,6 +3113,30 @@ void get_facet_verts_q(
 
 /*****************************************************************
 *
+* Function: join_path()
+*
+*  Purpose: Make the path of a file in a directory on EVOLVERPATH, for
+*           path_open(). Leaves path alone if the result would not fit.
+*/
+
+static void join_path(
+  char *path,     /* result, of size PATHSIZE */
+  const char *dir,
+  size_t dirlen,  /* since dir may not end in a null */
+  const char *name,
+  const char *extension
+)
+{
+  if ( dirlen + 1 + strlen(name) + strlen(extension) + 1 > PATHSIZE )
+    return;
+  memcpy(path,dir,dirlen);
+  path[dirlen] = PATHCHAR;
+  strcpy(path+dirlen+1,name);
+  strcat(path,extension);
+} // end join_path()
+
+/*****************************************************************
+*
 * Function: path_open()
 *
 *  Purpose: Open file for reading on EVOLVERPATH
@@ -3134,6 +3158,10 @@ FILE *path_open(
   sprintf(taskpath,name,this_task);
   name = taskpath;
 #endif
+
+  /* leave room for ".fe" */
+  if ( strlen(name) + 4 > sizeof(path) )
+    return NULL;
 
   env = getenv("EVOLVERPATH");
 
@@ -3167,9 +3195,7 @@ FILE *path_open(
     if ( env == NULL ) break;
     len = strcspn(env,ENVPATHCHAR);
     if ( len == 0 ) break;
-    strncpy(path,env,len);
-    path[len] = PATHCHAR;
-    strncpy(path+len+1,name,sizeof(path)-len-2);
+    join_path(path,env,len,name,"");
     if ( env[len] == 0 ) env = NULL; /* end of EVOLVERPATH */
     else env += len+1;
   } 
@@ -3207,10 +3233,7 @@ FILE *path_open(
       if ( env == NULL ) break;
       len = strcspn(env,ENVPATHCHAR);
       if ( len == 0 ) break;
-      strncpy(path,env,len);
-      path[len] = PATHCHAR;
-      strncpy(path+len+1,name,sizeof(path)-len-2);
-      strcat(path,".fe");
+      join_path(path,env,len,name,".fe");
       if ( env[len] == 0 ) env = NULL; /* end of EVOLVERPATH */
       else env += len+1;
     } 
@@ -3238,9 +3261,7 @@ FILE *path_open(
     if ( env == NULL ) break;
     len = strcspn(env,ENVPATHCHAR);
     if ( len == 0 ) break;
-    strncpy(path,env,len);
-    path[len] = PATHCHAR;
-    strncpy(path+len+1,name,sizeof(path)-len-2);
+    join_path(path,env,len,name,"");
     if ( env[len] == 0 ) env = NULL; /* end of EVOLVERPATH */
     else env += len+1;
   } 
@@ -3270,10 +3291,7 @@ FILE *path_open(
       if ( env == NULL ) break;
       len = strcspn(env,ENVPATHCHAR);
       if ( len == 0 ) break;
-      strncpy(path,env,len);
-      path[len] = PATHCHAR;
-      strncpy(path+len+1,name,sizeof(path)-len-2);
-      strcat(path,".fe");
+      join_path(path,env,len,name,".fe");
       if ( env[len] == 0 ) env = NULL; /* end of EVOLVERPATH */
       else env += len+1;
     } 
@@ -3286,9 +3304,7 @@ FILE *path_open(
     if ( env == NULL ) break;
     len = strcspn(env,ENVPATHCHAR);
     if ( len == 0 ) break;
-    strncpy(path,env,len);
-    path[len] = PATHCHAR;
-    strncpy(path+len+1,name,sizeof(path)-len-2);
+    join_path(path,env,len,name,"");
     if ( env[len] == 0 ) env = NULL; /* end of EVOLVERPATH */
     else env += len+1;
   } 
@@ -3304,10 +3320,7 @@ FILE *path_open(
         if ( env == NULL ) break;
         len = strcspn(env,ENVPATHCHAR);
         if ( len == 0 ) break;
-        strncpy(path,env,len);
-        path[len] = PATHCHAR;
-        strncpy(path+len+1,name,sizeof(path)-len-2);
-        strcat(path,".fe");
+        join_path(path,env,len,name,".fe");
         if ( env[len] == 0 ) env = NULL; /* end of EVOLVERPATH */
         else env += len+1;
      } 
@@ -3323,9 +3336,9 @@ FILE *path_open(
     found = path + strlen(path) - 1;
     user  = name + strlen(name) - 1;
     while ( user >= name )
-    { while ( (*user != PATHCHAR) && (*user != '\\') && (user >= name) )
+    { while ( (user >= name) && (*user != PATHCHAR) && (*user != '\\') )
          user--;
-      while ( (*found != PATHCHAR) && (*found != '\\') && (found >= path) )
+      while ( (found >= path) && (*found != PATHCHAR) && (*found != '\\') )
          found--;
       if ( user >= name ) user--; else break;
       if ( found >= path ) found--; else break;
