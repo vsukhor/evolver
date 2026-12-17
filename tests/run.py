@@ -1419,6 +1419,26 @@ def simplex_edges_case(exe):
     return r
 
 
+def simplex_edges_lagrange_case(exe):
+    """Simplex models with edges must convert to the Lagrange model and back."""
+    with tempfile.TemporaryDirectory(prefix="evmodel_") as tmp:
+        model, dump = Path(tmp) / "simplex_edges.fe", Path(tmp) / "lagrange.dmp"
+        model.write_text(SIMPLEX_EDGES.format(""))
+        r = evolver(exe, model, f'lagrange 3\ndump "{dump}"\nlagrange 1\nrecalc\n'
+                    'printf "@@ST back %.17g %d\\n",total_area,vertex_count\n')
+        text = dump.read_text() if dump.exists() else ""
+        plain = evolver(exe, model,
+                        'recalc\nprintf "@@ST back %.17g %d\\n",total_area,vertex_count\n')
+    yield "survives", r.ended, r.why()
+    yield "no_error", "ERROR" not in r.out, r.out[-300:]
+    part = re.search(r"^edges *\n(.*?)^faces", text, re.M | re.S)
+    edges = [line.split()[1:11] for line in part[1].splitlines() if line.strip()] if part else []
+    yield "edges", len(edges) == 4 and all(len(set(e)) == 10 for e in edges), f"{edges}"
+    yield "shared", len(set(sum(edges, []))) == 20, f"{edges}"
+    yield "back", *close(r.state("back"), plain.state("back"), 1e-9)
+    return r
+
+
 TENSION_HESSIANS = {  # films without bodies, so that hessian does not convert them
     "free": """vertices
 1 0.1 0.2 0 fixed
@@ -1692,6 +1712,7 @@ def recovery_cases():
                lambda exe, a=args: simplex_metric_case(exe, *a))
     yield "recovery/simplex_metric_klein_refused", simplex_klein_refused_case
     yield "recovery/simplex_edges", simplex_edges_case
+    yield "recovery/simplex_edges_lagrange", simplex_edges_lagrange_case
     yield "recovery/simplex_converted", simplex_converted_case
     yield "recovery/simplex_converted_threads", lambda exe: simplex_converted_case(exe, ("-p3",))
     for metric in ("klein", "conformal"):

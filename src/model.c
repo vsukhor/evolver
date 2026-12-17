@@ -2388,15 +2388,17 @@ void simplex_lagrange_to_lagrange(int l_order)
 
   MFOR_ALL_EDGES(e_id)
   { vertex_id *v;
-     get_edge_verts(e_id,oldx,NULL);
-     mat_mult(trans,oldx,newx,new_ectrl,old_ectrl,SDIM);
      v = get_edge_vertices(e_id);
+     for ( k = 0 ; k < old_ectrl ; k++ ) /* get_edge_verts() is not for simplices */
+       memcpy((char*)oldx[k],(char*)get_coord(v[k]),SDIM*sizeof(REAL));
+     mat_mult(trans,oldx,newx,new_ectrl,old_ectrl,SDIM);
 
      /* take care of extreme vertices */
      for ( m = 0 ; m <= dim ; m++ ) inx[m] = 0;
      for ( k = 0 ; k <= dim ; k++ )
         { inx[k] = web.lagrange_order; 
           old = lagrange_index(dim,web.lagrange_order,inx); 
+          inx[k] = 0;
           cornerv[k] = v[old];
           baryhash_find(1,&cornerv[k],&l_order,cornerv[k]);
         }

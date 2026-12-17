@@ -51,6 +51,14 @@ In the quadratic model it uses only x and y, though the manual allows any dimens
 
 **Workaround:** use it only in the plane.
 
+### The Lagrange simplex model crashes with some commands
+
+- `hessian`, `hessian_seek` and `eigenprobe`, while `hessian_normal` is on, as it is by
+  default.
+- A change to a higher Lagrange order, as `lagrange 3` after `lagrange 1` or `lagrange 2`.
+
+**Workaround:** use `hessian_normal off`. To raise the order, go back to `linear` first.
+
 ### Not checked, or not settled
 
 - `levine_energy` gave `nan` on a closed test surface. It is not in the manual, so it may
@@ -133,7 +141,8 @@ In the quadratic model it uses only x and y, though the manual allows any dimens
 | In soap films in the linear model, `hessian` and related commands ignored the tension of edges, so they moved the surface to a wrong place, with no message | `cacdaf8` |
 | The linear simplex model ignored a `metric`, `conformal_metric` or `klein_metric` until the surface was converted, with no message | `f651a20` |
 | With a `klein_metric`, the simplex model gave wrong areas for surfaces of more than two dimensions after converting. This is now refused with ERROR 6109 | `c5a4163` |
-| In the simplex model, edges of more than two vertices lost their second vertex when the datafile was read, and were refined and dumped that way | "Keep all vertices of simplex edges" |
+| In the simplex model, edges of more than two vertices lost their second vertex when the datafile was read, and were refined and dumped that way | `b9dd8a9` |
+| Simplex models with edges could not be converted to the Lagrange model. ERROR 1369 left them half converted | "Convert simplex edges to the Lagrange model" |
 | `g` in squared gradient mode searched in the wrong direction, so the squared gradient could go up instead of down | `1fa26e8` |
 | `full_gravity_method` always gave 0, so it added no gravity to the energy. It now gives the same value as built-in gravity | `82c37e8` |
 | `stability_test` could print wrong ratios, with no message, on surfaces with fixed or constrained vertices (1.0 instead of 4.53 on `quadm.fe`) | `0ed54de` |
