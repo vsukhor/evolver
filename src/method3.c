@@ -1129,6 +1129,8 @@ REAL dirichlet_area_hess(struct qinfo *f_info)
 * function: stress_integral_init()
 *
 * purpose:  Check illegalities
+*           The integrand is just a number that picks the stress component,
+*           and is evaluated without coordinates, so it cannot use them.
 *
 */
 
@@ -1137,6 +1139,8 @@ void stress_integral_init(
   struct method_instance *mi
 )
 {
+  struct treenode *node;
+
   if ( web.dimension != 2 )
      kb_error(1781,"stress_integral method only for 2D facets.\n",RECOVERABLE);
 
@@ -1145,6 +1149,12 @@ void stress_integral_init(
 
   if ( web.modeltype != LINEAR )
      kb_error(1783,"stress_integral method only for LINEAR model.\n",RECOVERABLE);
+
+  for ( node = mi->expr[0]->start ; node != mi->expr[0]->root ; node++ )
+    if ( (node->type == PUSHPARAM_NODE) || (node->type == USERFUNC_NODE) )
+      kb_error(1784,
+"stress_integral scalar_integrand must be a constant such as 11, 12 or 33,\nsaying which stress component to integrate. It cannot depend on coordinates.\n",
+        RECOVERABLE);
 
 } // end stress_integral_init()
 

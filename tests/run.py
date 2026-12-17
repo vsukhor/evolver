@@ -644,6 +644,28 @@ def crystal_case(exe):
     return r
 
 
+def stress_integral_case(exe):
+    """The integrand is a number that picks the stress component, so one that depends on
+    coordinates must give an error. The xx, yy and zz components add up to twice the area."""
+    def run(integrand, script):
+        return evolver(exe, FIXTURES / "quantity_cube.fe", script, prepend=(
+            "parameter component = 11\n"
+            f"quantity probe info_only method stress_integral global\nscalar_integrand: {integrand}\n"))
+    r = run("component", "".join(
+        f"component := {c}\nrecalc\n" + f'printf "@@ST {c} %.17g %.17g\\n",probe.value,total_area\n'
+        for c in (11, 22, 33)))
+    values = [r.state(str(c)) for c in (11, 22, 33)]
+    yield "constant_works", r.ended and None not in values and "ERROR" not in r.out, r.why()
+    yield "trace", None not in values and abs(
+        sum(v[0] for v in values) - 2 * values[0][1]) < 1e-9, str(values)
+    for name, integrand in {"coordinate": "x^2+y*x+1", "condition": "11 + (z > 5)",
+                            "user_function": "usr1"}.items():
+        r = run(integrand, "")
+        yield f"{name}_survives", r.rc == 0, r.why()
+        yield f"{name}_error", "ERROR 1784" in r.out, "no ERROR 1784"
+    return r
+
+
 STABILITY = {  # name: (model, commands that leave one vertex free to move)
     "fixed": (SAMPLES / "cube.fe", "r\nset vertex fixed where id != 5\n"),
     "constraint": (FIXTURES / "drop_constraint.fe", "r\nset vertex fixed where id != 1\n"),
@@ -710,6 +732,7 @@ def recovery_cases():
     yield "recovery/string_facet_load", string_facet_load_case
     yield "recovery/string_torus", string_torus_case
     yield "recovery/sample_crystal", crystal_case
+    yield "recovery/stress_integral", stress_integral_case
     for name, setup in FULL_GRAVITY_MODELS.items():
         yield f"recovery/full_gravity_{name}", lambda exe, s=setup: full_gravity_case(exe, s)
     for name, args in STABILITY.items():

@@ -9,13 +9,6 @@ were not affected.
 
 ## Open
 
-### `stress_integral` crashes while loading
-
-This happens when it is defined with nothing but a scalar integrand, with or without `-p`.
-It should give an error message instead.
-
-**Workaround:** none; do not use it that way.
-
 ### `true_writhe` is meaningless in the plane
 
 It reads a third coordinate that does not exist, so its value is arbitrary.
@@ -101,6 +94,7 @@ All fixed in `be8e2c4`.
 | `facet_area` and other facet methods in a string model with faces; now refused with ERROR 5996. They cannot work there, because such a face has no surface | `5271499` |
 | `g` in squared gradient mode stopped with ERROR 3004 if a volume or quantity was fixed. With `runge_kutta on` or optimizing parameters it could crash | `1fa26e8` |
 | `full_gravity_method` without `convert_to_quantities`; it failed in some runs only | `82c37e8` |
+| `stress_integral` while loading, if its integrand used coordinates; now refused with ERROR 1784. The integrand is only a number, such as 11 or 33, that picks the stress component | "Refuse coordinates in the stress_integral integrand" |
 | `help`, when `doc/` is on `EVOLVERPATH` | `d0e7e18` |
 
 ### Memory errors
@@ -116,7 +110,7 @@ All fixed in `be8e2c4`.
 
 | Problem | Commit |
 |---|---|
-| `fe/crystal.fe` did not load on Linux, because it asked for `octa.wlf` and the file is named `OCTA.WLF` | "Fix crystal.fe on Linux" |
+| `fe/crystal.fe` did not load on Linux, because it asked for `octa.wlf` and the file is named `OCTA.WLF` | `5a0bef7` |
 
 ### Building
 
