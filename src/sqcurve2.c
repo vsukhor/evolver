@@ -357,7 +357,7 @@ void sqcurve_grad_precalc(
   REAL tt[FACET_VERTS][FACET_VERTS]; /* side dot products */
   REAL area;
   struct e_curve_t *ec[FACET_EDGES];
-  int fixcount=0;
+  REAL share[FACET_VERTS]; /* parts of area for vertices, times 3 */
 
   for ( j = 0 ; j < FACET_VERTS ; j++ )
      for ( k = 0 ; k <= j ; k++ )
@@ -371,13 +371,15 @@ void sqcurve_grad_precalc(
        vc[i]->area += area;
      }
   if ( boundary_curvature_flag ) /* apportion area differently */
-     { fixcount = 0;
-       for ( i = 0 ; i < FACET_VERTS ; i++ )
-          if ( get_vattr(v_id[i]) & (BOUNDARY|FIXED) ) fixcount++;
-       for ( i = 0 ; i < FACET_VERTS ; i++ )
-          if ( !(get_vattr(v_id[i]) & (BOUNDARY|FIXED)) )
-             vc[i]->a += 3*area/(3-fixcount);
-     }
+  { int fixcount = 0;
+    for ( i = 0 ; i < FACET_VERTS ; i++ )
+      if ( get_vattr(v_id[i]) & (BOUNDARY|FIXED) ) fixcount++;
+    for ( i = 0 ; i < FACET_VERTS ; i++ )
+    { if ( get_vattr(v_id[i]) & (BOUNDARY|FIXED) ) share[i] = 0.0;
+      else share[i] = 3.0/(3-fixcount);
+      vc[i]->a += share[i]*area;
+    }
+  }
   for ( i = 0 ; i < FACET_EDGES ; i++ )
      ec[i] = e_curve + loc_ordinal(e_id[i]);
 
@@ -395,9 +397,9 @@ void sqcurve_grad_precalc(
      { int ii = (i+1)%FACET_VERTS; /* opposite side from vertex i */
         for ( j = 0 ; j < SDIM ; j++ )
           vc[i]->force[j] += force[i][j];
-        if ( boundary_curvature_flag && (fixcount != 3) )
-         for ( j = 0 ; j < SDIM ; j++ )
-          vc[i]->star_force[j] += 3*force[i][j]/(3-fixcount);
+        if ( boundary_curvature_flag )
+          for ( j = 0 ; j < SDIM ; j++ )
+            vc[i]->star_force[j] += share[i]*force[i][j];
         for ( j = 0 ; j < SDIM ; j++ )
           { vc[i]->deriv2[j][j] +=  tt[ii][ii]/4/area;
              for ( k = 0 ; k < SDIM ; k++ )
@@ -422,15 +424,14 @@ void sqcurve_grad_precalc(
            ec[i]->deriv2[j][k] += (-side[i1][j]*side[i2][k]/2
                                    + side[i2][j]*side[i1][k]/4
                                    -force[i1][j]*force[i][k])/area;
-      if ( boundary_curvature_flag 
-                     && (get_vattr(v_id[i2]) & (FIXED|BOUNDARY)) )
+      if ( boundary_curvature_flag )
       { if ( inverted(e_id[i]) )
-        { ec[i]->aderiv[0][j] += 0.5*force[i1][j];
-          ec[i]->aderiv[1][j] += 0.5*force[i][j];
+        { ec[i]->aderiv[0][j] += (share[i]-1)*force[i1][j];
+          ec[i]->aderiv[1][j] += (share[i1]-1)*force[i][j];
         }
         else
-        { ec[i]->aderiv[0][j] += 0.5*force[i][j];
-          ec[i]->aderiv[1][j] += 0.5*force[i1][j];
+        { ec[i]->aderiv[0][j] += (share[i1]-1)*force[i][j];
+          ec[i]->aderiv[1][j] += (share[i]-1)*force[i1][j];
         }
       }
 
@@ -705,7 +706,7 @@ REAL sqcurve_method_grad(struct qinfo *v_info)
          case H0_IN_ATTR:   h -= *VREAL(v_id,h0_attr); break;
        }
        venergy = h*h;
-       fudge1 = 4*h/denom*vc->area;
+       fudge1 = 4*h/denom*vc->a;
        fudge2 = fudge1*e/denom/2;
        fudge3 = h*h/3;
        normal_variation(vc->rim,vc->force,nf);
@@ -782,11 +783,12 @@ REAL sqcurve_method_grad(struct qinfo *v_info)
        for ( i = 0 ; i < SDIM ; i++ ) f[i] =0.0;
   }
   else /* squared curvature */
-  { e = SDIM_dot(vc->force,vc->force)/vc->area*3.0/4;
+  { REAL part = vc->a/vc->area;
+    e = SDIM_dot(vc->force,vc->force)/vc->area*3.0/4;
     for ( i = 0 ; i < SDIM ; i++ )
-    { f[i] = (2*SDIM_dot(vc->force,vc->deriv2[i])
-            - 4/3.0*e*vc->force[i])/vc->area*3.0/4;
-      f[i] += vc->fpgradf[i]/vc->area*3.0/4;
+    { f[i] = (2*part*SDIM_dot(vc->force,vc->deriv2[i])
+            + 4/3.0*e*(3*ad[i] - 2*part*vc->force[i]))/vc->area*3.0/4;
+      f[i] += part*vc->fpgradf[i]/vc->area*3.0/4;
     }
     venergy = e*3/vc->area/4;
   }
@@ -836,6 +838,7 @@ REAL sqcurve_method_grad(struct qinfo *v_info)
     struct v_curve_t *vc2;
     REAL cross1[MAXCOORD],cross2[MAXCOORD];
     REAL denom1=0.0,denom2=0.0;
+    REAL part1,part2;   /* of area */
     REAL aw[MAXCOORD],vw[MAXCOORD];
   
     if ( inverted(eee_id) ) e_id = inverse_id(eee_id);
@@ -850,6 +853,7 @@ REAL sqcurve_method_grad(struct qinfo *v_info)
     { eee_id = get_next_tail_edge(eee_id);
       continue;
     }
+    part1 = vc1->a/vc1->area;  part2 = vc2->a/vc2->area;
     if ( mi->gen_method == normal_sq_mean_curvature_mi )
      { normal_variation(ec->arm[1],vc1->force,cross1);
         normal_variation(ec->arm[0],vc2->force,cross2);
@@ -862,7 +866,7 @@ REAL sqcurve_method_grad(struct qinfo *v_info)
           { case H0_IN_GLOBAL: h -= h0_value; break;
             case H0_IN_ATTR:   h -= *VREAL(tailv,h0_attr); break;
           }
-          fudge11 = 4*h/denom1*vc1->area;
+          fudge11 = 4*h/denom1*vc1->a;
           fudge12 = fudge11*e1/denom1/2;
           fudge13 = h*h/3;
         }
@@ -876,7 +880,7 @@ REAL sqcurve_method_grad(struct qinfo *v_info)
           { case H0_IN_GLOBAL: h -= h0_value; break;
             case H0_IN_ATTR:   h -= *VREAL(headv,h0_attr); break;
           }
-          fudge21 = 4*h/denom2*vc2->area;
+          fudge21 = 4*h/denom2*vc2->a;
           fudge22 = fudge21*e2/denom2/2;
           fudge23 = h*h/3;
         }
@@ -906,20 +910,21 @@ REAL sqcurve_method_grad(struct qinfo *v_info)
           for ( i = 0 ; i < SDIM ; i++ )
           { f[i] = fudge11*SDIM_dot(vc1->force,ec->deriv2[i])
                  - fudge12*(cross1[i]+SDIM_dot(vc1->normal,ec->deriv2[i]))
-                 + fudge13*ec->deriv[1][i] ;
+                 + fudge13*(ec->deriv[1][i]+ec->aderiv[1][i]);
           }
         else if ( mi->gen_method == eff_area_sq_mean_curvature_mi )
             for ( i = 0 ; i < SDIM ; i++ )
             { if ( denom1 != 0.0 )
-                  f[i] = 6*SDIM_dot(vc1->force,ec->deriv2[i])/denom1*vc1->area
-                    + 3*e1/denom1*ec->deriv[1][i] 
-                    - 6*e1/denom1/denom1*cross1[i]*vc1->area;
+                  f[i] = 6*SDIM_dot(vc1->force,ec->deriv2[i])/denom1*vc1->a
+                    + 3*e1/denom1*(ec->deriv[1][i]+ec->aderiv[1][i])
+                    - 6*e1/denom1/denom1*cross1[i]*vc1->a;
               else f[i] = 0.0;
             }
          else  /* squared curvature */
           for ( i = 0 ; i < SDIM ; i++ )
-            f[i] = (- 4/3.0*e1*ec->deriv[1][i]
-            + 2*SDIM_dot(vc1->force,ec->deriv2[i]))/vc1->area*3.0/4;
+            f[i] = (4/3.0*e1*(ec->deriv[1][i] + ec->aderiv[1][i]
+                             - 2*part1*ec->deriv[1][i])
+            + 2*part1*SDIM_dot(vc1->force,ec->deriv2[i]))/vc1->area*3.0/4;
          if ( h0_flag && !(mi->gen_method == normal_sq_mean_curvature_mi) )
           { REAL fd[MAXCOORD],net;
             normal_variation(ec->arm[1],vc1->force,aw);
@@ -952,7 +957,8 @@ REAL sqcurve_method_grad(struct qinfo *v_info)
       { /* force on tail due to curvature at head */
          if ( mi->gen_method == normal_sq_mean_curvature_mi )
           for ( i = 0 ; i < SDIM ; i++ )
-          { f[i] = fudge23*ec->deriv[0][i] - fudge22*cross2[i];
+          { f[i] = fudge23*(ec->deriv[0][i]+ec->aderiv[0][i])
+                        - fudge22*cross2[i];
             for ( j = 0 ; j < SDIM ; j++ )
               f[i] += fudge21*vc2->force[j]*ec->deriv2[j][i]
                               - fudge22*vc2->normal[j]*ec->deriv2[j][i];
@@ -960,18 +966,19 @@ REAL sqcurve_method_grad(struct qinfo *v_info)
          else if ( mi->gen_method == eff_area_sq_mean_curvature_mi )
           for ( i = 0 ; i < SDIM ; i++ )
           { if ( denom2 != 0.0 )
-            { f[i] = 3*e2/denom2*ec->deriv[0][i] 
-                              - 6*e2/denom2/denom2*cross2[i]*vc2->area;
+            { f[i] = 3*e2/denom2*(ec->deriv[0][i]+ec->aderiv[0][i])
+                              - 6*e2/denom2/denom2*cross2[i]*vc2->a;
               for ( j = 0 ; j < SDIM ; j++ )
-                f[i] += 6*vc2->force[j]*ec->deriv2[j][i]/denom2*vc2->area;
+                f[i] += 6*vc2->force[j]*ec->deriv2[j][i]/denom2*vc2->a;
             }
             else f[i] = 0.0;
           }
          else  /* squared curvature */
           for ( i = 0 ; i < SDIM ; i++ )
-          { f[i] = -4/3.0*e2*ec->deriv[0][i]/vc2->area*3.0/4;
+          { f[i] = 4/3.0*e2*(ec->deriv[0][i] + ec->aderiv[0][i]
+                         - 2*part2*ec->deriv[0][i])/vc2->area*3.0/4;
             for ( j = 0 ; j < SDIM ; j++ )
-              f[i] += 2*vc2->force[j]*ec->deriv2[j][i]/vc2->area*3.0/4;
+              f[i] += 2*part2*vc2->force[j]*ec->deriv2[j][i]/vc2->area*3.0/4;
           }
   
          if ( h0_flag && !(mi->gen_method == normal_sq_mean_curvature_mi) )
