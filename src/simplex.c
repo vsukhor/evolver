@@ -1931,7 +1931,8 @@ REAL simplex_k_vector_integral_hess(struct qinfo *f_info)
 * purpose: calculate normal to surface at vertex.
 *             Current version assumes no singular points,
 *             and just averages all adjacent facet normals
-*             to get volume gradient.
+*             to get volume gradient. In the Lagrange model, uses
+*             the tangents of each facet at the vertex.
 *  
 *  Note: Kludge on TRIPLE_PT vertices returns normal to constraint
 *    if one, for wetcone stuff.
@@ -1945,7 +1946,7 @@ int simplex_vertex_normal(
 )
 { facet_id f_id,startf;
   MAT2D(sides,MAXCOORD,MAXCOORD);
-  int i,j;
+  int i,j,k,spot;
 
   if ( SDIM > web.dimension+1 )
   { kb_error(2182,"Can do hessian_normal only for hypersurfaces in simplex model.\n",RECOVERABLE );
@@ -1965,10 +1966,30 @@ int simplex_vertex_normal(
     for ( i = 0 ; i < SDIM ; i++ ) norm[0][i] = 0.0;
     startf = f_id = get_vertex_first_facet(v_id);
     do
-    { get_facet_verts(f_id,sides,NULL);
-      for ( i = 1 ; i <= web.dimension ; i++ )
-        for ( j = 0 ; j < SDIM ; j++ )
-          sides[i][j] -= sides[0][j];
+    { if ( web.modeltype == LAGRANGE )
+      { vertex_id *v = get_facet_vertices(f_id);
+        struct gauss_lag *gl = &gauss_lagrange[web.dimension][web.gauss2D_order];
+
+        for ( spot = 0 ; spot < web.skel[FACET].ctrlpts ; spot++ )
+          if ( equal_id(v[spot],v_id) ) break;
+        if ( spot >= web.skel[FACET].ctrlpts )
+        { sprintf(errmsg,
+            "Internal error: Can't find vertex %s in facet %s.\n",ELNAME(v_id),
+               ELNAME1(f_id));
+          kb_error(6112,errmsg,RECOVERABLE); 
+        }
+        for ( j = 0 ; j < SDIM ; j++ ) sides[0][j] = 0.0;
+        for ( i = 1 ; i <= web.dimension ; i++ )
+          for ( j = 0 ; j < SDIM ; j++ )
+            for ( k = 0, sides[i][j] = 0.0 ; k < web.skel[FACET].ctrlpts ; k++ )
+              sides[i][j] += gl->lpolypart[spot][i-1][k]*get_coord(v[k])[j];
+      }
+      else
+      { get_facet_verts(f_id,sides,NULL);
+        for ( i = 1 ; i <= web.dimension ; i++ )
+          for ( j = 0 ; j < SDIM ; j++ )
+            sides[i][j] -= sides[0][j];
+      }
       det_adjoint(sides,SDIM);
       for ( i = 0 ; i < SDIM ; i++ ) norm[0][i] += sides[i][0];
       f_id = get_next_vertex_facet(v_id,f_id);

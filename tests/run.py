@@ -1587,6 +1587,33 @@ def simplex_order_case(exe, setup, order, args=()):
     return r
 
 
+def simplex_normal_case(exe, order):
+    """Vertex normals in the Lagrange simplex model must be exact for a surface that the
+    model can represent: the graph of a polynomial of the same order."""
+    f, gradient = {2: ("vv.x1^2+vv.x1*vv.x2-2*vv.x3^2+vv.x3",
+                       ("2*vv.x1+vv.x2", "vv.x1", "1-4*vv.x3")),
+                   3: ("vv.x1^3+vv.x1*vv.x2-2*vv.x3^2*vv.x2+vv.x3",
+                       ("3*vv.x1^2+vv.x2", "vv.x1-2*vv.x3^2", "1-4*vv.x3*vv.x2"))}[order]
+    with tempfile.TemporaryDirectory(prefix="evmodel_") as tmp:
+        model = Path(tmp) / "simplex_normal.fe"
+        model.write_text("simplex_representation\nspace_dimension 4\nsurface_dimension 3\n"
+                         + SIMPLEX_PAIR)
+        r = evolver(exe, model, f"lagrange {order}\nforeach vertex vv do vv.x4 := {f}\nrecalc\n"
+                    "foreach vertex vv do {\n" + "".join(
+                        f"slope{i} := {g};\n" for i, g in enumerate(gradient, 1))
+                    + "along := vv.vertexnormal[4]"
+                    + "".join(f"-vv.vertexnormal[{i}]*slope{i}" for i in (1, 2, 3))
+                    + ';\nprintf "@@N %.12f\\n",'
+                    "abs(along)/sqrt(1+slope1^2+slope2^2+slope3^2)}\n"
+                    "eigenprobe 0.3\nhessian_seek\n")
+    yield "survives", r.ended, r.why()
+    cosines = [float(c) for c in re.findall(r"@@N (\S+)", r.out)]
+    yield ("normals", len(cosines) == (14 if order == 2 else 30)
+           and max(abs(c - 1) for c in cosines) < 1e-9, f"{cosines}")
+    yield "eigenprobe", "Eigencounts" in r.out, r.out[-300:]
+    return r
+
+
 TENSION_HESSIANS = {  # films without bodies, so that hessian does not convert them
     "free": """vertices
 1 0.1 0.2 0 fixed
@@ -1878,6 +1905,9 @@ def recovery_cases():
                     "lowered": ("lagrange 4\n", 2),
                     "threads": ("lagrange 2\n", 4, ("-p3",))}.items():
         yield f"recovery/simplex_order_{name}", lambda exe, a=a: simplex_order_case(exe, *a)
+    for order in (2, 3):
+        yield (f"recovery/simplex_normal_{order}",
+               lambda exe, n=order: simplex_normal_case(exe, n))
     yield "recovery/simplex_converted", simplex_converted_case
     yield "recovery/simplex_converted_threads", lambda exe: simplex_converted_case(exe, ("-p3",))
     for metric in ("klein", "conformal"):
