@@ -131,7 +131,8 @@ In the quadratic model it uses only x and y, though the manual allows any dimens
 | With a `metric` or `conformal_metric`, edges with a tension crashed Evolver in soap films in the linear model | `07645e3` |
 | With a `klein_metric`, the forces of edges ignored their tension in the linear model, though the energy did not. With `convert_to_quantities` they were right in strings | `e92b625` |
 | In soap films, the tension of edges was left out of the energy after `convert_to_quantities` | `a0d6250` |
-| In soap films, setting the tension of an edge to 1 was ignored, and so was adding 1 to the tension of an edge or facet | "Heed a tension of 1 on film edges" |
+| In soap films, setting the tension of an edge to 1 was ignored, and so was adding 1 to the tension of an edge or facet | `c091543` |
+| `unset` did not bring back the default tension of edges in strings, nor of edges and facets after `convert_to_quantities` | "Restore the default when tension is unset" |
 | `g` in squared gradient mode searched in the wrong direction, so the squared gradient could go up instead of down | `1fa26e8` |
 | `full_gravity_method` always gave 0, so it added no gravity to the energy. It now gives the same value as built-in gravity | `82c37e8` |
 | `stability_test` could print wrong ratios, with no message, on surfaces with fixed or constrained vertices (1.0 instead of 4.53 on `quadm.fe`) | `0ed54de` |

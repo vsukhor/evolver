@@ -4116,6 +4116,12 @@ REAL eval (
 
       case UNSET_DENSITY_NODE:
         unset_attr(q_id,DENSITY);
+        switch ( id_type(q_id) )  /* back to the default */
+        { case EDGE: set_edge_density(q_id,
+                        (web.representation == STRING) ? 1.0 : 0.0); break;
+          case FACET: set_facet_density(q_id,1.0); break;
+          case BODY: set_body_density(q_id,0.0); break;
+        }
         /* go back to next element generator */
         node += node->op1.skipsize - 1;  /* back to start of loop */
         break;

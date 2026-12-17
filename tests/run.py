@@ -1267,6 +1267,10 @@ DENSITY_CHANGES = {
     "edge_assign_one": ("quantity_cube.fe", "edge[1].tension := 1", FILM(1) + "+edge[1].length"),
     "edge_add_one": ("quantity_cube.fe", "edge[1].tension += 1", FILM(1) + "+edge[1].length"),
     "facet_add_one": ("quantity_cube.fe", "facet[1].tension += 1", FILM(1) + "+facet[1].area"),
+    "facet_unset": ("quantity_cube.fe", "set facet tension 2\nunset facet tension", FILM(1)),
+    "edge_unset": ("quantity_cube.fe", "set edge tension 2\nunset edge tension", FILM(1)),
+    "string_unset": ("quantity_string.fe", "set edge tension 2\nunset edge tension",
+                     "sum(edge,length)"),
 }
 
 
