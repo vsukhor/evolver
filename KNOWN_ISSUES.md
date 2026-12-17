@@ -43,7 +43,6 @@ These should give an error message, but crash instead, with or without `-p`:
 |---|---|
 | `full_gravity_method` | The datafile defines no gravity quantity. Crashes in some runs only |
 | `stress_integral` | Defined with nothing but a scalar integrand. Crashes while loading |
-| `facet_area` | Used in a string model. Crashes while loading; other facet methods probably do too |
 
 `true_writhe` in the plane does not crash, but its value is meaningless: it reads a third
 coordinate that does not exist.
@@ -96,7 +95,7 @@ vertices that move along a boundary.
 
 ### Threads (`-p`)
 
-All fixed in the commit "Fix wrong results, crashes and hangs with -p".
+All fixed in `be8e2c4`.
 
 | Problem | When |
 |---|---|
@@ -115,6 +114,7 @@ All fixed in the commit "Fix wrong results, crashes and hangs with -p".
 | `approximate_curvature` on any surface with a fixed volume or quantity | `02643f2` |
 | `approximate_curvature` on string models with constraints | `02643f2` |
 | `approximate_curvature` on simplex models; now refused with ERROR 6100 | `02643f2` |
+| `facet_area` and other facet methods in a string model with faces; now refused with ERROR 5996. They cannot work there, because such a face has no surface | "Refuse facet methods in the string model" |
 | `help`, when `doc/` is on `EVOLVERPATH` | `d0e7e18` |
 
 ### Memory errors

@@ -497,6 +497,36 @@ CONTEXTS = {
 }
 
 
+STRING_FACET_MODELS = {"linear": "", "quadratic": "quadratic\n", "lagrange": "lagrange 3\n"}
+
+
+def string_facet_case(exe, setup, args=()):
+    """A facet method in the string model must give an error and leave the surface alone."""
+    r = evolver(exe, FIXTURES / "string_face.fe",
+                f"r\n{setup}recalc\n" + state("before") + mark("CMD")
+                + "define quantity probe energy method facet_area global\n"
+                + "recalc\ng\nhessian\n" + mark("CMDEND")
+                + "set probe info_only\nrecalc\n" + state("after") + "g\n" + state("moved"),
+                args=args)
+    yield "survives", r.ended, r.why()
+    yield "error_raised", "ERROR 5996" in r.between("CMD", "CMDEND"), "no ERROR 5996"
+    ok, d = close(r.state("before"), r.state("after"), 1e-12)
+    yield "state_unchanged", ok, d
+    yield "later_g_works", diff(r.state("after"), r.state("moved")) > 1e-6, "g did not move anything"
+    return r
+
+
+def string_facet_load_case(exe):
+    """The same with the quantity in the datafile; a model without faces must still load."""
+    quantity = "quantity probe info_only method facet_area global\n"
+    ok = evolver(exe, FIXTURES / "quantity_string.fe", state("end"), prepend=quantity)
+    yield "no_faces_loads", ok.ended and ok.state("end") is not None, ok.why()
+    r = evolver(exe, FIXTURES / "string_face.fe", "", prepend=quantity)
+    yield "survives", r.rc == 0, r.why()
+    yield "error_raised", "ERROR 5996" in r.out, "no ERROR 5996"
+    return r
+
+
 def recovery_cases():
     for name, setup, command, single in TRAPPED:
         yield f"recovery/{name}", lambda exe, a=(name, setup, command, single): trapped_case(exe, *a)
@@ -517,6 +547,9 @@ def recovery_cases():
                lambda exe, a=args: approx_curvature_case(exe, *a))
     yield "recovery/approx_curvature_boundary", approx_curvature_boundary_case
     yield "recovery/approx_curvature_simplex", approx_curvature_simplex_case
+    for name, setup in STRING_FACET_MODELS.items():
+        yield f"recovery/string_facet_{name}", lambda exe, s=setup: string_facet_case(exe, s)
+    yield "recovery/string_facet_load", string_facet_load_case
     for name, args in SQUARE_GRAD_CONVERGES.items():
         yield (f"recovery/square_grad_converges_{name}",
                lambda exe, a=args: square_grad_converges_case(exe, *a))
@@ -696,6 +729,8 @@ def threads_cases(counts, repeats):
     for t in TRAPPED:
         yield (f"threads/trap_{t[0]}",
                lambda exe, a=t: trapped_case(exe, *a, args=[f"-p{max(counts)}"]))
+    yield ("threads/string_facet",
+           lambda exe: string_facet_case(exe, "", args=[f"-p{max(counts)}"]))
     for (fixture, ops), methods in METHODS.items():
         for (method, integrand), op in itertools.product(methods.items(), ops):
             kind = fixture[len("quantity_"):-len(".fe")]

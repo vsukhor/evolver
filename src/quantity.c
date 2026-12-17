@@ -3701,6 +3701,34 @@ void q_edge_setup_lagrange(
 
 /*******************************************************************
 *
+*  function: string_facet_error()
+*
+*  purpose:  report a facet method used in the string model, where a facet 
+*            is an arbitrary loop of edges without a surface to integrate on.
+*/
+
+static void string_facet_error(facet_id f_id)
+{ struct element *e_ptr = elptr(f_id);
+  int *f_meth = (int*)((char*)e_ptr + EXTRAS(FACET)[web.meth_attr[FACET]].offset);
+  int global_count = global_meth_inst_count[FACET];
+  char *name = "unknown";
+  int k;
+
+  for ( k = 0 ; k < global_count + (int)e_ptr->method_count ; k++ )
+  { struct method_instance *mi = METH_INSTANCE( k < global_count ? 
+         global_meth_inst[FACET][k] : abs(f_meth[k-global_count]) );
+    if ( (mi->flags & Q_DOTHIS) && (mi->type == FACET) )
+    { name = basic_gen_methods[mi->gen_method].name;
+      break;
+    }
+  }
+  sprintf(errmsg,
+    "Method %s is for facets, so it cannot be used in the STRING model.\n",name);
+  kb_error(5996,errmsg,RECOVERABLE);
+} // end string_facet_error()
+
+/*******************************************************************
+*
 *  function: q_facet_setup()
 * 
 *  purpose:  calculate facet attributes needed for quantities.
@@ -3715,6 +3743,8 @@ void q_facet_setup(
   int i,j;
 
   f_info->S = S;
+  if ( web.representation == STRING )
+    string_facet_error(f_info->id);
   if ( web.modeltype == QUADRATIC ) 
   { q_facet_setup_q (f_info,needs); return; }
   if ( web.modeltype == LAGRANGE )  
