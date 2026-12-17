@@ -1105,6 +1105,7 @@ bailout:
   if ( exit_after_error ) my_exit(errnum);
   FPRESET;
   ABORT_GRAPH_MUTEX;
+  GET_THREAD_DATA->attr_depth = 0;
 #ifdef WIN32
   if ( draw_thread_id == GetCurrentThreadId() )
 #elif defined(PTHREADS)

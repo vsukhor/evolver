@@ -807,18 +807,16 @@ def linear_only_case(exe, model, setup, method, args=()):
     """A method for the linear model must be refused in the others, and work again after."""
     show = 'printf "@@ST {} %.17g\\n",probe.value\n'.format
     check = (mark("{0}") + "print probe.value\n" + mark("{0}END")).format
-    # No value after the Lagrange model: some of these methods are wrong once everything is
-    # converted to named quantities (see KNOWN_ISSUES.md).
-    script = (setup + probe_define(method) + "recalc\n" + show("start")
-              + "quadratic\n" + check("quadratic") + "linear\nrecalc\n" + show("back")
-              + "lagrange 3\n" + check("lagrange"))
+    script = setup + probe_define(method) + "recalc\n" + show("start")
+    for name, change in (("quadratic", "quadratic"), ("lagrange", "lagrange 3")):
+        script += (change + "\n" + check(name) + "linear\nrecalc\n" + show("after_" + name))
     r = evolver(exe, FIXTURES / model, script, args=args, timeout=20)
     yield "survives", r.ended, r.why()
     start = r.state("start")
     yield "works_in_linear", start is not None and math.isfinite(start[0]), f"value {start}"
     for name in ("quadratic", "lagrange"):
         yield f"refused_in_{name}", "ERROR 6102" in r.between(name, name + "END"), "no ERROR 6102"
-    yield "works_after", *close(r.state("back"), start, 1e-9)
+        yield f"works_after_{name}", *close(r.state("after_" + name), start, 1e-9)
     return r
 
 
@@ -856,6 +854,44 @@ def any_model_case(exe, method):
     for name in ("quadratic", "lagrange"):
         got = r.state(name)
         yield name, got is not None and math.isfinite(got[0]), f"value {got}"
+    return r
+
+
+CONVERTED = {  # fixture: (total, methods that need lengths of edges or areas of facets)
+    "quantity_string.fe": ("total_length", """uniform_knot_energy knot_thickness_p
+        knot_thickness_p2 local_hooke_energy ddd_gamma_sq"""),
+    "quantity_cube.fe": ("total_area", "facet_knot_energy facet_knot_energy_fix bi_surface"),
+}
+
+
+def converted_case(exe, model, total, method, args=()):
+    """Converting everything to named quantities must not change a method's value or forces.
+    The method asks for lengths or areas, which are then evaluated as quantities too."""
+    show = ('printf "@@ST {} %.17g %.17g %.17g %.17g\\n",probe.value,total_energy,' + total
+            + ",sum(vertex,abs(v_force[1])+2*abs(v_force[2])+3*abs(v_force[3]))\n").format
+    bend = LINEAR_ONLY["quantity_string.fe"][0] if "string" in model else ""
+    script = bend + probe_define(method).replace("info_only", "energy") + "recalc\nm 0\nCONVERT\ng\n"
+    plain, converted = (evolver(exe, FIXTURES / model, script.replace("CONVERT", c) + show("end"),
+                                args=args, timeout=30)
+                        for c in ("", "convert_to_quantities"))
+    yield "survives", converted.ended, converted.why()
+    start = plain.state("end")
+    yield "reference_usable", start is not None and start[0] > 1e-3 and start[3] > 1e-3, plain.why()
+    yield "same", *close(converted.state("end"), start, 1e-9)
+    return converted
+
+
+def attribute_errors_case(exe):
+    """Errors while evaluating a quantity on one element must not use up anything."""
+    bad = mark("BAD{0}") + "print facet[1].probe\n" + mark("BAD{0}END")
+    show = 'printf "@@ST {} %.17g %.17g\\n",total_length,sum(edge,length)\n'.format
+    r = evolver(exe, FIXTURES / "string_face.fe",
+                probe_define("facet_area") + "convert_to_quantities\nrecalc\n" + show("start")
+                + "".join(bad.format(k) for k in range(8)) + "recalc\n" + show("end"))
+    yield "survives", r.ended, r.why()
+    for k in (0, 7):
+        yield f"error_{k}", "ERROR 5996" in r.between(f"BAD{k}", f"BAD{k}END"), "no ERROR 5996"
+    yield "still_works", *close(r.state("end"), r.state("start"), 1e-9)
     return r
 
 
@@ -939,6 +975,12 @@ def recovery_cases():
                lambda exe, a=(method, error): linear_only_energy_case(exe, *a))
     for method in ANY_MODEL:
         yield f"recovery/any_model_{method}", lambda exe, m=method: any_model_case(exe, m)
+    for model, (total, methods) in CONVERTED.items():
+        for method in methods.split():
+            for suffix, args in (("", ()), ("_threads", ("-p4",))):
+                yield (f"recovery/converted_{method}{suffix}",
+                       lambda exe, a=(model, total, method, args): converted_case(exe, *a))
+    yield "recovery/attribute_errors", attribute_errors_case
     yield "recovery/twist_straight", twist_case
     yield "recovery/plane_sq_torsion", sq_torsion_plane_case
     for name in ("drop", "sheet"):

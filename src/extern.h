@@ -2271,6 +2271,12 @@ struct thread_data {  /* per thread data, pointed to by thread_data_key */
          int frame_spot; /* start of topmost frame */
 
          struct qinfo q_info;  /* quantity calculation data */
+         /* For quantity_attribute() and instance_attribute(), which a method
+            may call for lengths or areas while its own q_info is in use.
+            One for each depth of nesting. */
+#define ATTR_DEPTH_MAX 4
+         struct qinfo attr_info[ATTR_DEPTH_MAX];
+         int attr_depth;   /* how many are in use */
 
 #ifdef _MSC_VER
      __int64 stagestart[MAXTHREADSTAGES];

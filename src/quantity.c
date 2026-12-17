@@ -1166,6 +1166,48 @@ void q_info_free(struct qinfo *q_info)
 
 /***************************************************************************
 *
+* function: free_attr_info()
+*
+* purpose: deallocate the q_info structures for evaluating attributes. They 
+*          are allocated again for the current model when needed.
+*/
+static void free_attr_info(struct thread_data *td)
+{ int i;
+  for ( i = 0 ; i < ATTR_DEPTH_MAX ; i++ )
+    if ( td->attr_info[i].xx )
+      q_info_free(&td->attr_info[i]);
+  td->attr_depth = 0;
+} // end free_attr_info()
+
+/***************************************************************************
+*
+* function: attr_info_start()
+*
+* purpose: Get a q_info structure for evaluating a quantity on one element. 
+*          It is not the one of calc_quants() etc., since the evaluation may 
+*          be for a method that is using that one. Each start must have an 
+*          attr_info_end(), except that kb_error() ends all.
+*/
+static struct qinfo *attr_info_start(void)
+{ struct thread_data *td = GET_THREAD_DATA;
+  struct qinfo *q_info;
+
+  if ( td->attr_depth >= ATTR_DEPTH_MAX )
+    kb_error(6103,
+       "Quantity methods nested too deep. Does one use its own value?\n",
+         RECOVERABLE);
+  q_info = &td->attr_info[td->attr_depth++];
+  if ( q_info->xx == NULL )
+    q_info_init(q_info,METHOD_GRADIENT);
+  return q_info;
+} // end attr_info_start()
+
+static void attr_info_end(void)
+{ GET_THREAD_DATA->attr_depth--;
+} // end attr_info_end()
+
+/***************************************************************************
+*
 * function: setup_q_info()
 *
 * purpose: allocate q_info arrays in each thread. Run from main thread.
@@ -1178,6 +1220,7 @@ void setup_q_info()
   // Main thread
   q_info = &(default_thread_data.q_info);
   q_info_init(q_info,METHOD_HESSIAN);
+  free_attr_info(&default_thread_data);
   
   // Worker threads
   if ( threadflag )
@@ -1187,12 +1230,14 @@ void setup_q_info()
       if ( q_info->xx )
         q_info_free(q_info);
       q_info_init(q_info,METHOD_HESSIAN);
+      free_attr_info(thread_data_ptrs[i]);
     }
   }
    
   // Graphics thread thread, for "show" evaluation
   q_info = &(glutgraph_thread_data.q_info);
   q_info_init(q_info,METHOD_VALUE);
+  free_attr_info(&glutgraph_thread_data);
 
 } // end setup_q_info()
 
@@ -1209,6 +1254,7 @@ void free_all_q_info()
   // Main thread
   q_info = &(default_thread_data.q_info);
   memset(q_info,0,sizeof(struct qinfo));
+  memset(default_thread_data.attr_info,0,sizeof(default_thread_data.attr_info));
   
   // Worker threads
   if ( threadflag )
@@ -1216,12 +1262,16 @@ void free_all_q_info()
     for ( i = 0 ; i < nprocs ; i++ )
     { q_info = &(thread_data_ptrs[i]->q_info);
       memset(q_info,0,sizeof(struct qinfo));
+      memset(thread_data_ptrs[i]->attr_info,0,
+                              sizeof(thread_data_ptrs[i]->attr_info));
     }
   }
   
   // Graphics thread
   q_info = &(glutgraph_thread_data.q_info);
   memset(q_info,0,sizeof(struct qinfo));
+  memset(glutgraph_thread_data.attr_info,0,
+                            sizeof(glutgraph_thread_data.attr_info));
 
 } // end setup_q_info()
 
@@ -1374,9 +1424,12 @@ void make_el_list(int type  /* element type */ )
 *
 *  purpose:  For methods to add to web.total_area.  With several threads,
 *            each has its own sum, combined by the caller of the threads.
+*            Does nothing while evaluating an attribute of one element, since
+*            that is not part of a sum over all elements.
 */
 void add_total_area(REAL value)
 {
+  if ( GET_THREAD_DATA->attr_depth > 0 ) return;
 #ifdef SHARED_MEMORY
   if ( nprocs > 1 ) 
     proc_total_area[GET_THREAD_ID] += value;
@@ -1588,7 +1641,7 @@ REAL calc_quants(int mode  /* energy, constraint, and/or info flag bits */)
           }
       }
       for ( i = 0 ; i < nprocs ; i++ )
-         web.total_area += proc_total_area[i];
+         binary_tree_add(web.total_area_addends,proc_total_area[i]);
     }
     else
 #endif
@@ -1791,14 +1844,11 @@ REAL quantity_attribute(
   struct method_instance *mi;
   struct gen_quant_method *gm;
   REAL retval = 0.0,value;
-  struct qinfo *q_info = &(GET_THREAD_DATA->q_info);  /* data passing structure */
+  struct qinfo *q_info = attr_info_start();  /* data passing structure */
   int meth_offset = EXTRAS(type)[web.meth_attr[type]].offset;
   int *methlist = (int*)((char*)elptr(id) + meth_offset);
   int needs = 0;
     
-  if ( q_info->xx == NULL )
-    q_info_init(q_info,METHOD_VALUE);
-
   q_info->id = id;
   e_ptr = elptr(q_info->id);
   (*q_setup[type])(NULL,q_info,needs);
@@ -1843,6 +1893,7 @@ REAL quantity_attribute(
     else  retval += value;
   }
 
+  attr_info_end();
   return retval;
 } // end quantity_attribute()
 
@@ -1867,13 +1918,10 @@ REAL instance_attribute(
   struct method_instance *mi=NULL;
   struct gen_quant_method *gm;
   REAL retval = 0.0;
-  struct qinfo *q_info = &(GET_THREAD_DATA->q_info);  /* data passing structure */
+  struct qinfo *q_info = attr_info_start();  /* data passing structure */
   int meth_offset = EXTRAS(type)[web.meth_attr[type]].offset;
   int *methlist = (int*)((char*)elptr(id) + meth_offset);
   int needs = 0;
-
-  if ( q_info->xx == NULL )
-    q_info_init(q_info,METHOD_VALUE);
 
   q_info->id = id;
   e_ptr = elptr(q_info->id);
@@ -1906,6 +1954,7 @@ REAL instance_attribute(
   if ( mi && (mi->flags & ELEMENT_MODULUS_FLAG) )
        retval *= *(REAL*)get_extra(id,METH_INSTANCE(qnum)->elmodulus);
 
+  attr_info_end();
   return retval;
 } // end instance_attribute()
 
@@ -2257,7 +2306,7 @@ void calc_quant_grads(
           }
       }
       for ( i = 0 ; i < nprocs ; i++ )
-         web.total_area += proc_total_area[i];
+         binary_tree_add(web.total_area_addends,proc_total_area[i]);
     }
     else
 #endif
