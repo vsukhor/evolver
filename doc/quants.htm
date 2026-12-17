@@ -2594,7 +2594,8 @@ Description: Calculates the global radius of curvature at one vertex v,
 <a href="#quantity-top">Named method.</a>
 Description:   calculates global radius of curvature at one vertex v,
      as the minimum radius of circle containing the vertex and
-  the neighbor vertices of any non-adjacent vertex.
+  two neighbors of any vertex, also of v itself. If that has more than two
+  neighbors, all pairs of them are used; if it has only one, none.
  Because of "min", this has no gradient, so should be used
 in info_only quantities.
 <br>Element: vertex.

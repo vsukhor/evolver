@@ -1748,18 +1748,19 @@ def knot_forces_case(exe, method, curve, power=2, args=(), points=KNOT_POINTS):
 
 
 def knot_pairs_value_case(exe, curve):
-    """knot_thickness_p2 against its formula, calculated here. It uses the circles through a
-    vertex and each pair of neighbors of another vertex."""
+    """knot_thickness_p2 and knot_thickness2 against their formulas, calculated here. They use
+    the circles through a vertex and each pair of neighbors of another vertex, and the second
+    also the circles through a vertex and its own neighbors."""
     edges = [[int(v) - 1 for v in e.split()] for e in KNOT_CURVES[curve].split(",")]
     with tempfile.TemporaryDirectory(prefix="evmodel_") as tmp:
         model = Path(tmp) / "knot.fe"
         model.write_text(
             "string\nspace_dimension 3\nparameter knot_power 3\n"
             "quantity pr info_only method knot_thickness_p2 global\n"
-            "vertices\n"
+            "quantity least info_only method knot_thickness2 global\nvertices\n"
             + "".join(f"{i} {x} {y} {z}\n" for i, (x, y, z) in enumerate(KNOT_POINTS, 1))
             + "edges\n" + "".join(f"{i} {a + 1} {b + 1}\n" for i, (a, b) in enumerate(edges, 1)))
-        r = evolver(exe, model, 'printf "@@ST end %.17g\\n",pr.value\n')
+        r = evolver(exe, model, 'printf "@@ST end %.17g %.17g\\n",pr.value,least.value\n')
 
     def radius(*corners):
         a, b, c = (math.dist(KNOT_POINTS[i], KNOT_POINTS[j])
@@ -1769,13 +1770,16 @@ def knot_pairs_value_case(exe, curve):
 
     near = [[sum(e) - v for e in edges if v in e] for v in range(6)]
     length = [sum(math.dist(KNOT_POINTS[v], KNOT_POINTS[w]) for w in near[v])/2 for v in range(6)]
-    total = 0
+    total = least = 0
     for v in range(6):
         radii = [(radius(v, *pair), w) for w in range(6)
                  for pair in itertools.combinations(near[w], 2) if v not in pair]
         total += length[v]*sum(length[w]/q**3 for q, w in radii if w != v)
+        least += min((q for q, w in radii), default=-1)
     yield "survives", r.ended, r.why()
-    yield "p2", *close(r.state("end"), [total], 1e-9)
+    end = r.state("end") or [0, 0]
+    yield "p2", *close(end[:1], [total], 1e-9)
+    yield "least", *close(end[1:], [least], 1e-9)
     return r
 
 

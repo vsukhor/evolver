@@ -305,6 +305,7 @@ REAL knot_thickness(struct qinfo *v_info)
 *  
 *  purpose: calculates global radius of curvature at one vertex v,
 *      as min of  r(v,w1,w2) where w1 and w2 are nbrs of some w.
+*      With more than two nbrs, takes all pairs of them. With one, none.
 *  Because of "min", this has no gradient.
 *  It should be used with  "min(vertex,thick)",  not  "total thick"
 *
@@ -313,24 +314,31 @@ REAL knot_thickness(struct qinfo *v_info)
 */
 
 REAL knot_thickness2(struct qinfo *v_info)
-{ REAL *a = get_coord(v_info->id), *b, *c;
+{ REAL *a = get_coord(v_info->id);
   REAL r, thick = -1.;
   vertex_id v_id,w_id,w1_id,w2_id;  /* vertex and neighbors to create triple */
-  edge_id e_id;
+  edge_id first_id,e1_id,e2_id,e_id;
 
   v_id = v_info->id;
   FOR_ALL_VERTICES(w_id)
   {
-    e_id = get_vertex_edge(w_id);
-    if ((w1_id = get_edge_headv(e_id))==v_id) continue;
-    b = get_coord(w1_id);
-    e_id = get_next_tail_edge(e_id);  /* assuming two edges per vertex */
-    if ((w2_id = get_edge_headv(e_id))==v_id) continue;
-    c = get_coord(w2_id);
-    r = rad(a,b,c);
-    if (thick < 0 || r < thick) thick = r;
+    first_id = get_vertex_edge(w_id);
+    if ( !valid_id(first_id) ) continue;
+    for ( e1_id = first_id ; ; e1_id = e2_id )
+    { w1_id = get_edge_headv(e1_id);
+      e2_id = get_next_tail_edge(e1_id);
+      if ( equal_id(e2_id,first_id) ) break;
+      if ( w1_id == v_id ) continue;
+      for ( e_id = e2_id ; !equal_id(e_id,first_id) ;
+                              e_id = get_next_tail_edge(e_id) )
+      { w2_id = get_edge_headv(e_id);
+        if ( w2_id == v_id || w2_id == w1_id ) continue;
+        r = rad(a,get_coord(w1_id),get_coord(w2_id));
+        if (thick < 0 || r < thick) thick = r;
+      }
+    }
   }
-  return thick;
+  return thick; /* returns -1 if there is no such w */
 } // end knot_thickness2()
 
 /**************************************************************
