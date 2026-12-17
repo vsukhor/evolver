@@ -562,6 +562,17 @@ def stability_ratios(exe, model, script):
     return r, [float(x) for x in re.findall(r"ratio (\S+)", r.between("S", "E"))]
 
 
+def string_torus_case(exe):
+    """A string model with no facet methods of its own must not be refused, even where
+    evolver looks at all facets, as it does for body volumes on a torus."""
+    r = evolver(exe, SAMPLES / "100grain.fe",
+                "convert_to_quantities\nrecalc\ng 2\nhessian\nrecalc\n" + state("end"))
+    yield "survives", r.ended, r.why()
+    errors = re.findall(r"ERROR.*", r.out)
+    yield "no_errors", not errors and r.state("end") is not None, str(errors[:2])
+    return r
+
+
 STABILITY = {  # name: (model, commands that leave one vertex free to move)
     "fixed": (SAMPLES / "cube.fe", "r\nset vertex fixed where id != 5\n"),
     "constraint": (FIXTURES / "drop_constraint.fe", "r\nset vertex fixed where id != 1\n"),
@@ -621,6 +632,7 @@ def recovery_cases():
     for name, setup in STRING_FACET_MODELS.items():
         yield f"recovery/string_facet_{name}", lambda exe, s=setup: string_facet_case(exe, s)
     yield "recovery/string_facet_load", string_facet_load_case
+    yield "recovery/string_torus", string_torus_case
     for name, setup in FULL_GRAVITY_MODELS.items():
         yield f"recovery/full_gravity_{name}", lambda exe, s=setup: full_gravity_case(exe, s)
     for name, args in STABILITY.items():
