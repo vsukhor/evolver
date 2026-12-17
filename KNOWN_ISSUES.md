@@ -9,7 +9,81 @@ were not affected.
 
 ## Open
 
-None at present.
+These were found by checking every quantity method in two ways: that its forces match the
+slope of its energy, and that a surface has the same value on a torus as in ordinary space.
+None of them gives a message unless it says so.
+
+### Built-in energies in the plane are wrong in the quadratic model
+
+- **Surfaces in two dimensions:** the total area is wrong (1.03 instead of 2.01 on a test
+  sheet), and the forces are `nan`.
+- **Gravity in string models:** the energy is wrong (1.98 instead of 1.24 on a test curve)
+  and does not match the forces.
+
+**Workaround:** use `lagrange 2`, which is the same model and gives the right values, or
+`convert_to_quantities`.
+
+### Forces do not match the energy
+
+`g` moves these in a wrong direction, even in the linear model:
+
+- `uniform_knot_energy`. The energy counts each vertex's length twice as large as the
+  forces assume.
+- `facet_knot_energy`, `facet_knot_energy_fix`, `bi_surface`, `proj_knot_energy`,
+  `knot_thickness_p`, `knot_thickness_p2`
+- `sq_mean_curvature`, `eff_area_sq_mean_curvature` and `normal_sq_mean_curvature` on
+  surfaces with a free boundary. On closed surfaces they are right.
+
+**Workaround:** for mean curvature, use the `star_...` methods. For the others, use the
+energy only as `info_only`.
+
+### `metric_edge_length` gives 0
+
+In the linear model the value is 0 unless another method in use supplies the edge vectors.
+In the quadratic model the value is right but the forces are wrong.
+
+**Workaround:** use the built-in edge tension, which handles the metric correctly.
+
+### `edge_k_vector_integral` crashes or gives wrong values
+
+It uses the code for faces. It crashes in models without faces, and elsewhere its forces do
+not match its value. It also crashes if the integrand has too few components.
+
+**Workaround:** none.
+
+### Wrong values on a torus where the surface crosses the edge of the cell
+
+- `ddd_gamma_sq` (41 instead of 194 on a test curve)
+- `simplex_k_vector_integral`, when used outside the simplex model
+- every method that compares pairs of elements: `knot_energy` and the other `..._knot_energy`
+  methods, `johndust`, `writhe`, `true_writhe`, `average_crossings`,
+  `true_average_crossings`, and the `knot_thickness` methods. `buck_knot_energy` can stop with
+  ERROR 1543.
+
+**Workaround:** place the surface so that it does not cross the edge of the cell.
+
+### `circular_arc_length` ignores the third coordinate
+
+In the quadratic model it uses only x and y, though the manual allows any dimension.
+
+**Workaround:** use it only in the plane.
+
+### Methods for the linear model are not refused in other models
+
+The manual limits these to the linear model, but they also run in the quadratic and Lagrange
+models, where their forces are wrong or `nan`: `area_square`, `spherical_area`,
+`local_hooke_energy`, `ddd_gamma_sq`, `writhe`, `stokes2d`, `sphere_knot_energy`,
+`curvature_function`, `knot_thickness_0`, and most of the knot energies.
+`uniform_knot_energy_normalizer` and `uniform_knot_normalizer1` hang there.
+
+**Workaround:** use them only in the linear model.
+
+### Not checked, or not settled
+
+- `levine_energy` gave `nan` on a closed test surface. It is not in the manual, so it may
+  need something that was not set up.
+- The checks did not cover simplex models, `gap_energy`, `carter_energy`, `ackerman`,
+  `bouzidi`, or the elastic methods that need five dimensions.
 
 ## Limitations, not bugs
 
@@ -61,9 +135,9 @@ None at present.
 | `stability_test` could print wrong ratios, with no message, on surfaces with fixed or constrained vertices (1.0 instead of 4.53 on `quadm.fe`) | `0ed54de` |
 | `true_writhe`, `writhe` and `twist` gave arbitrary values in the plane, because they use a third coordinate. They are now refused with ERROR 6101 unless the space has three dimensions | `fbc9fd0` |
 | `twist` gave an arbitrary value or `nan` where neighboring edges lie in a line, as always after `r`. Such edges now count as one long edge | `acda266` |
-| `sq_torsion` gave an arbitrary value or `nan` where neighboring marked edges lie in a line, as always after `r`, so `g` and the energy failed there. Such edges now count as one long edge, and the forces match | "Fix sq_torsion on straight stretches and on a torus" |
-| `sq_torsion` gave wrong values and forces on a torus where the curve crosses the edge of the cell (5.49 instead of 10.08 on a test curve) | "Fix sq_torsion on straight stretches and on a torus" |
-| `sq_torsion` outside three dimensions is now refused with ERROR 6101 | "Fix sq_torsion on straight stretches and on a torus" |
+| `sq_torsion` gave an arbitrary value or `nan` where neighboring marked edges lie in a line, as always after `r`, so `g` and the energy failed there. Such edges now count as one long edge, and the forces match | `9a05469` |
+| `sq_torsion` gave wrong values and forces on a torus where the curve crosses the edge of the cell (5.49 instead of 10.08 on a test curve) | `9a05469` |
+| `sq_torsion` outside three dimensions is now refused with ERROR 6101 | `9a05469` |
 | With `approximate_curvature`, vertices on boundaries moved by the wrong amount | `02643f2` |
 
 If you used `squared_gradient on`, or `G` in `hessian_menu`, on a surface with a fixed
@@ -124,7 +198,7 @@ All fixed in `be8e2c4`.
 ## Checking and updating this list
 
 `python3 tests/run.py` covers the fixed behavior, with and without threads; see
-[tests/README.md](tests/README.md).
+[tests/README.md](tests/README.md). The open issues have no test yet.
 
 When you find a bug, list it under "Open". When you fix it, move it to "Fixed" with its
 commit and add a test.
