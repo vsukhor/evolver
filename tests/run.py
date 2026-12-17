@@ -1628,6 +1628,29 @@ def simplex_quadratic_refused_case(exe, head, commands):
     return r
 
 
+def simplex_fixed_case(exe, setup, count, fixed, edges=""):
+    """New Lagrange points of simplices must be fixed if they lie between fixed corners, so
+    that the surface keeps its boundary."""
+    show = ("foreach vertex vv where vv.id > 5 do "
+            'printf "@@{} %d %d %.12f %.12f %.12f %.12f\\n",'
+            "vv.id,vv.fixed,vv.x1,vv.x2,vv.x3,vv.x4\n").format
+    with tempfile.TemporaryDirectory(prefix="evmodel_") as tmp:
+        model = Path(tmp) / "simplex_fixed.fe"
+        model.write_text("simplex_representation\nspace_dimension 4\nsurface_dimension 3\n"
+                         + SIMPLEX_PAIR.replace("faces", edges + "faces"))
+        r = evolver(exe, model, f"{setup}{show('A')}g 10\n{show('B')}"
+                    'printf "@@ST energy %.17g\\n",total_energy\n')
+    before, after = (dict(re.findall(rf"@@{k} (\d+) (.*)", r.out)) for k in "AB")
+    yield "survives", r.ended, r.why()
+    held = [k for k, v in before.items() if v[0] == "1"]
+    yield ("fixed", (len(before), len(held)) == (count, fixed),
+           f"{len(held)} of {len(before)} new points fixed, expected {fixed} of {count}")
+    moved = [k for k in before if before[k] != after.get(k)]
+    yield ("boundary_still", len(moved) == count - fixed and not set(moved) & set(held),
+           f"moved: {moved}")
+    return r
+
+
 TENSION_HESSIANS = {  # films without bodies, so that hessian does not convert them
     "free": """vertices
 1 0.1 0.2 0 fixed
@@ -1928,6 +1951,10 @@ def recovery_cases():
                     "datafile_first": ("quadratic\nsimplex_representation\n", "")}.items():
         yield (f"recovery/simplex_quadratic_{name}",
                lambda exe, a=a: simplex_quadratic_refused_case(exe, *a))
+    for name, a in {"2": ("lagrange 2\n", 9, 5), "3": ("lagrange 3\n", 25, 12),
+                    "raised": ("lagrange 2\nlagrange 3\n", 25, 12),
+                    "edge": ("lagrange 2\n", 10, 6, "edges\n1 1 2 5\n")}.items():
+        yield f"recovery/simplex_fixed_{name}", lambda exe, a=a: simplex_fixed_case(exe, *a)
     yield "recovery/simplex_converted", simplex_converted_case
     yield "recovery/simplex_converted_threads", lambda exe: simplex_converted_case(exe, ("-p3",))
     for metric in ("klein", "conformal"):

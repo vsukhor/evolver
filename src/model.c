@@ -2342,9 +2342,9 @@ void simplex_lagrange_to_lagrange(int l_order)
           set_attr(newv,Q_MIDFACET);
           set_vertex_facet(newv,f_id);  /* since doesn't have edge */
           /* set common attributes */
-          for ( i = 0, fixed = 0; i <= dim ; i++ )
+          for ( i = 0, fixed = 1; i <= dim ; i++ )
           { if ( inx[i] == 0 ) continue; /* doesn't contribute */
-             if ( get_vattr(cornerv[i]) & FIXED ) fixed = 0;
+             if ( !(get_vattr(cornerv[i]) & FIXED) ) fixed = 0;
              /* find centerpoint parameters for facet on boundary */
              if ( get_vattr(cornerv[i]) & BOUNDARY )    /* not working for torus */
                 kb_error(1819,"Can't do simplex Lagrange with boundaries yet.\n",
@@ -2426,9 +2426,9 @@ void simplex_lagrange_to_lagrange(int l_order)
           set_attr(newv,Q_MIDEDGE);
           set_vertex_edge(newv,e_id); 
           /* set common attributes */
-          for ( i = 0, fixed = 0; i <= dim ; i++ )
+          for ( i = 0, fixed = 1; i <= dim ; i++ )
           { if ( inx[i] == 0 ) continue; /* doesn't contribute */
-             if ( get_vattr(cornerv[i]) & FIXED ) fixed = 0;
+             if ( !(get_vattr(cornerv[i]) & FIXED) ) fixed = 0;
              /* find centerpoint parameters for facet on boundary */
              if ( get_vattr(cornerv[i]) & BOUNDARY )    /* not working for torus */
                 kb_error(1820,"Can't do simplex Lagrange with boundaries yet.\n",
