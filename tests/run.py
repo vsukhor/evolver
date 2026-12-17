@@ -329,6 +329,62 @@ def square_grad_case(exe, name, script):
     return r
 
 
+# Squared gradient by central differences, less the part along the volume gradient.
+SQUARE_GRAD_DIFFERENCES = """hessian_normal off
+vertex[1].x := -0.2
+recalc
+body[1].target := body[1].volume
+define vertex attribute dee real[3]
+define vertex attribute dvv real[3]
+step := 1e-5
+nn := 1
+eaa := 0
+vaa := 0
+while nn <= 3 do { foreach vertex vv do { vv.x[nn] += step; recalc; eaa := total_energy; \
+vaa := body[1].volume; vv.x[nn] -= 2*step; recalc; vv.dee[nn] := (eaa-total_energy)/2/step; \
+vv.dvv[nn] := (vaa-body[1].volume)/2/step; vv.x[nn] += step; }; nn += 1; }
+recalc
+sff := sum(vertex,dee[1]^2+dee[2]^2+dee[3]^2)
+sgg := sum(vertex,dvv[1]^2+dvv[2]^2+dvv[3]^2)
+sfg := sum(vertex,dee[1]*dvv[1]+dee[2]*dvv[2]+dee[3]*dvv[3])
+printf "@@ST expected %.17g\\n",sff-sfg*sfg/sgg
+squared_gradient on
+recalc
+""".replace("\\\n", "")
+
+
+def square_grad_value_case(exe):
+    """The squared gradient must leave out the part balanced by the volume constraint."""
+    r = evolver(exe, SAMPLES / "cube.fe", SQUARE_GRAD_DIFFERENCES + energy("got"))
+    yield "survives", r.ended, r.why()
+    ok, d = close(r.state("expected"), r.state("got"), 1e-7)
+    yield "matches_differences", ok, d
+    return r
+
+
+def square_grad_converges_case(exe, setup):
+    """Seeks on the squared gradient must take it to zero, at the energy minimum."""
+    r = evolver(exe, SAMPLES / "cube.fe",
+                f"r\n{setup}\ng 5\n" + energy("start")
+                + "squared_gradient on\n" + "hessian_seek\n" * 5
+                + "squared_gradient off\nrecalc\n" + energy("end"))
+    yield "survives", r.ended, r.why()
+    # As printed by the seeks; total_energy also has the part hessian_normal ignores.
+    square = [float(v) for v in re.findall(r"square gradient: (\S+)", r.out)]
+    start, end = r.state("start"), r.state("end")
+    yield "reaches_zero", len(square) == 5 and 0 <= square[-1] < 1e-12, f"seeks gave {square}"
+    yield "energy_not_raised", bool(start and end) and end[0] <= start[0], f"{start} to {end}"
+    return r
+
+
+SQUARE_GRAD_CONVERGES = {  # name: arguments for square_grad_converges_case
+    "plain": ("",),
+    "sparse_constraints": ("sparse_constraints on",),
+    "named_quantities": ("convert_to_quantities",),
+    "area_normalization": ("area_normalization on",),
+}
+
+
 def long_jiggle_case(exe):
     """longj must leave the energy up to date, and cancelling it must change nothing."""
     r = evolver(exe, FIXTURES / "trap_cube.fe",
@@ -386,6 +442,10 @@ def recovery_cases():
     yield "recovery/long_jiggle_normal", long_jiggle_case
     for name, script in SQUARE_GRAD.items():
         yield f"recovery/square_grad_{name}", lambda exe, a=(name, script): square_grad_case(exe, *a)
+    yield "recovery/square_grad_value", square_grad_value_case
+    for name, args in SQUARE_GRAD_CONVERGES.items():
+        yield (f"recovery/square_grad_converges_{name}",
+               lambda exe, a=args: square_grad_converges_case(exe, *a))
     for name, script in CONTEXTS.items():
         yield f"recovery/context_{name}", lambda exe, s=script: context_case(exe, s)
 

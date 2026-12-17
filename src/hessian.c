@@ -388,6 +388,8 @@ REAL hessian_seek(REAL maxscale)
 * function: square_grad()
 *
 * purpose: calculates gradients for rhs and returns square of gradient 
+*          of energy, less the part balanced by the global constraints
+*          (fixed volumes and quantities), so it is zero at equilibrium.
 *
 */
 
@@ -401,13 +403,12 @@ REAL square_grad()
   calc_all_grads(CALC_VOLGRADS);
   volume_restore(1.,ACTUAL_MOVE);
   min_square_grad_flag = 0; /* so calc_force does regular forces */
-  calc_force();
+  calc_all_grads(CALC_FORCE); /* with Lagrange multipliers, in vpressures */
   min_square_grad_flag = oldflag;
-  pressure_forces();
-  fix_vertices(); /* project forces to constraints, etc */
-  calc_lagrange();
-  lagrange_adjust();
+
+  lagrange_adjust_force(); /* since calc_all_grads() adjusts only velocity */
   vgrad_end();
+  fix_vertices(); /* project forces to constraints, etc */
   sum = 0.0;
   FOR_ALL_VERTICES(v_id)
   { REAL star = 1.0;

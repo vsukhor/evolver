@@ -974,6 +974,7 @@ void local_calc_volgrads (int);
 void pressure_forces(void);
 void calc_lagrange(void);
 void lagrange_adjust(void);
+void lagrange_adjust_force(void);
 int local_lagrange_adjust(void);
 void volume_restore (REAL,int);
 void local_volume_restore (REAL,int);

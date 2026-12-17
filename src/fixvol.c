@@ -943,6 +943,45 @@ void lagrange_adjust()
 
 /*********************************************************************
 *
+* function: lagrange_adjust_force()
+*
+* purpose: like lagrange_adjust(), but for the energy gradients (force and
+*          optimizing parameter grad) instead of the velocities.
+*          To be called after it, as it uses the same multipliers.
+*/
+
+void lagrange_adjust_force()
+{ vertex_id v_id;
+  int i,k;
+
+  if ( !vpressures ) return;  /* no global constraints */
+
+  FOR_ALL_VERTICES(v_id)
+  { volgrad *vgptr;
+    REAL *f;
+
+    if ( get_vattr(v_id) & FIXED ) continue;
+    f = get_force(v_id);
+    for ( vgptr = get_vertex_vgrad(v_id) ; vgptr ; vgptr = vgptr->chain )
+    { int bi = vgptr->fixnum;
+      if ( (bi < 0) || (bi >= fixcount) ) continue;
+      for ( k = 0 ; k < SDIM ; k++ )
+        f[k] -= vpressures[bi]*vgptr->grad[k];
+    }
+  }
+
+  for ( i = 0 ; i < optparamcount ; i++ )
+    for ( k = 0 ; k < gen_quant_count ; k++ )
+    { struct gen_quant *q = GEN_QUANT(k);
+      if ( (q->flags & Q_DELETED) || (q->fixnum < 0) ) continue;
+      optparam[i].grad += vpressures[q->fixnum]
+                              *optparam_congrads[i][q->vol_number];
+    }
+
+} /* end lagrange_adjust_force() */
+
+/*********************************************************************
+*
 * function: local_lagrange_adjust()
 *
 * purpose: adjust forces by Lagrange multipliers of constraint grads.
