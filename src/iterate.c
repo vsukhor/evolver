@@ -462,6 +462,15 @@ void fix_vertices()
          force[j] = d*normal[j];
     }
 
+    if ( attr & BOUNDARY )
+    { REAL tmp[MAXCOORD];
+      MAT2D(a,MAXCOORD,MAXCOORD);
+      b_proj(get_boundary(v_id),get_param(v_id),a,TANGPROJ,v_id);
+      matvec_mul(a,force,tmp,SDIM,SDIM);
+      for ( j = 0 ; j < SDIM ; j++ )
+        force[j] = tmp[j];
+    }
+
     if ( (attr & CONSTRAINT) && (!check_pinning_flag || (attr & PINNED_V)) )
     {
       conmap_t * conmap = get_v_constraint_map(v_id);

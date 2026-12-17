@@ -385,6 +385,20 @@ SQUARE_GRAD_CONVERGES = {  # name: arguments for square_grad_converges_case
 }
 
 
+def square_grad_boundary_case(exe):
+    """The squared gradient must not depend on whether a boundary or a constraint
+    holds the contact line."""
+    runs = {}
+    for kind in ("constraint", "boundary"):
+        r = runs[kind] = evolver(exe, FIXTURES / f"drop_{kind}.fe",
+                                 "r\nm 0.02\ng 300\nhessian_normal off\nsquared_gradient on\nrecalc\n"
+                                 + energy("square"))
+        yield "survives", r.ended, f"{kind}: {r.why()}"
+    con, bdry = (runs[k].state("square") for k in ("constraint", "boundary"))
+    yield "small", bool(con and bdry) and max(con[0], bdry[0]) < 0.01, f"{con} and {bdry}"
+    return r
+
+
 APPROX_CURVATURE = "approximate_curvature\n"    # goes at the top of the datafile
 APPROX_SAMPLES = {  # name: (datafile, setup); all have fixed volumes or quantities
     "cube": ("cube.fe", "r"),
@@ -496,6 +510,7 @@ def recovery_cases():
     for name, script in SQUARE_GRAD.items():
         yield f"recovery/square_grad_{name}", lambda exe, a=(name, script): square_grad_case(exe, *a)
     yield "recovery/square_grad_value", square_grad_value_case
+    yield "recovery/square_grad_boundary", square_grad_boundary_case
     for name, args in APPROX_SAMPLES.items():
         yield (f"recovery/approx_curvature_{name}",
                lambda exe, a=args: approx_curvature_case(exe, *a))

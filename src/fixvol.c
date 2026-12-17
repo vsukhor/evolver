@@ -942,18 +942,29 @@ void lagrange_adjust()
 void lagrange_adjust_force()
 { vertex_id v_id;
   int i,k;
+  MAT2D(basis,MAXCOORD,MAXCOORD);
 
   if ( !vpressures ) return;  /* no global constraints */
 
   FOR_ALL_VERTICES(v_id)
   { volgrad *vgptr;
     REAL *f;
+    int pcount = 0;
+    ATTR attr = get_vattr(v_id);
 
-    if ( get_vattr(v_id) & FIXED ) continue;
+    if ( attr & FIXED ) continue;
+    if ( attr & BOUNDARY ) pcount = bdry_basis(v_id,basis);
     f = get_force(v_id);
     for ( vgptr = get_vertex_vgrad(v_id) ; vgptr ; vgptr = vgptr->chain )
     { int bi = vgptr->fixnum;
       if ( (bi < 0) || (bi >= fixcount) ) continue;
+      if ( attr & BOUNDARY )
+      { /* here grad is in terms of the boundary parameters */
+        for ( i = 0 ; i < pcount ; i++ )
+          for ( k = 0 ; k < SDIM ; k++ )
+            f[k] -= vpressures[bi]*vgptr->grad[i]*basis[i][k];
+      }
+      else
       for ( k = 0 ; k < SDIM ; k++ )
         f[k] -= vpressures[bi]*vgptr->grad[k];
     }
