@@ -17,7 +17,7 @@ None of them gives a message unless it says so.
 
 `g` moves these in a wrong direction, even in the linear model:
 
-- `facet_knot_energy`, `facet_knot_energy_fix`, `bi_surface`, `proj_knot_energy`
+- `facet_knot_energy_fix`, `bi_surface`, `proj_knot_energy`
 - `knot_thickness_p` and `knot_thickness_p2` on curves with branches or vertices without
   edges. `knot_thickness_p2` also does not work for curves with open ends, where its energy
   can be `nan`.
@@ -136,7 +136,8 @@ In the quadratic model it uses only x and y, though the manual allows any dimens
 | Converting a simplex surface to the Lagrange model left the new points between fixed vertices free, so a fixed boundary moved away, with no message | `e0dd05a` |
 | The same conversion left the new points off the constraints of the vertices around them | `01ed724` |
 | `uniform_knot_energy`, also used by the keyword `insulating_knot_energy`, was 4 times too large, because it gave each vertex the whole length of its edges instead of half. Its forces did not match it. **Its values are now 4 times smaller than before** | `bb5a456` |
-| `knot_thickness_p` and `knot_thickness_p2` had the same fault. **Their values are now 2 and 4 times smaller than before.** The forces of `knot_thickness_p` also ignored an effect at open ends | "Match knot thickness energies and their forces" |
+| `knot_thickness_p` and `knot_thickness_p2` had the same fault. **Their values are now 2 and 4 times smaller than before.** The forces of `knot_thickness_p` also ignored an effect at open ends | `e0d51f1` |
+| `facet_knot_energy` weighted one vertex of each pair by the length of its edges instead of the area of its facets, and the other by all of that area instead of a third, so its value was wrong. Its forces did not match it, and were also wrong at borders and branches of the surface. **Its values are now different** | "Match facet_knot_energy and its forces" |
 | `g` in squared gradient mode searched in the wrong direction, so the squared gradient could go up instead of down | `1fa26e8` |
 | `full_gravity_method` always gave 0, so it added no gravity to the energy. It now gives the same value as built-in gravity | `82c37e8` |
 | `stability_test` could print wrong ratios, with no message, on surfaces with fixed or constrained vertices (1.0 instead of 4.53 on `quadm.fe`) | `0ed54de` |

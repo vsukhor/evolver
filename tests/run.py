@@ -1759,6 +1759,91 @@ def knot_circle_case(exe):
     return r
 
 
+SURFACE_POINTS = ((0.1, 0, 0), (1, 0.2, 0.1), (0.3, 1.1, -0.2), (0.4, 0.6, 1.3), (0.9, 1.4, 1.1),
+                  (2.5, 0.3, 0.3), (2.9, 1.2, 0.1))
+KNOT_SURFACES = {  # facets between these points
+    "closed": ((1, 2, 3), (1, 4, 2), (2, 4, 3), (3, 4, 1)),
+    "sheet": ((1, 2, 3), (2, 5, 3), (3, 5, 4)),
+    "branched": ((1, 2, 3), (1, 2, 4), (1, 2, 5)),
+    "apart": ((1, 2, 3), (1, 4, 2), (2, 4, 3), (3, 4, 1), (5, 6, 7)),
+}
+
+
+def knot_surface_file(path, surface, head, dimension=3):
+    """Write a datafile for one of KNOT_SURFACES and return its number of vertices."""
+    edges, faces = {}, []
+    for f in KNOT_SURFACES[surface]:
+        faces.append([])
+        for a, b in zip(f, f[1:] + f[:1]):
+            if (b, a) in edges:
+                faces[-1].append(-edges[b, a])
+            else:
+                faces[-1].append(edges.setdefault((a, b), len(edges) + 1))
+    count = max(map(max, KNOT_SURFACES[surface]))
+    points = [p + (0.1*i*i % 0.7,)*(dimension - 3) for i, p in enumerate(SURFACE_POINTS, 1)]
+    path.write_text(
+        f"space_dimension {dimension}\n{head}vertices\n"
+        + "".join(f"{i} {' '.join(map(str, p))}\n" for i, p in enumerate(points[:count], 1))
+        + "edges\n" + "".join(f"{i} {a} {b}\n" for (a, b), i in edges.items())
+        + "faces\n" + "".join(f"{i} {' '.join(map(str, f))}\n" for i, f in enumerate(faces, 1)))
+    return count
+
+
+def surface_forces_case(exe, method, surface, dimension=3, args=()):
+    """The forces of an energy between pairs of vertices of a surface must be the slope of
+    the energy, also at borders and branches."""
+    h = 1e-5
+    names = [f"x{i + 1}" for i in range(dimension)]
+    head = f"quantity pr energy method {method} global\n"
+    with tempfile.TemporaryDirectory(prefix="evmodel_") as tmp:
+        model = Path(tmp) / "knot_surface.fe"
+        count = knot_surface_file(model, surface, head, dimension)
+        script = ("set facet tension 0\nrecalc\nm 0\ng\nforeach vertex vv do "
+                  f'printf "@@F{" %.12g"*dimension}\\n",'
+                  + ",".join(f"vv.v_force[{i + 1}]" for i in range(dimension)) + "\n")
+        for v in range(1, count + 1):
+            for c in names:
+                script += (f"old := vertex[{v}].{c}\nvertex[{v}].{c} := old+{h}\nrecalc\n"
+                           f"up := total_energy\nvertex[{v}].{c} := old-{h}\nrecalc\n"
+                           f'printf "@@N %.12g\\n",(total_energy-up)/2/{h}\n'
+                           f"vertex[{v}].{c} := old\n")
+        r = evolver(exe, model, script, args)
+    yield "survives", r.ended, r.why()
+    forces = [float(x) for line in re.findall(r"@@F (.*)", r.out) for x in line.split()]
+    slopes = [float(x) for x in re.findall(r"@@N (.*)", r.out)]
+    yield ("usable", len(forces) == len(slopes) == count*dimension
+           and max(map(abs, slopes)) > 0.05, f"{slopes}")
+    worst = max((abs(a - b) for a, b in zip(forces, slopes)), default=math.inf)
+    yield "forces", worst < 1e-6, f"a force differs from the slope of the energy by {worst:.3g}"
+    return r
+
+
+def facet_knot_value_case(exe):
+    """facet_knot_energy must be the sum over pairs of a third of the areas around each
+    vertex, over the distance to the power surface_knot_power."""
+    with tempfile.TemporaryDirectory(prefix="evmodel_") as tmp:
+        model = Path(tmp) / "knot_surface.fe"
+        knot_surface_file(model, "sheet", "parameter surface_knot_power 3\n"
+                          "quantity pr info_only method facet_knot_energy global\n")
+        r = evolver(exe, model, 'printf "@@ST end %.17g\\n",pr.value\n')
+
+    def minus(a, b):
+        return [x - y for x, y in zip(a, b)]
+
+    share = [0.0]*5
+    for f in KNOT_SURFACES["sheet"]:
+        a, b, c = (SURFACE_POINTS[v - 1] for v in f)
+        u, w = minus(b, a), minus(c, a)
+        uu, uw, ww = (sum(x*y for x, y in zip(p, q)) for p, q in ((u, u), (u, w), (w, w)))
+        for v in f:
+            share[v - 1] += math.sqrt(uu*ww - uw*uw)/6
+    expected = sum(share[i]*share[j]/math.dist(SURFACE_POINTS[i], SURFACE_POINTS[j])**3
+                   for i in range(5) for j in range(5) if i != j)
+    yield "survives", r.ended, r.why()
+    yield "value", *close(r.state("end"), [expected], 1e-9)
+    return r
+
+
 TENSION_HESSIANS = {  # films without bodies, so that hessian does not convert them
     "free": """vertices
 1 0.1 0.2 0 fixed
@@ -2078,6 +2163,12 @@ def recovery_cases():
         for curve in curves:
             yield (f"recovery/knot_forces_{method[5:]}_{curve}",
                    lambda exe, a=(method, curve): knot_forces_case(exe, *a))
+    for name, a in {"closed": (), "sheet": (), "branched": (), "apart": (4,),
+                    "closed_threads": (3, ("-p3",))}.items():
+        yield (f"recovery/surface_forces_facet_knot_{name}",
+               lambda exe, a=(name.split("_")[0], *a): surface_forces_case(
+                   exe, "facet_knot_energy", *a))
+    yield "recovery/facet_knot_value", facet_knot_value_case
     yield "recovery/simplex_converted", simplex_converted_case
     yield "recovery/simplex_converted_threads", lambda exe: simplex_converted_case(exe, ("-p3",))
     for metric in ("klein", "conformal"):

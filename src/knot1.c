@@ -1067,6 +1067,60 @@ REAL uniform_binormalization(struct qinfo *v_info)
   return energy;
 } // end uniform_binormalization()
 
+/**************************************************************
+*
+*  function: vertex_area_share()
+*
+*  purpose: surface area belonging to a vertex, which is a third of the 
+*           facets around it. get_vertex_area_star() has all of them.
+*/
+
+static REAL vertex_area_share(vertex_id v_id)
+{ return get_vertex_area_star(v_id)/3;
+} // end vertex_area_share()
+
+/**************************************************************
+*
+*  function: add_area_share_gradient()
+*
+*  purpose: For an energy that is the sum over vertices of area share times 
+*           a potential due to the area shares of the others, adds the 
+*           gradient due to the change of areas when a vertex moves.
+*           Visits each facet around the vertex once, also at borders 
+*           and branches of the surface.
+*/
+
+static void add_area_share_gradient(
+  vertex_id v_id,
+  REAL *sums,  /* potentials of vertices, by ordinal */
+  REAL *grad   /* to add to */
+)
+{ facetedge_id fe,first_fe;
+  
+  if ( web.representation != SOAPFILM ) return;
+  fe = first_fe = get_vertex_first_facet(v_id);
+  if ( !valid_id(fe) ) return;
+  do
+  { REAL side1[MAXCOORD],side2[MAXCOORD]; /* from vertex, and opposite */
+    REAL s11,s12,s22,area,sum;
+    facetedge_id next_fe = get_next_edge(fe);
+    int i;
+
+    get_edge_side(get_fe_edge(fe),side1);
+    get_edge_side(get_fe_edge(next_fe),side2);
+    s11 = SDIM_dot(side1,side1);
+    s12 = SDIM_dot(side1,side2);
+    s22 = SDIM_dot(side2,side2);
+    area = sqrt(s11*s22 - s12*s12);  /* of parallelogram */
+    sum = sums[ordinal(v_id)] + sums[ordinal(get_fe_headv(fe))]
+                              + sums[ordinal(get_fe_headv(next_fe))];
+    if ( area > 0.0 )
+      for ( i = 0 ; i < SDIM ; i++ )
+        grad[i] += 2*sum*(s12*side2[i] - s22*side1[i])/area/6;
+    fe = get_next_vertex_facet(v_id,fe);
+  } while ( !equal_element(fe,first_fe) );
+} // end add_area_share_gradient()
+
 /***************************************************************
 *
 *  function: facet_knot_energy_init()
@@ -1112,13 +1166,13 @@ void facet_knot_energy_init(
   FOR_ALL_VERTICES(v_id)
   { int ordv = ordinal(v_id);
      REAL val;
-     REAL ti = get_vertex_length_star(v_id);
+     REAL ti = vertex_area_share(v_id);
      x = get_coord(v_id);
      FOR_ALL_VERTICES(vv_id)
      { REAL *y = get_coord(vv_id);
         int ordvv = ordinal(vv_id);
         if ( ordvv <= ordv ) continue;
-        tj = get_vertex_length_star(vv_id);
+        tj = vertex_area_share(vv_id);
         for ( i = 0 ; i < SDIM ; i++ ) d[i] = x[i] - y[i];
         rr = SDIM_dot(d,d);
         val = pow(rr,power/2);  /* inverse power potential */
@@ -1133,7 +1187,7 @@ void facet_knot_energy_init(
 *  function: facet_knot_energy()
 *  
 *  purpose: calculates energy of one vertex due to potential
-*              with all others. Charge at vertex is area of star.
+*              with all others. Charge at vertex is its share of area.
 *
 *  input: info about vertex is in global qinfo structure.
 *
@@ -1142,7 +1196,7 @@ void facet_knot_energy_init(
 REAL facet_knot_energy(struct qinfo *v_info)
 { REAL ti,energy;
 
-  ti = get_vertex_area_star(v_info->id);
+  ti = vertex_area_share(v_info->id);
   energy = ti*f_sums[ordinal(v_info->id)];
   return energy; /* because pair counts in both orders */
 } // end facet_knot_energy()
@@ -1166,13 +1220,10 @@ REAL facet_knot_energy_gradient(struct qinfo *v_info)
   REAL d[MAXCOORD]; /* difference vector between vertices */
   REAL rr,p;
   REAL power,halfpower;
-  REAL ti,tj;  /* length weights of vertices, ti for home vertex */
-  facetedge_id fe,start_fe,next_fe;
-  REAL sumi,sumj,sumjj,area;
-  REAL s11,s12,s22,side1[MAXCOORD],side2[MAXCOORD];
-  REAL da[MAXCOORD],sum[MAXCOORD];
+  REAL ti,tj;  /* area weights of vertices, ti for home vertex */
+  REAL sum[MAXCOORD];
 
-  ti = get_vertex_area_star(v_info->id);
+  ti = vertex_area_share(v_info->id);
   power = globals(exponent_param)->value.real;
   halfpower = power/2;
   for ( i = 0 ; i < SDIM ; i++ ) 
@@ -1183,10 +1234,10 @@ REAL facet_knot_energy_gradient(struct qinfo *v_info)
   FOR_ALL_VERTICES(v_id)
   { REAL *y = get_coord(v_id);
 
-    tj = get_vertex_area_star(v_id);
+    tj = vertex_area_share(v_id);
     for ( i = 0 ; i < SDIM ; i++ ) d[i] = x[i] - y[i];
     rr = SDIM_dot(d,d);
-    if ( rr > 1e-12 ) /* don't do self */
+    if ( !equal_id(v_id,v_info->id) ) /* don't do self */
      { p = power*tj/rr/pow(rr,halfpower);  /* inverse power potential */
        for ( i = 0 ; i < SDIM ; i++ ) 
           sum[i] -= p*d[i];
@@ -1195,30 +1246,10 @@ REAL facet_knot_energy_gradient(struct qinfo *v_info)
   for ( i = 0 ; i < SDIM ; i++ )
       v_info->grad[0][i] += 2*ti*sum[i];
  
-  /* area change part */
-  /* go around all neighbor vertices */
-  start_fe = get_vertex_fe(v_info->id);
-  sumi = f_sums[ordinal(v_info->id)];
-  if ( valid_id(start_fe) )
-    for ( fe = start_fe ; ; )
-    { 
-      next_fe = inverse_id(get_next_facet(get_prev_edge(fe)));
-      get_edge_side(get_fe_edge(fe),side1);
-      get_edge_side(get_fe_edge(get_next_edge(fe)),side2);
-      s11 = SDIM_dot(side1,side1);
-      s12 = SDIM_dot(side1,side2);
-      s22 = SDIM_dot(side2,side2);
-      area = sqrt(s11*s22 - s12*s12);
-      for ( i = 0 ; i < SDIM ; i++ )
-         da[i] = (s12*side2[i] - s22*side1[i])/area/6;
-      sumj = f_sums[ordinal(get_fe_headv(fe))];
-      sumjj = f_sums[ordinal(get_fe_headv(next_fe))];
-      for ( i = 0 ; i < SDIM ; i++ )
-         v_info->grad[0][i] += 2*(sumj*da[i] + sumjj*da[i] + sumi*da[i]);
-      if ( next_fe == start_fe ) break;
-      fe = next_fe;
-    }
-  return 2*ti*sumi;
+  /* area change part; twice since each pair counts in both orders */
+  add_area_share_gradient(v_info->id,f_sums,v_info->grad[0]);
+
+  return ti*f_sums[ordinal(v_info->id)];
 } // end facet_knot_energy_gradient()
 
 /**************************************************************************/
