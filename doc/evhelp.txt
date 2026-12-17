@@ -5337,7 +5337,7 @@ Ambient dimension: any.
 Hessian: no. 
 Example datafile declaration:
 
-   parameter knot_power  2     // the default
+   parameter surface_knot_power  4     // the default
    quantity knotten energy method facet_knot_energy global
 
 
@@ -5353,7 +5353,7 @@ Ambient dimension: any.
 Hessian: no. 
 Example datafile declaration:
 
-  parameter surface_knot_power  2     // the default
+  parameter surface_knot_power  4     // the default
   quantity knotten energy method facet_knot_energy global
                           method facet_knot_energy_fix global
 

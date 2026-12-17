@@ -2221,7 +2221,7 @@ don't feel like deciphering right now.
 <a href="#quantity-top">Named method.</a>
 Description:  Charge on vertex is proportional to area of neighboring facets. 
 Meant for knotted surfaces in 4D. Power law of potential is adjustable
-via the global parameter `knot_power'.  See also
+via the global parameter `surface_knot_power'.  See also
 <a href="#facet_knot_energy_fix">facet_knot_energy_fix</a>.
 <br>Element: vertex. 
 <br>Parameters: none.
@@ -2230,7 +2230,7 @@ via the global parameter `knot_power'.  See also
 <br>Hessian: no.
 <br>Example datafile declaration:
 <pre>
-parameter knot_power  2     // the default
+   parameter surface_knot_power  4     // the default
    quantity knotten energy method facet_knot_energy global
 </pre>
 
@@ -2245,7 +2245,7 @@ Description:  Provides adjacent vertex correction to
 <br>Hessian: no.
 <br>Example datafile declaration:
 <pre>
-   parameter knot_power  2     // the default
+   parameter surface_knot_power  4     // the default
    quantity knotten energy method facet_knot_energy global
                         method facet_knot_energy_fix global
 </pre>
