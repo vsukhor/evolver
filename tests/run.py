@@ -1,0 +1,552 @@
+#!/usr/bin/env python3
+"""Headless regression runner for Surface Evolver. See README.md."""
+import argparse, concurrent.futures as cf, fnmatch, itertools, json, os, re, resource
+import shutil, subprocess, sys, tempfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+FIXTURES = HERE / "fixtures"
+SAMPLES = ROOT / "fe"
+
+BASE_FLAGS = ["-std=gnu89", "-w", "-g", "-DLINUX", "-DPTHREADS"]
+VARIANTS = {  # name: (compile flags, link flags)
+    "plain": (["-O2"], []),
+    "asan": (["-O1", "-fno-omit-frame-pointer", "-fsanitize=address,undefined",
+              "-fsanitize-recover=all"], ["-fsanitize=address,undefined"]),
+    "tsan": (["-O1", "-fsanitize=thread"], ["-fsanitize=thread"]),
+}
+
+
+# ---------------------------------------------------------------- building
+
+def source_names():
+    """The sources CMakeLists.txt builds, with graphics replaced by nulgraph."""
+    text = (ROOT / "CMakeLists.txt").read_text()
+    m = re.search(r"^set\(sources\s+([^)]*)\)", text, re.M)
+    if not m or "glutgraph" not in m.group(1).split():
+        sys.exit("cannot find the source list, set(sources ...), in CMakeLists.txt")
+    return ["nulgraph" if n == "glutgraph" else n for n in m.group(1).split()]
+
+
+def build(variant, src, build_root, jobs):
+    """Compile src out of tree; only stale objects are rebuilt."""
+    cflags, ldflags = VARIANTS[variant]
+    out = build_root / variant
+    out.mkdir(parents=True, exist_ok=True)
+    flags = BASE_FLAGS + cflags
+    stamp = out / "config.json"
+    config = json.dumps([str(src), flags])
+    fresh = stamp.exists() and stamp.read_text() == config
+
+    sources = [src / f"{n}.c" for n in source_names()]
+    if not re.search(r"\bset_graphics_title\s*\(", (src / "nulgraph.c").read_text(errors="replace")):
+        sources.append(HERE / "nulgraph_stub.c")
+    newest_header = max(h.stat().st_mtime for h in src.glob("*.h"))
+
+    def compile_one(c):
+        o = out / f"{c.stem}.o"
+        if fresh and o.exists() and o.stat().st_mtime > max(c.stat().st_mtime, newest_header):
+            return o, False
+        r = subprocess.run(["gcc", *flags, f"-I{src}", "-c", str(c), "-o", str(o)],
+                           capture_output=True, text=True)
+        if r.returncode:
+            sys.exit(f"compile failed: {c}\n{r.stderr}")
+        return o, True
+
+    with cf.ThreadPoolExecutor(jobs) as ex:
+        done = list(ex.map(compile_one, sources))
+    exe = out / "evolver"
+    if any(changed for _, changed in done) or not exe.exists():
+        r = subprocess.run(["gcc", *ldflags, *[str(o) for o, _ in done], "-o", str(exe),
+                            "-lpthread", "-lm"], capture_output=True, text=True)
+        if r.returncode:
+            sys.exit(f"link failed ({variant})\n{r.stderr}")
+    stamp.write_text(config)
+    return exe
+
+
+# ---------------------------------------------------------------- running
+
+class Run:
+    def __init__(self, rc, out):
+        self.rc, self.out = rc, out          # rc is None on timeout
+
+    @property
+    def ended(self):
+        """Reached the end of the script without dying or hanging.
+        Sanitizer exit codes are ignored; their reports are checked separately."""
+        return "@@END" in self.out and self.rc is not None and self.rc >= 0
+
+    def why(self):
+        if self.rc is None:
+            return "timed out"
+        if self.rc < 0:
+            return f"killed by signal {-self.rc}"
+        return f"exit {self.rc}" + ("" if "@@END" in self.out else ", script did not finish")
+
+    def state(self, label):
+        """Parsed '@@ST label ...' line as a list of floats, or None."""
+        m = re.search(rf"@@ST {re.escape(label)} (.*)", self.out)
+        try:
+            return [float(v) for v in m.group(1).split()] if m else None
+        except ValueError:
+            return None
+
+    def between(self, a, b=None):
+        tail = self.out.partition(f"@@{a}\n")[2]
+        return tail.partition(f"@@{b}\n")[0] if b else tail
+
+
+def mark(name):
+    return f'printf "@@{name}\\n"\n'
+
+
+def state(label):
+    # Only x and y, so it also works for models in the plane.
+    return (f'printf "@@ST {label} %.17g %.17g %.17g %.17g %g\\n",'
+            "total_energy,sum(body,volume),sum(vertex,x+2*y),"
+            "sum(vertex,x^2+3*y^2+x*y),vertex_count\n")
+
+
+def energy(label):
+    # For surfaces so broken that evaluating body volumes raises another error.
+    return f'printf "@@ST {label} %.17g\\n",total_energy\n'
+
+
+def evolver(exe, model, script, args=(), timeout=60):
+    with tempfile.TemporaryDirectory(prefix="evtest_") as tmp:
+        # crystal.fe asks for octa.wlf but the file ships as OCTA.WLF.
+        if (SAMPLES / "OCTA.WLF").exists():
+            shutil.copy(SAMPLES / "OCTA.WLF", Path(tmp) / "octa.wlf")
+        shutil.copy(model, tmp)
+        env = dict(os.environ, EVOLVERPATH=str(SAMPLES),
+                   ASAN_OPTIONS="detect_leaks=0:halt_on_error=0",
+                   TSAN_OPTIONS="halt_on_error=0")
+        text = script + mark("END") + "q\nq\n"
+        p = subprocess.Popen([str(exe), *args, Path(model).name], cwd=tmp, env=env,
+                             stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                             stderr=subprocess.STDOUT)
+        try:
+            out, _ = p.communicate(text.encode(), timeout=timeout)
+            rc = p.returncode
+        except subprocess.TimeoutExpired:
+            p.kill()
+            out, _ = p.communicate()
+            rc = None
+        return Run(rc, out.decode(errors="replace"))
+
+
+def diff(a, b):
+    """Largest relative difference between two states; inf if not comparable."""
+    if a is None or b is None or len(a) != len(b):
+        return float("inf")
+    worst = 0.0
+    for x, y in zip(a, b):
+        d = abs(x - y) / max(1.0, abs(x), abs(y))
+        worst = max(worst, d if d == d else float("inf"))
+    return worst
+
+
+def close(a, b, tol):
+    d = diff(a, b)
+    return d <= tol, f"relative difference {d:.3g} (limit {tol:g})"
+
+
+def same_energy(after, recalc):
+    """Compare the energy reported after an error with a fresh calculation."""
+    if after is None or recalc is None:
+        return False, "energy could not be read"
+    return (diff(after[:1], recalc[:1]) <= 1e-8,
+            f"reports {after[0]:.10g} after the error, recalc gives {recalc[0]:.10g}")
+
+
+class Skip(Exception):
+    pass
+
+
+# ---------------------------------------------------------------- recovery suite
+#
+# Each command fails on the trap after it has moved vertices.
+# single_step: evolver promises to put the old coordinates back, so the state
+# must match the one before the command. Use False for commands that do not promise this.
+
+TRAPPED = [  # name, setup, command, single_step
+    ("gradient_step", "", "g 1", True),
+    ("gradient_fixed_scale", "m 0.1", "g 1", True),
+    ("gradient_conj", "conj_grad on", "g 1", True),
+    ("gradient_quadratic", "quadratic", "g 1", True),
+    ("gradient_lagrange", "lagrange 2", "g 1", True),
+    ("gradient_named_quantities", "convert_to_quantities", "g 1", True),
+    ("hessian", "", "hessian", True),
+    ("hessian_bunch_kaufman", "bunch_kaufman on", "hessian", True),
+    ("hessian_seek", "", "hessian_seek", True),
+    ("jiggle", "", "j 0.1", True),
+]
+
+# These use results of earlier steps (or of the random number generator), so a
+# retry after a failure may rightly differ.
+CARRIES_HISTORY = {"gradient_conj", "hessian_seek", "jiggle"}
+
+
+def prepare(setup, steps):
+    return f"r\nr\n{setup}\ng {steps}\n"
+
+
+def trapped_case(exe, name, setup, command, single_step):
+    model = FIXTURES / "trap_cube.fe"
+    # The command has to push some vertex past the current top or bottom.
+    for steps, direction in itertools.product((5, 3, 2, 1), (1, -1)):
+        r = evolver(exe, model, prepare(setup, steps)
+                    + f"dir := {direction}\n" + state("before")
+                    + "wall := max(vertex,dir*z)+1e-5\n"
+                    + mark("CMD") + command + "\n" + state("after") + mark("CMDEND")
+                    + "wall := 1000\nrecalc\n" + state("recalc")
+                    + mark("CHECK") + "C\n" + mark("CHECKEND")
+                    + command + "\n" + state("retry"))
+        if "ERROR 1264" in r.between("CMD", "CMDEND"):
+            break
+    else:
+        yield "trap_fired", False, "the injected error never happened, so nothing was tested"
+        return r
+    before, after, recalc = r.state("before"), r.state("after"), r.state("recalc")
+    yield "survives", r.ended, r.why()
+    yield "energy_consistent", *same_energy(after, recalc)
+    check = r.between("CHECK", "CHECKEND").replace("Enter command:", "").strip()
+    yield "topology_check", check == "Checks completed.", check[:200] or "no output"
+    if single_step:
+        ok, d = close(before[2:] if before else None, after[2:] if after else None, 1e-12)
+        yield "coords_restored", ok, "vertex positions before vs after the error: " + d
+    if single_step and name not in CARRIES_HISTORY:
+        clean = evolver(exe, model, prepare(setup, steps) + command + "\n" + state("clean"))
+        ok, d = close(clean.state("clean"), r.state("retry"), 1e-7)
+        yield "retry_matches_clean", ok, "same command rerun vs never-failed run: " + d
+    return r
+
+
+def sample_case(exe, model, script, expect_error):
+    """An error that occurs naturally in a shipped sample."""
+    r = evolver(exe, SAMPLES / model, script + mark("CMD") + "hessian\n" + mark("CMDEND")
+                + energy("after") + "recalc\n" + energy("recalc") + "hessian\nhessian\n")
+    if f"ERROR {expect_error}" not in r.between("CMD", "CMDEND"):
+        yield "error_raised", False, f"expected ERROR {expect_error}; nothing was tested"
+        return r
+    yield "survives", r.ended, r.why()
+    yield "energy_consistent", *same_energy(r.state("after"), r.state("recalc"))
+    return r
+
+
+# hessian keeps its saved coordinates after it succeeds, and V then moves the
+# vertices. A later error must not bring those old coordinates back.
+CONTEXT_SETUP = "r\ng 3\nhessian\nV\n"
+
+
+def repeated_failure_case(exe):
+    """Recovery must work every time, including when restoring itself fails:
+    the wall is already below the surface, so recalc in the recovery fails too."""
+    r = evolver(exe, FIXTURES / "trap_cube.fe",
+                prepare("", 5) + state("before")
+                + ("wall := max(vertex,z)+1e-5\ng 1\nwall := 1000\n") * 4
+                + state("after") + "wall := 0\ng 1\nhessian\nrecalc\nwall := 1000\nrecalc\n"
+                + state("buried") + "g 1\nhessian\n")
+    if r.out.count("ERROR 1264") < 5:
+        yield "trap_fired", False, "the injected errors did not happen"
+        return r
+    yield "survives", r.ended, r.why()
+    before = r.state("before")
+    for label in ("after", "buried"):
+        ok, d = close(before[2:] if before else None,
+                      r.state(label)[2:] if r.state(label) else None, 1e-12)
+        yield f"coords_restored_{label}", ok, d
+    return r
+
+
+def subshell_case(exe):
+    """Inside the hessian_menu subshell, an error must not undo the user's own edits."""
+    r = evolver(exe, FIXTURES / "trap_cube.fe",
+                prepare("", 5) + "hessian_menu\n1\n=\nV\n" + state("before")
+                + mark("CMD") + "print log(-1)\n" + mark("CMDEND") + state("after") + "q\nq\n")
+    if "subcommand" not in r.out or "ERROR" not in r.between("CMD", "CMDEND"):
+        yield "error_raised", False, "the subshell or its error was not reached"
+        return r
+    ok, d = close(r.state("before"), r.state("after"), 1e-12)
+    yield "state_unchanged", ok, d
+    return r
+
+
+def menu_undo_case(exe):
+    """hessian_menu option 7 (undo) must still work after j in its subshell."""
+    r = evolver(exe, FIXTURES / "trap_cube.fe",
+                prepare("", 5) + state("before") + "hessian_menu\n1\n=\nj 0.1\n"
+                + state("jiggled") + "q\n7\nq\n" + state("after"))
+    yield "survives", r.ended, r.why()
+    if diff(r.state("before"), r.state("jiggled")) < 1e-6:
+        yield "jiggled", False, "j did not move anything, so undo was not tested"
+        return r
+    ok, d = close(r.state("before"), r.state("after"), 1e-12)
+    yield "coords_restored", ok, d
+    return r
+
+
+def context_case(exe, script):
+    """An expression error in some context must not disturb later commands."""
+    r = evolver(exe, FIXTURES / "trap_cube.fe",
+                CONTEXT_SETUP + state("before") + mark("CMD") + script + mark("CMDEND")
+                + state("after") + "g 2\n" + state("later"))
+    if not re.search(r"ERROR \d+", r.between("CMD", "CMDEND")):
+        yield "error_raised", False, "no error was reported; nothing was tested"
+        return r
+    yield "survives", r.ended, r.why()
+    ok, d = close(r.state("before"), r.state("after"), 1e-12)
+    yield "state_unchanged", ok, d
+    clean = evolver(exe, FIXTURES / "trap_cube.fe", CONTEXT_SETUP + "g 2\n" + state("later"))
+    ok, d = close(clean.state("later"), r.state("later"), 1e-12)
+    yield "later_commands_match", ok, d
+    return r
+
+
+CONTEXTS = {
+    "expression": "print log(-1)\n",
+    "redirected_output": 'print log(-1) >> "out.txt"\n',
+    "piped_output": 'print log(-1) | "cat"\n',
+    "procedure_in_loop": "foo := { foreach vertex vv do { local qq; qq := 1; print log(-qq); } }\n"
+                         "foo\nif 1 then { foo; print 7 }\n",
+    "function_call": "function real bar(real a) { return log(a); }\nprint bar(-1)\nprint bar(-2)\n",
+    "syntax": "g := := 3\nfoo := { print (1+ }\n",
+    "missing_element": "print vertex[99999].x\n",
+}
+
+
+def recovery_cases():
+    for name, setup, command, single in TRAPPED:
+        yield f"recovery/{name}", lambda exe, a=(name, setup, command, single): trapped_case(exe, *a)
+    yield "recovery/sample_slidestr", lambda exe: sample_case(
+        exe, "slidestr.fe", "g 5\nr\ng 5\n", 2577)
+    yield "recovery/sample_simplex3", lambda exe: sample_case(
+        exe, "simplex3.fe", "g 5\nr\ng 5\n", 1454)
+    yield "recovery/repeated_failure", repeated_failure_case
+    yield "recovery/hessian_menu_subshell", subshell_case
+    yield "recovery/hessian_menu_undo", menu_undo_case
+    for name, script in CONTEXTS.items():
+        yield f"recovery/context_{name}", lambda exe, s=script: context_case(exe, s)
+
+
+def asan_cases():
+    """The recovery cases again, for memory errors only: the numbers were already judged."""
+    def memory_only(case, exe):
+        gen = case(exe)
+        try:
+            while True:
+                check, ok, detail = next(gen)
+                if check in ("survives", "trap_fired", "error_raised"):
+                    yield check, ok, detail
+        except StopIteration as stop:
+            return stop.value
+    for cid, case in recovery_cases():
+        yield "asan/" + cid.partition("/")[2], lambda exe, c=case: memory_only(c, exe)
+
+
+# ---------------------------------------------------------------- threads suite
+
+NUDGE = "foreach vertex vv where not fixed do { vv.x += 1e-12*sin(vv.id); vv.y += 1e-12*cos(vv.id) }\n"
+
+THREAD_OPS = {  # name: (script, tolerance against the serial result)
+    "recalc": ("recalc\n", 1e-9),
+    "gradient": ("g 5\n", 1e-6),
+    "hessian": ("g 5\nhessian\n", 1e-6),
+}
+
+
+def threads_case(exe, model, op, counts, repeats):
+    script, tol = THREAD_OPS[op]
+    # 'r' twice so there are enough elements for the workers to share.
+    full = "r\nr\n" + script + state("end")
+    serial = evolver(exe, model, full)
+    err = re.search(r"ERROR \d+.*", serial.out)
+    if err or not serial.ended or serial.state("end") is None:
+        raise Skip("serial run unusable: " + (err.group(0) if err else serial.why()))
+    again = evolver(exe, model, full)
+    if diff(serial.state("end"), again.state("end")) > 0:
+        yield "serial_repeatable", False, "two serial runs differ"
+        return serial
+    unstable = None
+    if op != "recalc":
+        # Far from a minimum a step can amplify rounding error without limit, and
+        # threads legitimately sum in another order. Only judge threads on cases
+        # where a serial run shrugs off a tiny nudge.
+        nudged = evolver(exe, model, "r\nr\n" + NUDGE + script + state("end"))
+        d = diff(serial.state("end"), nudged.state("end"))
+        if d > tol:
+            unstable = f"result not compared: a 1e-12 nudge changes the serial result by {d:.3g}"
+    # -p1 uses the threaded code with a single worker: a mismatch there is a
+    # plain logic error. Mismatches only at higher counts point to races.
+    bad_end, worst = [], {}
+    for n in counts:
+        for _ in range(repeats):
+            r = evolver(exe, model, full, args=[f"-p{n}"], timeout=20)
+            if not r.ended:
+                bad_end.append(f"-p{n} {r.why()}")
+                continue
+            group = "one_worker_matches_serial" if n == 1 else "many_workers_match_serial"
+            d = diff(serial.state("end"), r.state("end"))
+            worst[group] = max(worst.get(group, (0.0, n)), (d, n))
+    yield "survives", not bad_end, "; ".join(bad_end)
+    if unstable:
+        raise Skip(unstable)
+    for group, (d, n) in worst.items():
+        yield group, d <= tol, f"relative difference {d:.3g} at -p{n} (limit {tol:g})"
+    return serial
+
+
+def threads_cases(counts, repeats):
+    for model in sorted(SAMPLES.glob("*.fe")):
+        for op in THREAD_OPS:
+            yield (f"threads/{model.stem}/{op}",
+                   lambda exe, m=model, o=op: threads_case(exe, m, o, counts, repeats))
+
+
+# ---------------------------------------------------------------- sanitizers
+
+def signatures(text):
+    """Stable names (kind and function, no line numbers) for sanitizer reports."""
+    found = set()
+    for m in re.finditer(r"ERROR: AddressSanitizer: ([\w-]+)(.*?)(?=\n\n|ERROR: Addr|\Z)", text, re.S):
+        frame = re.search(r"#\d+ \S+ in (\w+) \S*/(?:src|tests)/", m.group(2)) \
+            or re.search(r"#0 \S+ in (\w+)", m.group(2))
+        found.add(f"asan:{m.group(1)}:{frame.group(1) if frame else 'unknown'}")
+    for m in re.finditer(r"([\w.]+\.[chy]\w*):\d+:\d+: runtime error: (.*)", text):
+        what = re.sub(r"0x[0-9a-f]+|-?\d[\d.e+-]*|'[^']*'", "", m.group(2))
+        found.add(f"ubsan:{m.group(1)}:{'-'.join(what.split()[:5])}")
+    for m in re.finditer(r"SUMMARY: ThreadSanitizer: ([\w -]+?) \S+ in (\w+)", text):
+        found.add(f"tsan:{m.group(1).replace(' ', '-')}:{m.group(2)}")
+    return found
+
+
+def tsan_cases():
+    for model in ("mound", "cube", "cat", "twointor", "quad", "knotty", "column"):
+        for op, (script, _) in THREAD_OPS.items():
+            def case(exe, m=SAMPLES / f"{model}.fe", s=script):
+                r = evolver(exe, m, "r\n" + s, args=["-p4"], timeout=180)
+                yield "survives", r.ended, r.why()
+                return r
+            yield f"tsan/{model}/{op}", case
+
+
+# ---------------------------------------------------------------- reporting
+
+def execute(job):
+    """Run one case; returns (results, sanitizer signatures, skip reason)."""
+    cid, case, exe = job
+    results, out = [], ""
+    gen = case(exe)
+    try:
+        while True:
+            check, ok, detail = next(gen)
+            results.append((f"{cid}/{check}", ok, detail))
+    except StopIteration as stop:
+        out = stop.value.out if stop.value else ""
+    except Skip as s:
+        return cid, results, set(), str(s)
+    return cid, results, signatures(out), None
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("suites", nargs="*", metavar="suite",
+                    help="recovery, threads, asan, tsan (default: all)")
+    ap.add_argument("-k", metavar="GLOB", help="only run cases matching this pattern")
+    ap.add_argument("--src", type=Path, default=ROOT / "src", help="C source tree to build and test")
+    ap.add_argument("--binary", type=Path,
+                    help="test this executable instead of building (recovery and threads only)")
+    ap.add_argument("--build-dir", type=Path, default=HERE / "build")
+    ap.add_argument("--threads", default="1,2,4,8", help="-p values to test (default 1,2,4,8)")
+    ap.add_argument("--repeats", type=int, default=3, help="runs per -p value (default 3)")
+    ap.add_argument("-j", "--jobs", type=int, default=os.cpu_count() or 2)
+    ap.add_argument("-v", "--verbose", action="store_true", help="also list passes and skips")
+    a = ap.parse_args()
+
+    all_suites = ["recovery", "threads", "asan", "tsan"]
+    suites = a.suites or (all_suites[:2] if a.binary else all_suites)
+    for s in suites:
+        if s not in all_suites:
+            ap.error(f"unknown suite {s!r}")
+        if a.binary and s in ("asan", "tsan"):
+            ap.error(f"{s} needs a build, so it cannot be used with --binary")
+    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))  # crashes are expected; no core files
+    counts = [int(n) for n in a.threads.split(",")]
+
+    exes = {}
+    def exe(variant):
+        if a.binary:
+            return a.binary.resolve()
+        if variant not in exes:
+            print(f"building {variant} ...", flush=True)
+            exes[variant] = build(variant, a.src.resolve(), a.build_dir.resolve(), a.jobs)
+        return exes[variant]
+
+    serial_jobs, threaded_jobs = [], []
+    if "recovery" in suites:
+        serial_jobs += [(i, c, exe("plain")) for i, c in recovery_cases()]
+    if "asan" in suites:
+        serial_jobs += [(i, c, exe("asan")) for i, c in asan_cases()]
+    if "threads" in suites:
+        threaded_jobs += [(i, c, exe("plain")) for i, c in threads_cases(counts, a.repeats)]
+    if "tsan" in suites:
+        threaded_jobs += [(i, c, exe("tsan")) for i, c in tsan_cases()]
+    if a.k:
+        serial_jobs = [j for j in serial_jobs if fnmatch.fnmatch(j[0], a.k)]
+        threaded_jobs = [j for j in threaded_jobs if fnmatch.fnmatch(j[0], a.k)]
+    if not serial_jobs and not threaded_jobs:
+        sys.exit("no cases match")
+
+    results, skips, sigs = [], [], {}
+    # Threaded cases get fewer slots, so their workers really run at the same time.
+    for jobs, slots in ((serial_jobs, a.jobs), (threaded_jobs, max(1, a.jobs // 4))):
+        with cf.ThreadPoolExecutor(slots) as ex:
+            for cid, res, found, skipped in ex.map(execute, jobs):
+                results += res
+                if skipped:
+                    skips.append((cid, skipped))
+                for s in found:
+                    sigs.setdefault(s, cid)
+    results += [(s, False, f"first seen in {cid}") for s, cid in sorted(sigs.items())]
+
+    known = json.loads((HERE / "known_issues.json").read_text())
+    def issue_for(rid):
+        return next((k for k in known if any(fnmatch.fnmatchcase(rid, p) for p in k["match"])), None)
+
+    new, fixed, expected, passed = [], [], {}, []
+    for rid, ok, detail in results:
+        k = issue_for(rid)
+        if ok and k and not k.get("intermittent"):
+            fixed.append((rid, k["id"]))
+        elif ok:
+            passed.append(rid)
+        elif k:
+            expected.setdefault(k["id"], []).append((rid, detail))
+        else:
+            new.append((rid, detail))
+
+    if a.verbose:
+        for rid in passed:
+            print(f"PASS   {rid}")
+        for cid, why in skips:
+            print(f"SKIP   {cid}: {why}")
+    for k in known:
+        hits = expected.get(k["id"], [])
+        if hits:
+            print(f"KNOWN  {k['id']}: {k['summary']} ({len(hits)} checks)")
+            for rid, detail in hits if a.verbose else hits[:2]:
+                print(f"         {rid}: {detail}")
+    for rid, kid in fixed:
+        print(f"FIXED  {rid} now passes; remove it from '{kid}' in known_issues.json")
+    for rid, detail in new:
+        print(f"FAIL   {rid}: {detail}")
+    print(f"\n{len(passed)} passed, {len(new)} failed, "
+          f"{sum(map(len, expected.values()))} known failures, "
+          f"{len(fixed)} unexpectedly fixed, {len(skips)} cases skipped")
+    return 1 if new or fixed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
