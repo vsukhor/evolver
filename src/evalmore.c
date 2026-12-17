@@ -2737,10 +2737,10 @@ void other_stuff(
        break;
 
     case DEFINE_BOUNDARY_NODE:
-       /* was parse-time action, except that boundary energies need
+       /* was parse-time action, except that boundary integrals need
           named quantities, as when loading a datafile */
        if ( !everything_quantities_flag && 
-        (web.boundaries[node->op1.bdry_id].attr & CON_ENERGY) )
+        (web.boundaries[node->op1.bdry_id].attr & (CON_ENERGY|CON_CONTENT)) )
        { outstring("Converting to named quantities for boundary integrals.\n");
          convert_to_quantities();
        }

@@ -1036,11 +1036,15 @@ CONTENT = {
     "wall": dict(  # strings: content at the ends of the curve
         constraint="formula: y = 0 content: c1: x*x+3",
         boundary="parameters 1 x1: p1 x2: 0 content: c1: x*x+3",
+        params="vv.p1 := vv.sx",
+        element="vertex", where="id <= 2", one="2", delete="delete edge where id == 2",
         signs=dict(constraint=-1, boundary=1),
         content="sum(vertex vv where vv on_{0} late,(vv.x>0.5?1:-1)*(vv.x^2+3))"),
     "box": dict(  # facets: content along the rim
         constraint="formula: z = 0 content: c1: -2*y c2: 0 c3: 0",
         boundary="parameters 2 x1: p1 x2: p2 x3: 0 content: c1: -2*y c2: 0 c3: 0",
+        params="vv.p1 := vv.sx; vv.p2 := vv.sy",
+        element="edge", where="id <= 4", one="3", delete="delete edge where original == 3",
         # Deleting an inner edge merges a rim edge with the one next to it.
         weed="foreach edge ee where not ee on_{0} late and sum(ee.facet ff,"
              "sum(ff.edge eb where eb on_{0} late,1)) == 1 do {{ delete ee; break }}",
@@ -1051,25 +1055,39 @@ CONTENT = {
 
 
 def content_case(exe, model, kind, start):
-    """Content must stay right when edges next to the constraint or boundary are deleted."""
+    """Content must count the same however the constraint or boundary was attached."""
     m = CONTENT[model]
-    sign = m["signs"][kind]
+    element, where, sign = m["element"], m["where"], m["signs"][kind]
     tail = {"boundary": "boundary late", "constraint": "0 constraint late"}[kind]
-    macros = {"LIMIT": f"{kind} late {m[kind]}", "END1": "0 " + tail, "END2": "1 " + tail,
-              "RIM": tail, "ONRIM": f"{kind} late"}
+    loaded = start.startswith("loaded")
+    macros = {"LIMIT": f"{kind} late {m[kind]}" if loaded else "",
+              "END1": "0 " + (tail if loaded else "0"), "END2": "1 " + (tail if loaded else "0"),
+              "RIM": tail if loaded else "0", "ONRIM": f"{kind} late" if loaded else ""}
     show = ('recalc\nprintf "@@ST {} %.17g %.17g\\n",body[1].volume,'
             + m["content"].format(kind) + "\n").format
-    script = "convert_to_quantities\n" if start.endswith("converted") else ""
-    script += (mark("GO") + show("all") + "r\n" + show("refined")
+    script = "define vertex attribute sx real\ndefine vertex attribute sy real\n"
+    script += "set vertex sx x\nset vertex sy y\n"
+    script += "convert_to_quantities\n" if start.endswith("converted") else ""
+    if not loaded:
+        script += f"define {kind} late {m[kind]}\nset vertex {kind} late where {where}\n"
+        if kind == "boundary":
+            script += f"foreach vertex vv where vv.{where} do {{ {m['params']} }}\n"
+        if element == "edge":
+            script += f"set edge {kind} late where {where}\n"
+    one = f"{element}[{m['one']}] {kind} late\n"
+    script += (mark("GO") + show("all") + "unset " + one + show("less") + "set " + one
+               + show("back") + "r\n" + show("refined")
                + (m["weed"].format(kind) + "\n" + show("weeded") if "weed" in m else "")
-               + mark("GOEND"))
+               + m["delete"] + "\n" + show("deleted")
+               + f"unset {element} {kind} late\n" + show("none") + mark("GOEND"))
     r = evolver(exe, FIXTURES / f"content_{model}.fe", script,
                 prepend="".join(f"#define {k} {v}\n" for k, v in macros.items()))
     yield "survives", r.ended, r.why()
     yield "quiet", "ERROR" not in r.out and "WARNING" not in r.out, r.between("GO", "GOEND")
-    for label in ("all", "refined"):
+    area = (r.state("none") or [float("nan")])[0]
+    for label, own in (("all", 1), ("less", 1), ("back", 1), ("refined", 1), ("deleted", area)):
         volume, content = r.state(label) or [float("nan")] * 2
-        yield label, *close([volume], [1 + sign * content], 1e-9)
+        yield label, *close([volume], [own + sign * content], 1e-9)
     if "weed" in m:  # moves the side facets within their planes only
         volume, content = r.state("weeded") or [float("nan")] * 2
         yield "weeded", *close([volume], [1 + sign * content], 1e-9)
@@ -1192,7 +1210,7 @@ def recovery_cases():
                    lambda exe, a=(kind, convert): redefined_energy_case(exe, *a))
     for model in CONTENT:
         for kind in ("constraint", "boundary"):
-            for start in ("loaded", "loaded_converted"):
+            for start in ("loaded", "loaded_converted", "defined", "converted"):
                 yield (f"recovery/content_{model}_{kind}_{start}",
                        lambda exe, a=(model, kind, start): content_case(exe, *a))
     for suffix, args in (("", ()), ("_threads", ("-p4",))):

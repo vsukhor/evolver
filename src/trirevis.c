@@ -2677,13 +2677,8 @@ void fixup_vertex_content_meths(vertex_id v_id)
   conmap_t *map;
   ATTR attr;
   int i,k; 
-  char name[200];
   
   if ( !everything_quantities_flag )
-    return;
-
-  attr = get_vattr(v_id);
-  if ( !(attr & (BOUNDARY|CONSTRAINT)) )
     return;
 
   /* Delete old content methods. */
@@ -2693,6 +2688,10 @@ void fixup_vertex_content_meths(vertex_id v_id)
       i--;
     }
   }
+
+  attr = get_vattr(v_id);
+  if ( !(attr & (BOUNDARY|CONSTRAINT)) )
+    return;
 
   map = get_v_constraint_map(v_id);
 
@@ -2710,14 +2709,9 @@ void fixup_vertex_content_meths(vertex_id v_id)
       if ( valid_id(f_id) && valid_id(b_id) && !(get_fattr(f_id) & NONCONTENT) )
       { if ( attr & CONSTRAINT )
           for ( k = 1 ; k <= (int)map[0] ; k++ )
-          { struct constraint *con = get_constraint(map[k]);
-            if ( con->attr & CON_CONTENT )
-            { if ( con->attr & NAMED_THING )
-                 sprintf(name,"body_%d_%s_meth",ordinal(b_id)+1,con->name);
-              else
-                 sprintf(name,"body_%d_con_%d_meth",ordinal(b_id)+1,map[k]&CONMASK);
-              apply_method(inverse_id(vv_id),name); 
-            }
+          { if ( get_constraint(map[k])->attr & CON_CONTENT )
+              apply_method_num(inverse_id(vv_id),
+                create_body_constraint_content_method(b_id,map[k]&CONMASK));
           }
       }
       f_id = inverse_id(f_id);
@@ -2749,7 +2743,6 @@ void fixup_edge_content_meths(edge_id e_id)
   conmap_t *map;
   ATTR attr;
   int i,k;
-  char name[200];
   
   if ( !everything_quantities_flag )
     return;
@@ -2787,10 +2780,6 @@ void fixup_edge_content_meths(edge_id e_id)
   if ( web.representation != SOAPFILM )
     return;
 
-  attr = get_eattr(e_id);
-  if ( !(attr & (BOUNDARY|CONSTRAINT)) )
-    return;
-
   /* Delete old content methods. */
   for ( i = 0 ; i < (int)e_ptr->method_count ; i++ )
   { if ( METH_INSTANCE(instlist[i])->flags & BODY_INSTANCE )
@@ -2798,6 +2787,10 @@ void fixup_edge_content_meths(edge_id e_id)
       i--;
     }
   }
+
+  attr = get_eattr(e_id);
+  if ( !(attr & (BOUNDARY|CONSTRAINT)) )
+    return;
 
   map = get_e_constraint_map(e_id);
 
@@ -2815,14 +2808,9 @@ void fixup_edge_content_meths(edge_id e_id)
       if ( valid_id(f_id) && valid_id(b_id) && !(get_fattr(f_id) & NONCONTENT) )
       { if ( attr & CONSTRAINT )
           for ( k = 1 ; k <= (int)map[0] ; k++ )
-          { struct constraint *con = get_constraint(map[k]);
-            if ( con->attr & CON_CONTENT )
-            { if ( con->attr & NAMED_THING )
-                 sprintf(name,"body_%d_%s_meth",ordinal(b_id)+1,con->name);
-              else
-                 sprintf(name,"body_%d_con_%d_meth",ordinal(b_id)+1,map[k]&CONMASK);
-              apply_method(ee_id,name); 
-            }
+          { if ( get_constraint(map[k])->attr & CON_CONTENT )
+              apply_method_num(ee_id,
+                create_body_constraint_content_method(b_id,map[k]&CONMASK));
           }
       }
       f_id = inverse_id(f_id);

@@ -121,7 +121,8 @@ In the quadratic model it uses only x and y, though the manual allows any dimens
 | A `define constraint` or `define boundary` with an error left it half defined, and using it then crashed. Such a definition is now dropped as a whole, and an older one of the same name is kept | `8cb0dd1` |
 | After `convert_to_quantities`, redefining a constraint without the energy it had gave WARNING 1253 at every evaluation | `6ca370d` |
 | `set ... boundary` crashed for a boundary with an energy defined by a command, and after `convert_to_quantities` the energy was left out. Defining a boundary with an energy or content now converts to named quantities, as loading a datafile does | `ed0747c` |
-| Deleting or weeding edges next to a boundary with content could reverse the sign of that content, so body volumes were wrong. Weeding `column.fe` gave a volume of -0.0002 instead of 0.0005 | "Keep the sign of boundary content when deleting edges" |
+| Deleting or weeding edges next to a boundary with content could reverse the sign of that content, so body volumes were wrong. Weeding `column.fe` gave a volume of -0.0002 instead of 0.0005 | `1aacbf4` |
+| Content on a boundary was left out of body volumes, or gave ERROR 1566, if the boundary was defined or set by a command, and `unset` did not remove it | "Fix content of boundaries defined or set by commands" |
 | `g` in squared gradient mode searched in the wrong direction, so the squared gradient could go up instead of down | `1fa26e8` |
 | `full_gravity_method` always gave 0, so it added no gravity to the energy. It now gives the same value as built-in gravity | `82c37e8` |
 | `stability_test` could print wrong ratios, with no message, on surfaces with fixed or constrained vertices (1.0 instead of 4.53 on `quadm.fe`) | `0ed54de` |
