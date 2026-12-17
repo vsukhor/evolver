@@ -2359,6 +2359,8 @@ def recovery_cases():
         **{f"boundary_{k}": (HELIX + m, "disk", two_boundary)
            for k, m in {"plain": sq, "eff": eff, "normal": normal, "h_zero": H_ZERO + sq,
                         "built_in": BUILT_IN["eff_area"]}.items()},
+        "integral_normal": ("normal_curvature\n" + BUILT_IN["integral"],),
+        "integral_normal_h_zero": (H_ZERO + "normal_curvature\n" + BUILT_IN["integral"],),
     }
     for name, a in cases.items():
         yield (f"recovery/curvature_forces_{name}",

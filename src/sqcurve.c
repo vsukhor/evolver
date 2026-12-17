@@ -544,7 +544,7 @@ void sqcurve_force_end()
     }
 
     /* vertex self-second derivatives */
-    if ( mean_curv_int_flag ) /* unsquared curvature */
+    if ( mean_curv_int_flag && !normal_curvature_flag ) /* unsquared curvature */
     { e = sqrt(SDIM_dot(vc->force,vc->force));
       for ( i = 0 ; i < SDIM ; i++ )
         if ( e == 0.0 ) f[i] = 0.0; /* no curvature */
@@ -562,7 +562,7 @@ void sqcurve_force_end()
         if ( mean_curv_int_flag )
         { fudge1 = 2/denom*vc->a;
           fudge2 = fudge1*e/denom/2;
-          fudge3 = h/6;
+          fudge3 = h/3;
           for ( i = 0 ; i < SDIM ; i++ )
             f[i] = fudge1*dot(vc->force,vc->deriv2[i],SDIM)
                    - fudge2*(nf[i]+dot(vc->normal,vc->deriv2[i],SDIM))
@@ -657,7 +657,7 @@ void sqcurve_force_end()
      
      if ( (vc1->area == 0.0) || (vc2->area == 0.0) ) continue;
      part1 = vc1->a/vc1->area;  part2 = vc2->a/vc2->area;
-     if ( mean_curv_int_flag )  /* unsquared curvature */
+     if ( mean_curv_int_flag && !normal_curvature_flag ) /* unsquared */
       { e1 = sqrt(SDIM_dot(vc1->force,vc1->force));
         e2 = sqrt(SDIM_dot(vc2->force,vc2->force));
       }
@@ -676,7 +676,7 @@ void sqcurve_force_end()
            if ( mean_curv_int_flag )
            { fudge11 = 2/denom1*vc1->a;
              fudge12 = fudge11*e1/denom1/2;
-             fudge13 = h/6;
+             fudge13 = h/3;
            }
            else
            { fudge11 = 4*h/denom1*vc1->a;
@@ -697,7 +697,7 @@ void sqcurve_force_end()
            if ( mean_curv_int_flag )
            { fudge21 = 2/denom2*vc2->a;
              fudge22 = fudge21*e2/denom2/2;
-             fudge23 = h/6;
+             fudge23 = h/3;
            }
            else
            { fudge21 = 4*h/denom2*vc2->a;
@@ -723,7 +723,7 @@ void sqcurve_force_end()
 
      if ( !(get_vattr(tailv) & (FIXED|BOUNDARY)) )
        { /* force on head due to curvature at tail */
-          if ( mean_curv_int_flag )  /* unsquared curvature */
+          if ( mean_curv_int_flag && !normal_curvature_flag ) /* unsquared */
              { for ( i = 0 ; i < SDIM ; i++ )
                  if ( e1 == 0.0 ) f[i] = 0.0; /* no curvature */
                  else
@@ -777,7 +777,7 @@ void sqcurve_force_end()
 
      if ( !(get_vattr(headv) & (FIXED|BOUNDARY)) )
        { /* force on tail due to curvature at head */
-          if ( mean_curv_int_flag )  /* unsquared curvature */
+          if ( mean_curv_int_flag && !normal_curvature_flag ) /* unsquared */
            { for ( i = 0 ; i < SDIM ; i++ )
                { if ( e2 == 0.0 ) /* no curvature */
                  { f[i] = 0.0;

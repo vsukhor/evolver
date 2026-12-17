@@ -150,7 +150,8 @@ In the quadratic model it uses only x and y, though the manual allows any dimens
 | `g` never ended with these three methods if a vertex of a facet also had an edge without facets | `69df9f8` |
 | With `boundary_curvature`, the forces of all curvature energies were wrong next to fixed vertices and boundaries | `9871954` |
 | The three methods gave no forces to vertices on a parametric boundary, though they change the energy of their neighbors | `8833225` |
-| The forces of `mean_curvature_integral` at the top of a datafile left out many edges if a vertex was exactly flat | "Keep all forces next to flat vertices" |
+| The forces of `mean_curvature_integral` at the top of a datafile left out many edges if a vertex was exactly flat | `c7aff8d` |
+| The forces of `mean_curvature_integral` at the top of a datafile were wrong with `normal_curvature` | "Match mean_curvature_integral with normal_curvature" |
 | `g` in squared gradient mode searched in the wrong direction, so the squared gradient could go up instead of down | `1fa26e8` |
 | `full_gravity_method` always gave 0, so it added no gravity to the energy. It now gives the same value as built-in gravity | `82c37e8` |
 | `stability_test` could print wrong ratios, with no message, on surfaces with fixed or constrained vertices (1.0 instead of 4.53 on `quadm.fe`) | `0ed54de` |
