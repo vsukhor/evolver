@@ -68,7 +68,7 @@ struct gen_quant_method basic_gen_methods[] =
       q_facet_tension_value, q_facet_tension_gradient, dirichlet_area_hess,NULL},
   {"wulff_energy",FACET,0,NOSPEC, wulff_method_init,
       facet_wulff_value, facet_wulff_grad, null_q_hess,NULL},
-  {"area_square",FACET,NEED_SIDE,NOSPEC, NULL,
+  {"area_square",FACET,NEED_SIDE|LINEAR_ONLY_METHOD,NOSPEC, NULL,
       area_square_value, area_square_gradient, null_q_hess,NULL},
   {"vertex_scalar_integral", VERTEX,ORIENTABLE_METHOD,SPEC_SCALAR, NULL,
       vertex_scalar_integral,vertex_scalar_integral_grad,
@@ -93,9 +93,9 @@ struct gen_quant_method basic_gen_methods[] =
       NOSPEC,string_gravity_init,
       string_gravity_energy,string_gravity_grads,string_gravity_hessian,NULL},
   {"gap_energy",EDGE,NEED_SIDE,NOSPEC,NULL,gap_energy,gap_grads,null_q_hess,NULL},
-  {"klein_length",EDGE,0,NOSPEC,NULL,klein_length_method,
+  {"klein_length",EDGE,LINEAR_ONLY_METHOD,NOSPEC,NULL,klein_length_method,
             klein_length_method_grad,null_q_hess,NULL},
-  {"klein_area",FACET,0,NOSPEC,NULL,klein_area_method,
+  {"klein_area",FACET,LINEAR_ONLY_METHOD,NOSPEC,NULL,klein_area_method,
             klein_area_method_grad,null_q_hess,NULL},
   {"facet_scalar_integral",FACET,NEED_SIDE|NEED_GAUSS,SPEC_SCALAR, 
       facet_scalar_integral_init, facet_scalar_integral,
@@ -120,7 +120,7 @@ struct gen_quant_method basic_gen_methods[] =
       metric_area_value, metric_area_grad, metric_area_hess,NULL},
   {"metric_edge_length",EDGE,NEED_GAUSS,NOSPEC, metric_area_init, metric_area_value, 
       metric_area_grad, metric_area_hess,NULL},
-  {"spherical_area",FACET,NEED_SIDE,NOSPEC, 
+  {"spherical_area",FACET,NEED_SIDE|LINEAR_ONLY_METHOD,NOSPEC, 
       NULL, spherical_area_value,spherical_area_grad,NULL,NULL},
   {"spherical_arc_length",EDGE,NEED_SIDE,NOSPEC, 
       NULL, spherical_arc_length_value,spherical_arc_length_grad,spherical_arc_length_hess,NULL},
@@ -202,12 +202,12 @@ struct gen_quant_method basic_gen_methods[] =
   {"circle_willmore",EDGE,NEED_WINGS|NEED_SIDE,NOSPEC,
       circle_willmore_init, circle_willmore_value, 
       circle_willmore_grad, circle_willmore_hess ,NULL},
-  {"laplacian_mean_curvature",VERTEX,NEED_PART_STAR,NOSPEC,
+  {"laplacian_mean_curvature",VERTEX,NEED_PART_STAR|LINEAR_ONLY_METHOD,NOSPEC,
       laplacian_mean_curvature_init, laplacian_mean_curvature_value,
       laplacian_mean_curvature_grad, NULL, NULL },
-  {"stokes2d",VERTEX,NEED_PART_STAR,NOSPEC, stokes2d_init, 
+  {"stokes2d",VERTEX,NEED_PART_STAR|LINEAR_ONLY_METHOD,NOSPEC, stokes2d_init, 
     stokes2d_value,   stokes2d_grad, stokes2d_hess ,NULL},
-  {"stokes2d_laplacian",VERTEX,NEED_PART_STAR,NOSPEC, stokes2d_init, 
+  {"stokes2d_laplacian",VERTEX,NEED_PART_STAR|LINEAR_ONLY_METHOD,NOSPEC, stokes2d_init, 
     stokes2d_laplacian,   NULL, NULL ,NULL},
   {"hooke_energy",EDGE,NEED_SIDE,NOSPEC,hooke_energy_init,hooke_energy,
       hooke_energy_gradient,hooke_energy_hessian,NULL},
@@ -215,7 +215,7 @@ struct gen_quant_method basic_gen_methods[] =
       hooke2_energy_gradient,hooke2_energy_hessian,NULL},
   {"hooke3_energy",EDGE,NEED_SIDE,NOSPEC,hooke3_energy_init,hooke3_energy,
       hooke3_energy_gradient,hooke3_energy_hessian,NULL},
-  {"local_hooke_energy",VERTEX,0,NOSPEC,local_hooke_init,
+  {"local_hooke_energy",VERTEX,LINEAR_ONLY_METHOD,NOSPEC,local_hooke_init,
       local_hooke, local_hooke_gradient,null_q_hess,NULL},
   {"dihedral_hooke",EDGE,NEED_WINGS,NOSPEC,NULL,
       dihedral_hooke_energy, dihedral_hooke_grad, dihedral_hooke_hess ,NULL},
@@ -249,72 +249,72 @@ struct gen_quant_method basic_gen_methods[] =
       knot_energy_gradient,knot_energy_hessian,NULL},
   {"charge_gradient",VERTEX,0,NOSPEC,charge_gradient_init,charge_gradient,
       charge_gradient_gradient,null_q_hess,NULL},
-  {"uniform_knot_energy",VERTEX,0,NOSPEC,uniform_knot_energy_init,
+  {"uniform_knot_energy",VERTEX,LINEAR_ONLY_METHOD,NOSPEC,uniform_knot_energy_init,
       uniform_knot_energy, uniform_knot_energy_gradient,null_q_hess,NULL},
-  {"uniform_knot_energy_normalizer",VERTEX,0,NOSPEC,knot_power_init,
+  {"uniform_knot_energy_normalizer",VERTEX,LINEAR_ONLY_METHOD,NOSPEC,knot_power_init,
       uniform_normalization, null_q_grad, null_q_hess,NULL},
-  {"uniform_knot_normalizer1",VERTEX,0,NOSPEC,knot_power_init,
+  {"uniform_knot_normalizer1",VERTEX,LINEAR_ONLY_METHOD,NOSPEC,knot_power_init,
       uniform_normalization, null_q_grad, null_q_hess,NULL},
-  {"uniform_knot_normalizer2",VERTEX,0,NOSPEC,knot_power_init,
+  {"uniform_knot_normalizer2",VERTEX,LINEAR_ONLY_METHOD,NOSPEC,knot_power_init,
       uniform_binormalization, null_q_grad, null_q_hess,NULL},
-  {"edge_knot_energy_normalizer",EDGE,0,NOSPEC,knot_power_init,
+  {"edge_knot_energy_normalizer",EDGE,LINEAR_ONLY_METHOD,NOSPEC,knot_power_init,
       edge_normalization, null_q_grad, null_q_hess,NULL},
-  {"simon_knot_energy_normalizer",EDGE,0,NOSPEC,knot_power_init,
+  {"simon_knot_energy_normalizer",EDGE,LINEAR_ONLY_METHOD,NOSPEC,knot_power_init,
       simon_normalization, null_q_grad, null_q_hess,NULL},
-  {"edge_min_knot_energy",EDGE,0,NOSPEC,knot_power_init,
+  {"edge_min_knot_energy",EDGE,LINEAR_ONLY_METHOD,NOSPEC,knot_power_init,
       edge_min_knot_energy, null_q_grad, null_q_hess,NULL},
-  {"edge_knot_energy",EDGE,0,NOSPEC,knot_power_init,
+  {"edge_knot_energy",EDGE,LINEAR_ONLY_METHOD,NOSPEC,knot_power_init,
       edge_edge_knot_energy, edge_edge_knot_energy_gradient,null_q_hess,NULL},
-  {"edge_edge_knot_energy",EDGE,0,NOSPEC,knot_power_init,
+  {"edge_edge_knot_energy",EDGE,LINEAR_ONLY_METHOD,NOSPEC,knot_power_init,
       edge_edge_knot_energy, edge_edge_knot_energy_gradient,null_q_hess,NULL},
-  {"facet_knot_energy",VERTEX,0,NOSPEC,facet_knot_energy_init,
+  {"facet_knot_energy",VERTEX,LINEAR_ONLY_METHOD,NOSPEC,facet_knot_energy_init,
       facet_knot_energy, facet_knot_energy_gradient,null_q_hess,NULL},
-  {"facet_knot_energy_fix",VERTEX,0,NOSPEC,facet_knot_energy_fix_init,
+  {"facet_knot_energy_fix",VERTEX,LINEAR_ONLY_METHOD,NOSPEC,facet_knot_energy_fix_init,
       facet_knot_energy_fix, facet_knot_energy_fix_gradient,null_q_hess,NULL},
-  {"bi_surface",VERTEX,0,SPEC_SCALAR,bi_surface_init,
+  {"bi_surface",VERTEX,LINEAR_ONLY_METHOD,SPEC_SCALAR,bi_surface_init,
       bi_surface_energy, bi_surface_gradient,null_q_hess,NULL},
-  {"buck_knot_energy",EDGE,0,NOSPEC,knot_power_init,
+  {"buck_knot_energy",EDGE,LINEAR_ONLY_METHOD,NOSPEC,knot_power_init,
       buck_knot_energy, buck_knot_energy_gradient,null_q_hess,NULL},
-  {"proj_knot_energy",EDGE,0,NOSPEC,knot_power_init,
+  {"proj_knot_energy",EDGE,LINEAR_ONLY_METHOD,NOSPEC,knot_power_init,
       proj_knot_energy, proj_knot_energy_gradient,null_q_hess,NULL},
-  {"sin_knot_energy",EDGE,0,NOSPEC,NULL,
+  {"sin_knot_energy",EDGE,LINEAR_ONLY_METHOD,NOSPEC,NULL,
       sin_knot_energy, sin_knot_energy_gradient,null_q_hess,NULL},
-  {"circle_knot_energy",EDGE,0,NOSPEC,NULL,
+  {"circle_knot_energy",EDGE,LINEAR_ONLY_METHOD,NOSPEC,NULL,
       circle_knot_energy, circle_knot_energy_gradient,null_q_hess,NULL},
-  {"twist",EDGE,0,NOSPEC,writhe_init, twist, null_q_grad, null_q_hess,NULL},
-  {"writhe",EDGE,0,NOSPEC,writhe_init, writhe, writhe_gradient,null_q_hess,NULL},
-  {"average_crossings",EDGE,0,NOSPEC, NULL,
+  {"twist",EDGE,LINEAR_ONLY_METHOD,NOSPEC,writhe_init, twist, null_q_grad, null_q_hess,NULL},
+  {"writhe",EDGE,LINEAR_ONLY_METHOD,NOSPEC,writhe_init, writhe, writhe_gradient,null_q_hess,NULL},
+  {"average_crossings",EDGE,LINEAR_ONLY_METHOD,NOSPEC, NULL,
       average_crossing,null_q_grad,null_q_hess,NULL},
-  {"sphere_knot_energy",FACET,0,NOSPEC,sphere_knot_energy_init,
+  {"sphere_knot_energy",FACET,LINEAR_ONLY_METHOD,NOSPEC,sphere_knot_energy_init,
       sphere_knot_energy, sphere_knot_energy_gradient,null_q_hess,NULL},
-  {"knot_thickness_0",VERTEX,0,NOSPEC, knot_power_init,knot_thickness_0,
+  {"knot_thickness_0",VERTEX,LINEAR_ONLY_METHOD,NOSPEC, knot_power_init,knot_thickness_0,
          knot_thickness_0_gradient, null_q_hess,NULL},
-  {"knot_thickness",VERTEX,0,NOSPEC, NULL,knot_thickness,
+  {"knot_thickness",VERTEX,LINEAR_ONLY_METHOD,NOSPEC, NULL,knot_thickness,
          null_q_grad, null_q_hess,NULL},
-  {"knot_thickness_p",VERTEX,0,NOSPEC, uniform_knot_energy_init,
+  {"knot_thickness_p",VERTEX,LINEAR_ONLY_METHOD,NOSPEC, uniform_knot_energy_init,
         knot_thickness_p, knot_thickness_p_gradient, null_q_hess,NULL},
-  {"knot_thickness_p2",VERTEX,0,NOSPEC, uniform_knot_energy_init,
+  {"knot_thickness_p2",VERTEX,LINEAR_ONLY_METHOD,NOSPEC, uniform_knot_energy_init,
      knot_thickness_p2, knot_thickness_p2_gradient, null_q_hess,NULL},
-  {"knot_thickness2",VERTEX,0,NOSPEC, NULL, knot_thickness2,
+  {"knot_thickness2",VERTEX,LINEAR_ONLY_METHOD,NOSPEC, NULL, knot_thickness2,
      null_q_grad, null_q_hess,NULL},
-  {"knot_local_thickness",VERTEX,0,NOSPEC, NULL, knot_local_thickness,
+  {"knot_local_thickness",VERTEX,LINEAR_ONLY_METHOD,NOSPEC, NULL, knot_local_thickness,
      null_q_grad, null_q_hess,NULL},
-  {"curvature_function",VERTEX,0,NOSPEC,curvature_forces_init,
+  {"curvature_function",VERTEX,LINEAR_ONLY_METHOD,NOSPEC,curvature_forces_init,
       curvature_forces_energy, curvature_forces,null_q_hess,NULL},
   {"johndust",VERTEX,0,NOSPEC,NULL,johndust_energy,
       johndust_gradient,null_q_hess,NULL},
-  {"true_writhe",EDGE,0,NOSPEC,writhe_init, true_writhe, null_q_grad,null_q_hess,NULL},
-  {"true_average_crossings",EDGE,0,NOSPEC, NULL,
+  {"true_writhe",EDGE,LINEAR_ONLY_METHOD,NOSPEC,writhe_init, true_writhe, null_q_grad,null_q_hess,NULL},
+  {"true_average_crossings",EDGE,LINEAR_ONLY_METHOD,NOSPEC, NULL,
       true_average_crossing,null_q_grad,null_q_hess,NULL},
-  {"mughal_far_field",EDGE,0,NOSPEC,mughal_far_field_init,
+  {"mughal_far_field",EDGE,LINEAR_ONLY_METHOD,NOSPEC,mughal_far_field_init,
       mughal_far_field_energy, mughal_far_field_gradient,null_q_hess,NULL},
   {"ackerman",VERTEX,0,NOSPEC,ackerman_init,ackerman_energy,
       ackerman_forces,null_q_hess,NULL},
-  {"carter_energy",FACET,NEED_SIDE,NOSPEC,carter_energy_init,
+  {"carter_energy",FACET,NEED_SIDE|LINEAR_ONLY_METHOD,NOSPEC,carter_energy_init,
       carter_energy, carter_energy_gradient,null_q_hess,NULL},
-  {"curvature_binormal",VERTEX,0,NOSPEC,curvature_binormal_init,
+  {"curvature_binormal",VERTEX,LINEAR_ONLY_METHOD,NOSPEC,curvature_binormal_init,
       curvature_binormal_energy, curvature_binormal_force ,null_q_hess,NULL},
-  {"ddd_gamma_sq",EDGE,NEED_STRING_STAR,NOSPEC,ddd_gamma_sq_init,
+  {"ddd_gamma_sq",EDGE,NEED_STRING_STAR|LINEAR_ONLY_METHOD,NOSPEC,ddd_gamma_sq_init,
       ddd_gamma_sq_energy, ddd_gamma_sq_gradient ,null_q_hess,NULL},
   {"sq_torsion",EDGE,NEED_SIDE|NEED_MARKED_WINGS,NOSPEC,sq_torsion_init,
       sq_torsion_energy, sq_torsion_gradient ,null_q_hess,NULL},
@@ -322,6 +322,26 @@ struct gen_quant_method basic_gen_methods[] =
       bouzidi_value, bouzidi_gradient, bouzidi_hessian,NULL},
   { " ",0,0,0,NULL,NULL,NULL,NULL,NULL}    /* to signal end of array */
 };
+
+/*************************************************************************
+*
+*  function: method_init()
+*
+*  purpose: do the initialization of a method that is about to be used.
+*           Refuses a method that is for the linear model only when the 
+*           model is another one. The check has to be here, since the model 
+*           may change after the method is declared.
+*/
+
+static void method_init(struct gen_quant_method *gm, int mode, MIPTR mi)
+{
+  if ( (gm->flags & LINEAR_ONLY_METHOD) && (web.modeltype != LINEAR) )
+  { sprintf(errmsg,"Method %s is only for the LINEAR model.\n",gm->name);
+    kb_error(6102,errmsg,RECOVERABLE);
+  }
+  if ( gm->init )
+    (*gm->init)(mode,mi);
+} // end method_init()
 
 /*********************************************************************/
 
@@ -1516,8 +1536,7 @@ REAL calc_quants(int mode  /* energy, constraint, and/or info flag bits */)
         mi->abstotal = 0.0;
         mi->timestamp = global_timestamp;
         quant_flags[basic_gen_methods[mi->gen_method].type] |= mode;
-        if ( gm->init ) 
-           (*gm->init)(METHOD_VALUE,mi);
+        method_init(gm,METHOD_VALUE,mi);
         todo = 1;
         break;
       }
@@ -2158,8 +2177,7 @@ void calc_quant_grads(
         mi->abstotal = 0.0;
         mi->timestamp = global_timestamp;
         quant_flags[basic_gen_methods[mi->gen_method].type] |= mode;
-        if ( gm->init ) 
-              (*gm->init)(METHOD_GRADIENT,mi);
+        method_init(gm,METHOD_GRADIENT,mi);
         todo = 1;
         break;
       }
@@ -2575,8 +2593,7 @@ void calc_quant_hess(
           mi->abstotal = 0.0;
           mi->timestamp = global_timestamp;
           quant_flags[basic_gen_methods[mi->gen_method].type] |= mode;
-          if ( gm->init ) 
-              (*gm->init)(METHOD_HESSIAN,mi);
+          method_init(gm,METHOD_HESSIAN,mi);
           todo = 1;
           break;
         }

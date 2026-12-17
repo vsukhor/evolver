@@ -37,6 +37,8 @@ void adjust_integration_orders(int l_order  /* new element order */)
         web.gauss2D_order = ord2;
 } // end adjust_integration_orders()
 
+static int change_lagrange_order(int);
+
 /*************************************************************************
 *
 * Function: lagrange_to_linear()
@@ -50,7 +52,7 @@ void lagrange_to_linear()
     mpi_model(1,LINEAR);
 #endif
 
-  lagrange_to_lagrange(1);
+  change_lagrange_order(1);
   web.headvnum = 1;
   web.modeltype = LINEAR;
   gauss_setup();    /* set up gaussian integration arrays */
@@ -73,7 +75,7 @@ void lagrange_to_quad()
     mpi_model(2,QUADRATIC);
 #endif
 
-  lagrange_to_lagrange(2);
+  change_lagrange_order(2);
 
   ENTER_GRAPH_MUTEX;
 
@@ -207,6 +209,23 @@ void quad_to_lagrange(int l_order)
 */
 void lagrange_to_lagrange(int l_order)
 { 
+  if ( change_lagrange_order(l_order) )
+    recalc();
+} // end lagrange_to_lagrange()
+
+/*************************************************************************
+*
+* Function: change_lagrange_order()
+*
+* purpose: Convert order of Lagrange model, without recalculating. 
+*          The conversions to the linear and quadratic models recalculate 
+*          only when the new model is complete, since an error from a method 
+*          not meant for the Lagrange model would stop them halfway.
+*
+* return:  1 if recalc() needed, 0 if not.
+*/
+static int change_lagrange_order(int l_order)
+{ 
   int new_ectrl,new_fctrl; /* new number of control points */ 
   int old_ectrl = web.skel[EDGE].ctrlpts;
   int old_fctrl = web.skel[FACET].ctrlpts;
@@ -223,7 +242,7 @@ void lagrange_to_lagrange(int l_order)
   int dim;
 
 
-  if ( web.lagrange_order == l_order ) return; /* already OK */
+  if ( web.lagrange_order == l_order ) return 0; /* already OK */
   if ( l_order < 1 ) 
      kb_error(1799,"Lagrange order must be at least 1.\n",RECOVERABLE);
   if ( l_order > MAXLAGRANGE ) 
@@ -242,7 +261,7 @@ void lagrange_to_lagrange(int l_order)
   bezier_refine_2d_init(l_order);
 
   if ( web.representation == SIMPLEX )
-  { simplex_lagrange_to_lagrange(l_order); return; }
+  { simplex_lagrange_to_lagrange(l_order); return 0; }
 
   if ( web.representation == STRING )
   { new_ectrl = binom_coeff(l_order+web.dimension,web.dimension);
@@ -614,9 +633,9 @@ void lagrange_to_lagrange(int l_order)
   setup_q_info();
   LEAVE_GRAPH_MUTEX;
 
-  recalc();
+  return 1;
 
-} /* end of lagrange_to_lagrange() */
+} /* end of change_lagrange_order() */
 
 
 /*******************************************************************

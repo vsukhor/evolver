@@ -776,6 +776,89 @@ def plane_quadratic_case(exe, fixture, args=()):
     return q
 
 
+LINEAR_ONLY = {  # fixture: (commands before measuring, methods only for the linear model)
+    "quantity_string.fe": (
+        "foreach vertex vv do { vv.x += .03*sin(5*vv.id); vv.y += .03*cos(3*vv.id) }\n",
+        """uniform_knot_energy uniform_knot_energy_normalizer
+        uniform_knot_normalizer1 uniform_knot_normalizer2 edge_knot_energy_normalizer
+        simon_knot_energy_normalizer edge_min_knot_energy edge_knot_energy edge_edge_knot_energy
+        buck_knot_energy proj_knot_energy sin_knot_energy circle_knot_energy twist writhe
+        average_crossings true_writhe true_average_crossings knot_thickness_0 knot_thickness
+        knot_thickness_p knot_thickness_p2 knot_thickness2 knot_local_thickness
+        curvature_binormal ddd_gamma_sq local_hooke_energy"""),
+    "quantity_cube.fe": (
+        "foreach vertex vv do { vv.x := .4*(vv.x-.5); vv.y := .4*(vv.y-.5); vv.z := .4*(vv.z-.5) }\n",
+        """area_square klein_length klein_area spherical_area laplacian_mean_curvature
+        facet_knot_energy facet_knot_energy_fix bi_surface sphere_knot_energy
+        curvature_function carter_energy"""),
+    "plane_sheet.fe": ("r\n", "stokes2d stokes2d_laplacian mughal_far_field"),
+}
+# The manual limits some of these to the linear model too, but they work in the others.
+ANY_MODEL = ("edge_length", "knot_energy", "charge_gradient", "johndust", "pos_area_hess",
+             "spherical_arc_length")
+
+
+def probe_define(method):
+    integrand = " scalar_integrand: x^2+1" if method == "bi_surface" else ""
+    return f"define quantity probe info_only method {method} global{integrand}\n"
+
+
+def linear_only_case(exe, model, setup, method, args=()):
+    """A method for the linear model must be refused in the others, and work again after."""
+    show = 'printf "@@ST {} %.17g\\n",probe.value\n'.format
+    check = (mark("{0}") + "print probe.value\n" + mark("{0}END")).format
+    # No value after the Lagrange model: some of these methods are wrong once everything is
+    # converted to named quantities (see KNOWN_ISSUES.md).
+    script = (setup + probe_define(method) + "recalc\n" + show("start")
+              + "quadratic\n" + check("quadratic") + "linear\nrecalc\n" + show("back")
+              + "lagrange 3\n" + check("lagrange"))
+    r = evolver(exe, FIXTURES / model, script, args=args, timeout=20)
+    yield "survives", r.ended, r.why()
+    start = r.state("start")
+    yield "works_in_linear", start is not None and math.isfinite(start[0]), f"value {start}"
+    for name in ("quadratic", "lagrange"):
+        yield f"refused_in_{name}", "ERROR 6102" in r.between(name, name + "END"), "no ERROR 6102"
+    yield "works_after", *close(r.state("back"), start, 1e-9)
+    return r
+
+
+def linear_only_energy_case(exe, method, error, args=()):
+    """As an energy such a method stops every change of model with an error. The change back
+    to the linear model must still be completed, and evolving must work again."""
+    show = 'printf "@@ST {} %.17g %.17g\\n",total_energy,probe.value\n'.format
+    script = "recalc\n" + show("start")
+    ways = ("quadratic", "lagrange 3", "lagrange 3\nquadratic", "quadratic\nlagrange 3")
+    for k, change in enumerate(ways):
+        script += mark(f"M{k}") + change + "\nrecalc\ng\n" + mark(f"M{k}END")
+        script += "linear\n" + mark(f"B{k}") + "recalc\n" + mark(f"B{k}END") + show(f"back{k}")
+    script += mark("GO") + "m 1e-5\ng\n" + mark("GOEND")
+    r = evolver(exe, FIXTURES / "quantity_string.fe", script, args=args, timeout=30,
+                prepend=f"quantity probe energy method {method} global\n")
+    yield "survives", r.ended, r.why()
+    for k in range(len(ways)):
+        yield f"refused_{k}", error in r.between(f"M{k}", f"M{k}END"), f"no {error}"
+        yield f"no_error_after_{k}", "ERROR" not in r.between(f"B{k}", f"B{k}END"), \
+            r.between(f"B{k}", f"B{k}END")
+        yield f"same_after_{k}", *close(r.state(f"back{k}"), r.state("start"), 1e-9)
+    go = r.between("GO", "GOEND")
+    yield "evolves", "ERROR" not in go and "energy:" in go, go
+    return r
+
+
+def any_model_case(exe, method):
+    """Methods that work in every model must not be refused."""
+    show = 'printf "@@ST {} %.17g\\n",probe.value\n'.format
+    r = evolver(exe, FIXTURES / "quantity_cube.fe",
+                probe_define(method) + "quadratic\nrecalc\n" + show("quadratic")
+                + "lagrange 3\nrecalc\n" + show("lagrange"))
+    yield "survives", r.ended, r.why()
+    yield "accepted", "ERROR" not in r.out, r.out[-300:]
+    for name in ("quadratic", "lagrange"):
+        got = r.state(name)
+        yield name, got is not None and math.isfinite(got[0]), f"value {got}"
+    return r
+
+
 STABILITY = {  # name: (model, commands that leave one vertex free to move)
     "fixed": (SAMPLES / "cube.fe", "r\nset vertex fixed where id != 5\n"),
     "constraint": (FIXTURES / "drop_constraint.fe", "r\nset vertex fixed where id != 1\n"),
@@ -845,6 +928,17 @@ def recovery_cases():
     yield "recovery/stress_integral", stress_integral_case
     for method in ("true_writhe", "writhe", "twist"):
         yield f"recovery/plane_{method}", lambda exe, m=method: writhe_case(exe, m)
+    for model, (setup, methods) in LINEAR_ONLY.items():
+        for method in methods.split():
+            yield (f"recovery/linear_only_{method}",
+                   lambda exe, a=(model, setup, method): linear_only_case(exe, *a))
+    yield ("recovery/linear_only_threads", lambda exe: linear_only_case(
+        exe, "quantity_string.fe", "", "writhe", args=("-p4",)))
+    for method, error in (("writhe", "ERROR 6102"), ("hooke_energy", "ERROR 1766")):
+        yield (f"recovery/linear_only_energy_{method}",
+               lambda exe, a=(method, error): linear_only_energy_case(exe, *a))
+    for method in ANY_MODEL:
+        yield f"recovery/any_model_{method}", lambda exe, m=method: any_model_case(exe, m)
     yield "recovery/twist_straight", twist_case
     yield "recovery/plane_sq_torsion", sq_torsion_plane_case
     for name in ("drop", "sheet"):

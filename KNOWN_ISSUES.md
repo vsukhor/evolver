@@ -58,15 +58,17 @@ In the quadratic model it uses only x and y, though the manual allows any dimens
 
 **Workaround:** use it only in the plane.
 
-### Methods for the linear model are not refused in other models
+### Some methods are wrong after converting to named quantities
 
-The manual limits these to the linear model, but they also run in the quadratic and Lagrange
-models, where their forces are wrong or `nan`: `area_square`, `spherical_area`,
-`local_hooke_energy`, `ddd_gamma_sq`, `writhe`, `stokes2d`, `sphere_knot_energy`,
-`curvature_function`, `knot_thickness_0`, and most of the knot energies.
-`uniform_knot_energy_normalizer` and `uniform_knot_normalizer1` hang there.
+In the linear model, `convert_to_quantities` makes these give 0 or another wrong value:
+`uniform_knot_energy`, `knot_thickness_p`, `knot_thickness_p2`, `local_hooke_energy`,
+`facet_knot_energy`, `facet_knot_energy_fix` and `bi_surface`. `uniform_knot_energy`, for
+example, goes from 340.8 to 0 on a test curve. `uniform_knot_energy_normalizer`,
+`uniform_knot_normalizer1`, `uniform_knot_normalizer2` and `edge_knot_energy_normalizer`
+hang. The `lagrange` command converts automatically, so this also happens after `lagrange 3`
+followed by `linear`.
 
-**Workaround:** use them only in the linear model.
+**Workaround:** use these methods on a surface that has not been converted.
 
 ### Not checked, or not settled
 
@@ -120,8 +122,10 @@ models, where their forces are wrong or `nan`: `area_square`, `spherical_area`,
 | `longj` did not recalculate, so `total_energy` and other totals stayed out of date until the next `recalc` | `6ece24a` |
 | The squared gradient ignored fixed volumes and quantities, so it did not reach zero at equilibrium (4.82 instead of about 0 on the cube). `hessian_seek`, and `S` in `hessian_menu`, minimized the wrong quantity in this mode, and wrong body pressures were stored | `7536c78` |
 | The same remained where vertices can move along a boundary | `47c9cf8` |
-| In the quadratic model, surfaces in two dimensions had a wrong area (1.03 instead of 2.01 on a test sheet) and `nan` forces | "Fix quadratic model energies in the plane" |
-| In the quadratic model, strings with gravity had a wrong energy, total length and forces, as on `slidestr.fe` | "Fix quadratic model energies in the plane" |
+| In the quadratic model, surfaces in two dimensions had a wrong area (1.03 instead of 2.01 on a test sheet) and `nan` forces | `f48b7d3` |
+| In the quadratic model, strings with gravity had a wrong energy, total length and forces, as on `slidestr.fe` | `f48b7d3` |
+| 41 methods meant only for the linear model, including most knot energies, also ran in the quadratic and Lagrange models, where they gave wrong values, wrong or `nan` forces, or hung. They are now refused there with ERROR 6102 | "Refuse linear-only methods in other models" |
+| With an energy that works only in the linear model, such as `hooke_energy`, `linear` after `lagrange 3` stopped halfway, and every later command failed | "Refuse linear-only methods in other models" |
 | `g` in squared gradient mode searched in the wrong direction, so the squared gradient could go up instead of down | `1fa26e8` |
 | `full_gravity_method` always gave 0, so it added no gravity to the energy. It now gives the same value as built-in gravity | `82c37e8` |
 | `stability_test` could print wrong ratios, with no message, on surfaces with fixed or constrained vertices (1.0 instead of 4.53 on `quadm.fe`) | `0ed54de` |
