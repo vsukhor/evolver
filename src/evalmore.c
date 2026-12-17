@@ -1185,7 +1185,7 @@ void other_stuff(
                        file_names[node->file_no],node->line_no);
                    kb_error(3376,errmsg, RECOVERABLE);
                  }
-                if ( bdry->attr & CON_ENERGY )
+                if ( bdry->attr & USURPED_BY_QUANTITY )
                    apply_method_num(q_id,bdry->energy_method);
                 if ( bdry->attr & CON_CONTENT )
                 { if ( (web.representation == STRING) && (id_type(q_id) == VERTEX) )
@@ -2733,8 +2733,17 @@ void other_stuff(
     case DEFINE_METHOD_INSTANCE_NODE:
     case DEFINE_QUANTITY_NODE:
     case DEFINE_CONSTRAINT_NODE:
-    case DEFINE_BOUNDARY_NODE:
        /* was parse-time action */
+       break;
+
+    case DEFINE_BOUNDARY_NODE:
+       /* was parse-time action, except that boundary energies need
+          named quantities, as when loading a datafile */
+       if ( !everything_quantities_flag && 
+        (web.boundaries[node->op1.bdry_id].attr & CON_ENERGY) )
+       { outstring("Converting to named quantities for boundary integrals.\n");
+         convert_to_quantities();
+       }
        break;
 
     case GRAVITY_NODE:

@@ -1141,7 +1141,7 @@ def recovery_cases():
     for kind, args in (("constraint", BAD_LIMITS["constraint_name"]),):
         yield (f"recovery/bad_{kind}_numbered",
                lambda exe, a=args: bad_limit_case(exe, *a, name="3"))
-    for kind in ("constraint",):
+    for kind in ("constraint", "boundary"):
         for suffix, convert in (("", ""), ("_converted", "convert_to_quantities\n")):
             yield (f"recovery/redefined_{kind}{suffix}",
                    lambda exe, a=(kind, convert): redefined_energy_case(exe, *a))

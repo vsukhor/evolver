@@ -3211,6 +3211,8 @@ void more_makenode(
          if ( !definition_end() )
             kb_error(6107,"Boundary not defined, because of the errors.\n",
                 COMMAND_ERROR);
+         if ( everything_quantities_flag )
+            convert_boundary_to_quantities(retval);
          if ( tok == ';' ) /* in case reentrant parser ate ';' */
             kb_unput(';');
        }

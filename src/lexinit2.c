@@ -2104,6 +2104,57 @@ void convert_constraint_to_quantities( int i /* number of constraint */)
     con->energy_method = meth;
 
 } // end convert_constraint_to_quantities()
+
+/****************************************************************
+*
+* Function: convert_boundary_to_quantities()
+*
+* Purpose: Create method for boundary energy.
+*/
+void convert_boundary_to_quantities( int i /* number of boundary */)
+{ int j;
+  char qname[100];
+  char inst_name[100];
+  int gq;
+  int meth;
+  vertex_id v_id;
+  edge_id e_id;
+  struct boundary *bdry = web.boundaries + i;
+
+  if ( !(bdry->attr & CON_ENERGY) ) return;
+  if ( bdry->attr & USURPED_BY_QUANTITY ) return; /* redefined */
+  if ( bdry->attr & NAMED_THING )
+  { sprintf(qname,"boundary_%s_energy",bdry->name);
+    sprintf(inst_name,"boundary_%s_energy_inst",bdry->name);
+  } 
+  else
+  { sprintf(qname,"boundary_%d_energy",i);
+    sprintf(inst_name,"boundary_%d_energy_inst",i);
+  }
+  gq = new_quantity(qname,Q_ENERGY);
+  GEN_QUANT(gq)->flags |= DEFAULT_QUANTITY;
+  if ( web.representation ==  STRING )
+    meth = new_method_instance("vertex_scalar_integral",inst_name);
+  else
+    meth = new_method_instance("edge_vector_integral",inst_name);
+  METH_INSTANCE(meth)->flags |= IMPLICIT_INSTANCE|DEFAULT_INSTANCE;
+  attach_method_num(gq,meth);
+  if ( web.representation == STRING )
+  { FOR_ALL_VERTICES(v_id)
+      if ( bdry == get_boundary(v_id) ) 
+        apply_quantity(v_id,gq);
+  }
+  else 
+  { FOR_ALL_EDGES(e_id)
+      if ( bdry == get_edge_boundary(e_id) ) 
+        apply_quantity(e_id,gq);
+  }
+  for ( j = 0 ; j < SDIM ; j++ ) 
+    METH_INSTANCE(meth)->expr[j] = bdry->envect[j];
+  bdry->attr |= USURPED_BY_QUANTITY;  /* prevent dual expr deallocation */
+  bdry->energy_method = meth;
+
+} // end convert_boundary_to_quantities()
   
 /****************************************************************
 *
@@ -2363,40 +2414,7 @@ void convert_to_quantities()
 
   /* boundary energy integrals */
   for ( i = 0 ; i < web.bdrymax ; i++ )
-  { struct boundary *bdry = web.boundaries + i;
-    if ( !(bdry->attr & CON_ENERGY) ) continue;
-    if ( bdry->attr & NAMED_THING )
-    { sprintf(qname,"boundary_%s_energy",bdry->name);
-      sprintf(inst_name,"boundary_%s_energy_inst",bdry->name);
-    } else
-    { sprintf(qname,"boundary_%d_energy",i);
-      sprintf(inst_name,"boundary_%d_energy_inst",i);
-    }
-    gq = new_quantity(qname,Q_ENERGY);
-    GEN_QUANT(gq)->flags |= DEFAULT_QUANTITY;
-    if ( web.representation ==  STRING )
-        meth = new_method_instance("vertex_scalar_integral",inst_name);
-    else
-        meth = new_method_instance("edge_vector_integral",inst_name);
-    METH_INSTANCE(meth)->flags |= IMPLICIT_INSTANCE|DEFAULT_INSTANCE;
-    attach_method_num(gq,meth);
-    { vertex_id v_id;
-      if ( web.representation == STRING )
-      { FOR_ALL_VERTICES(v_id)
-          if ( bdry == get_boundary(v_id) ) 
-             apply_quantity(v_id,gq);
-      }
-      else 
-      { FOR_ALL_EDGES(e_id)
-           if ( bdry == get_edge_boundary(e_id) ) 
-              apply_quantity(e_id,gq);
-      }
-    }
-    for ( j = 0 ; j < SDIM ; j++ ) 
-       METH_INSTANCE(meth)->expr[j] = bdry->envect[j];
-    bdry->attr |= USURPED_BY_QUANTITY;  /* prevent dual expr deallocation */
-    bdry->energy_method = meth;
-  }
+    convert_boundary_to_quantities(i);
 
   /* bodies */
   FOR_ALL_BODIES(b_id)

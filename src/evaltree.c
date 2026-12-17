@@ -4013,7 +4013,7 @@ REAL eval (
                  file_names[node->file_no],node->line_no);
              kb_error(3000,errmsg, RECOVERABLE);
            }
-          if ( bdry->attr & CON_ENERGY )
+          if ( bdry->attr & USURPED_BY_QUANTITY )
              apply_method_num(q_id,bdry->energy_method);
           if ( bdry->attr & CON_CONTENT )
           { if ( (web.representation == STRING) && (id_type(q_id) == VERTEX) )
@@ -4059,7 +4059,7 @@ REAL eval (
                  file_names[node->file_no],node->line_no);
              kb_error(1293,errmsg, RECOVERABLE);
            }
-          if ( bdry->attr & CON_ENERGY )
+          if ( bdry->attr & USURPED_BY_QUANTITY )
              unapply_method(q_id,bdry->energy_method);
           if ( bdry->attr & CON_CONTENT )
            { if ( (web.representation == STRING) && (id_type(q_id) == VERTEX) )
