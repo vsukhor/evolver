@@ -214,7 +214,7 @@ REAL dradp(
 */
 
 REAL knot_thickness_0(struct qinfo *v_info)
-{ REAL *a = get_coord(v_info->id), *b, *c;
+{ REAL *a = pair_coord(v_info->id), *b, *c;
   REAL thick = 0.0;  /* for this vertex */
   edge_id e_id;  /* edge to create triple */
 
@@ -222,7 +222,7 @@ REAL knot_thickness_0(struct qinfo *v_info)
   { vertex_id eh_id = get_edge_headv(e_id);
     vertex_id et_id = get_edge_tailv(e_id);
     if ( v_info->id == eh_id || v_info->id == et_id ) continue; /* incident */
-    b = get_coord(eh_id); c = get_coord(et_id);
+    b = pair_coord(eh_id); c = pair_coord(et_id);
     thick += radp(a,b,c);
   }
   return thick;
@@ -244,12 +244,12 @@ REAL knot_thickness_0_gradient(struct qinfo *v_info)
   vertex_id v_id, w_id;
 
   v_id = v_info->id;
-  a = get_coord(v_id);
+  a = pair_coord(v_id);
   FOR_ALL_EDGES(e_id)
   { vertex_id eh_id = get_edge_headv(e_id);
     vertex_id et_id = get_edge_tailv(e_id);
     if ( v_id == eh_id || v_id == et_id ) continue; /* incident */
-    b = get_coord(eh_id); c = get_coord(et_id);
+    b = pair_coord(eh_id); c = pair_coord(et_id);
     thick += dradp(a,b,c, v_info->grad[0], 1.);
   }
 
@@ -258,10 +258,10 @@ REAL knot_thickness_0_gradient(struct qinfo *v_info)
   if ( !valid_id(e_id) ) return thick;
   do
   { vertex_id v1_id = get_edge_headv(e_id);
-    b = get_coord(v1_id);
+    b = pair_coord(v1_id);
     FOR_ALL_VERTICES(w_id)
     { if ( w_id == v_id || w_id == v1_id ) continue;
-      dradp(a,b,get_coord(w_id), v_info->grad[0], 1.);
+      dradp(a,b,pair_coord(w_id), v_info->grad[0], 1.);
     }
     e_id = get_next_tail_edge(e_id);
   } while ( !equal_id(e_id,first_id) );
@@ -283,7 +283,7 @@ REAL knot_thickness_0_gradient(struct qinfo *v_info)
 */
 
 REAL knot_thickness(struct qinfo *v_info)
-{ REAL *a = get_coord(v_info->id), *b, *c;
+{ REAL *a = pair_coord(v_info->id), *b, *c;
   REAL r, thick = -1.;
   edge_id e_id;  /* edge to create triple */
 
@@ -291,7 +291,7 @@ REAL knot_thickness(struct qinfo *v_info)
   { vertex_id eh_id = get_edge_headv(e_id);
     vertex_id et_id = get_edge_tailv(e_id);
     if ( v_info->id == eh_id || v_info->id == et_id ) continue; /* incident */
-    b = get_coord(eh_id); c = get_coord(et_id);
+    b = pair_coord(eh_id); c = pair_coord(et_id);
     r = rad(a,b,c);
     if (thick < 0 || r < thick) thick = r;
   }
@@ -314,7 +314,7 @@ REAL knot_thickness(struct qinfo *v_info)
 */
 
 REAL knot_thickness2(struct qinfo *v_info)
-{ REAL *a = get_coord(v_info->id);
+{ REAL *a = pair_coord(v_info->id);
   REAL r, thick = -1.;
   vertex_id v_id,w_id,w1_id,w2_id;  /* vertex and neighbors to create triple */
   edge_id first_id,e1_id,e2_id,e_id;
@@ -333,7 +333,7 @@ REAL knot_thickness2(struct qinfo *v_info)
                               e_id = get_next_tail_edge(e_id) )
       { w2_id = get_edge_headv(e_id);
         if ( w2_id == v_id || w2_id == w1_id ) continue;
-        r = rad(a,get_coord(w1_id),get_coord(w2_id));
+        r = rad(a,pair_coord(w1_id),pair_coord(w2_id));
         if (thick < 0 || r < thick) thick = r;
       }
     }
@@ -355,13 +355,13 @@ REAL knot_thickness2(struct qinfo *v_info)
 */
 
 REAL knot_local_thickness(struct qinfo *v_info)
-{ REAL *a = get_coord(v_info->id), *b, *c;
+{ REAL *a = pair_coord(v_info->id), *b, *c;
   edge_id e_id;  /* edge to create triple */
 
   e_id = get_vertex_edge(v_info->id);
-  b = get_coord(get_edge_headv(e_id));
+  b = pair_coord(get_edge_headv(e_id));
   e_id = get_next_tail_edge(e_id);  /* assuming exactly two edges per vertex */
-  c = get_coord(get_edge_headv(e_id)); /* b and c are two nbrs of v */
+  c = pair_coord(get_edge_headv(e_id)); /* b and c are two nbrs of v */
 
   return rad(b,a,c);
 } // end knot_local_thickness()
@@ -394,7 +394,7 @@ static REAL neighbor_pairs(
                               e_id = get_next_tail_edge(e_id) )
       { vertex_id w2_id = get_edge_headv(e_id);
         if ( w2_id == v_id || w2_id == w1_id ) continue;
-        sum += radp(get_coord(v_id),get_coord(w1_id),get_coord(w2_id));
+        sum += radp(pair_coord(v_id),pair_coord(w1_id),pair_coord(w2_id));
       }
     }
   }
@@ -444,7 +444,7 @@ REAL knot_thickness_id2(vertex_id v_id)
 
 REAL knot_thickness_p2_gradient(struct qinfo *v_info)
 { vertex_id v_id = v_info->id;
-  REAL *a = get_coord(v_id), *c;
+  REAL *a = pair_coord(v_id), *c;
   REAL temp[MAXCOORD], side[MAXCOORD];
   REAL len, lv, l1;
   REAL thick = 0.0;  /* for this vertex */
@@ -474,7 +474,7 @@ REAL knot_thickness_p2_gradient(struct qinfo *v_info)
                               e_id = get_next_tail_edge(e_id) )
       { v2_id = get_edge_headv(e_id);
         if ( v2_id == v_id || v2_id == v1_id ) continue;
-        thick += dradp(a,get_coord(v1_id),get_coord(v2_id),temp,lw);
+        thick += dradp(a,pair_coord(v1_id),pair_coord(v2_id),temp,lw);
       }
     }
   }     /* now temp is sum_w l(w)*d_v(rp(v,w1,w2)) */
@@ -503,10 +503,10 @@ REAL knot_thickness_p2_gradient(struct qinfo *v_info)
                                e2_id = get_next_tail_edge(e2_id) )
     { v2_id = get_edge_headv(e2_id);
       if ( v2_id == v_id ) continue;
-      c = get_coord(v2_id);
+      c = pair_coord(v2_id);
       FOR_ALL_VERTICES(w_id)
       { if ( w_id == v_id || w_id == v1_id || w_id == v2_id ) continue;
-        dradp(a,c,get_coord(w_id),v_info->grad[0],
+        dradp(a,c,pair_coord(w_id),v_info->grad[0],
                         l1*vertex_half_length(w_id));
       }
     }
@@ -540,7 +540,7 @@ REAL knot_thickness_p(struct qinfo *v_info)
 { return knot_thickness_id(v_info->id); }
 
 REAL knot_thickness_id(vertex_id v_id)
-{ REAL *a = get_coord(v_id), *b, *c;
+{ REAL *a = pair_coord(v_id), *b, *c;
   REAL thick = 0.0;  /* for this vertex */
   edge_id e_id;  /* edge to create triple */
 
@@ -548,7 +548,7 @@ REAL knot_thickness_id(vertex_id v_id)
   { vertex_id eh_id = get_edge_headv(e_id);
     vertex_id et_id = get_edge_tailv(e_id);
     if ( v_id == eh_id || v_id == et_id ) continue; /* incident */
-    b = get_coord(eh_id); c = get_coord(et_id);
+    b = pair_coord(eh_id); c = pair_coord(et_id);
     thick += radp(a,b,c) * get_edge_length(e_id);
   }
   return thick * vertex_half_length(v_id); /* this is rp(v,eh,et)*l(e)*l(v) */
@@ -575,7 +575,7 @@ REAL knot_thickness_p_gradient(struct qinfo *v_info)
   v_id = v_info->id;
   first_id = get_vertex_edge(v_id);
   if ( !valid_id(first_id) ) return 0.0; /* has no length */
-  a = get_coord(v_id);
+  a = pair_coord(v_id);
   lv = vertex_half_length(v_id);
 
   for ( i = 0 ; i < SDIM ; i++ ) temp[i] = 0.;
@@ -583,7 +583,7 @@ REAL knot_thickness_p_gradient(struct qinfo *v_info)
   { vertex_id eh_id = get_edge_headv(e_id);
     vertex_id et_id = get_edge_tailv(e_id);
     if ( v_id == eh_id || v_id == et_id ) continue; /* incident */
-    b = get_coord(eh_id); c = get_coord(et_id);
+    b = pair_coord(eh_id); c = pair_coord(et_id);
     thick += dradp(a,b,c,temp, get_edge_length(e_id));
   }     /* now temp is sum_e l(e)*d_v(rp(v,eh,et)) */
   for ( i = 0 ; i < SDIM ; i++ )
@@ -594,7 +594,7 @@ REAL knot_thickness_p_gradient(struct qinfo *v_info)
   { vertex_id v1_id = get_edge_headv(e_id);
     REAL dlen; /* derivative of total energy by length of this edge */
 
-    b = get_coord(v1_id);
+    b = pair_coord(v1_id);
     get_edge_side(e_id,side);
     len = get_edge_length(e_id);
 
@@ -605,7 +605,7 @@ REAL knot_thickness_p_gradient(struct qinfo *v_info)
     FOR_ALL_VERTICES(w_id)
     { REAL lw;
       if ( w_id == v_id || w_id == v1_id ) continue;
-      d = get_coord(w_id);
+      d = pair_coord(w_id);
       lw = vertex_half_length(w_id);
       dradp(a,b,d, v_info->grad[0], len*lw);
       dlen += radp(a,b,d)*lw;
@@ -631,7 +631,7 @@ REAL knot_thickness_p_gradient(struct qinfo *v_info)
 */
 
 REAL knot_energy(struct qinfo *v_info)
-{ REAL *x = get_coord(v_info->id);
+{ REAL *x = pair_coord(v_info->id);
   REAL energy = 0.0;  /* for this vertex */
   vertex_id v_id;  /* other vertex */
   int i;
@@ -641,7 +641,7 @@ REAL knot_energy(struct qinfo *v_info)
         *((REAL*)get_extra(v_info->id,charge_attr)) : 1.;
 
   FOR_ALL_VERTICES(v_id)
-  { REAL *y = get_coord(v_id);
+  { REAL *y = pair_coord(v_id);
     REAL charges;
     if ( v_id <= v_info->id ) continue; /* each pair once */
     charges = charge_attr >= 0 ? 
@@ -668,7 +668,7 @@ REAL knot_energy(struct qinfo *v_info)
 */
 
 REAL knot_energy_gradient(struct qinfo *v_info)
-{ REAL *x = get_coord(v_info->id);
+{ REAL *x = pair_coord(v_info->id);
   REAL energy = 0.0;  /* for this vertex */
   vertex_id v_id;
   int i;
@@ -678,7 +678,7 @@ REAL knot_energy_gradient(struct qinfo *v_info)
         *((REAL*)get_extra(v_info->id,charge_attr)) : 1.;
 
   FOR_ALL_VERTICES(v_id)
-  { REAL *y = get_coord(v_id);
+  { REAL *y = pair_coord(v_id);
     REAL charges;
     if ( equal_id(v_info->id,v_id) ) continue;
     charges = charge_attr >= 0 ? 
@@ -703,7 +703,7 @@ REAL knot_energy_gradient(struct qinfo *v_info)
 
 REAL knot_energy_hessian(struct qinfo *v_info)
 {
-  REAL *x = get_coord(v_info->id);
+  REAL *x = pair_coord(v_info->id);
   REAL energy = 0.0;  /* for this vertex */
   vertex_id w_id;
   int i,j;
@@ -722,7 +722,7 @@ REAL knot_energy_hessian(struct qinfo *v_info)
   for(i=0;i<SDIM;i++) for(j=0;j<SDIM;j++) hessvv[i][j]=0.;
 
   FOR_ALL_VERTICES(w_id)
-  { REAL *y = get_coord(w_id);
+  { REAL *y = pair_coord(w_id);
     REAL charges;
     if ( equal_id(v_info->id,w_id) ) continue;
     charges = charge_attr >= 0 ? 
@@ -782,13 +782,13 @@ void charge_gradient_init(
     FOR_ALL_VERTICES(u_id)
     {
       int i;
-      REAL *x = get_coord(u_id);
+      REAL *x = pair_coord(u_id);
       REAL *w = charge_grads+MAXCOORD*ordinal(u_id);
 
       for ( i = 0 ; i < SDIM ; i++ ) w[i] = 0.;
       FOR_ALL_VERTICES(v_id)
       {
-          REAL *y = get_coord(v_id);
+          REAL *y = pair_coord(v_id);
           REAL d[MAXCOORD];         /* difference vector */
           REAL rr;
 
@@ -812,7 +812,7 @@ void charge_gradient_init(
 
 REAL charge_gradient(struct qinfo *v_info)
 {
-  REAL *x = get_coord(v_info->id);
+  REAL *x = pair_coord(v_info->id);
   REAL *w = charge_grads+MAXCOORD*ordinal(v_info->id);
   REAL wx = SDIM_dot(w,x);
   return SDIM_dot(w,w) - wx*wx;
@@ -831,7 +831,7 @@ REAL charge_gradient(struct qinfo *v_info)
 */
 
 REAL charge_gradient_gradient(struct qinfo *v_info)
-{ REAL *xi = get_coord(v_info->id);
+{ REAL *xi = pair_coord(v_info->id);
   vertex_id v_id;
   int i;
   REAL d[MAXCOORD]; /* difference vector between vertices */
@@ -845,7 +845,7 @@ REAL charge_gradient_gradient(struct qinfo *v_info)
       v_info->grad[0][i] = -2*ddd*wi[i]; /* diagonal term in gradient */
   for ( i = 0 ; i < SDIM ; i++ )  yi[i] = wi[i] - ddd*xi[i];
   FOR_ALL_VERTICES(v_id)
-  { REAL *xj = get_coord(v_id);
+  { REAL *xj = pair_coord(v_id);
     if ( equal_id(v_info->id,v_id) ) continue;
     for ( i = 0 ; i < SDIM ; i++ ) d[i] = xi[i] - xj[i];
     rr = SDIM_dot(d,d);
@@ -903,7 +903,7 @@ struct method_instance *mi
 */
 
 REAL uniform_knot_energy(struct qinfo *v_info)
-{ REAL *x = get_coord(v_info->id);
+{ REAL *x = pair_coord(v_info->id);
   REAL energy = 0.0;  /* for this vertex */
   vertex_id v_id;  /* other vertex */
   int i;
@@ -914,7 +914,7 @@ REAL uniform_knot_energy(struct qinfo *v_info)
 
   ti = vertex_half_length(v_info->id);
   FOR_ALL_VERTICES(v_id)
-  { REAL *y = get_coord(v_id);
+  { REAL *y = pair_coord(v_id);
     if ( v_id <= v_info->id ) continue; /* each pair once */
       for ( i = 0 ; i < SDIM ; i++ ) d[i] = x[i] - y[i];
     rr = SDIM_dot(d,d);
@@ -937,7 +937,7 @@ static REAL uniform_potential(
   vertex_id v_id,
   REAL *grad  /* for return; NULL if not wanted */
 )
-{ REAL *x = get_coord(v_id);
+{ REAL *x = pair_coord(v_id);
   vertex_id w_id;
   REAL sum = 0.0;
   int i;
@@ -945,7 +945,7 @@ static REAL uniform_potential(
   if ( grad ) 
     for ( i = 0 ; i < SDIM ; i++ ) grad[i] = 0.0;
   FOR_ALL_VERTICES(w_id)
-  { REAL *y = get_coord(w_id);
+  { REAL *y = pair_coord(w_id);
     REAL d[MAXCOORD]; /* difference vector between vertices */
     REAL rr,p,term;
 
@@ -1177,9 +1177,9 @@ void facet_knot_energy_init(
   { int ordv = ordinal(v_id);
      REAL val;
      REAL ti = vertex_area_share(v_id);
-     x = get_coord(v_id);
+     x = pair_coord(v_id);
      FOR_ALL_VERTICES(vv_id)
-     { REAL *y = get_coord(vv_id);
+     { REAL *y = pair_coord(vv_id);
         int ordvv = ordinal(vv_id);
         if ( ordvv <= ordv ) continue;
         tj = vertex_area_share(vv_id);
@@ -1224,7 +1224,7 @@ REAL facet_knot_energy(struct qinfo *v_info)
 */
 
 REAL facet_knot_energy_gradient(struct qinfo *v_info)
-{ REAL *x = get_coord(v_info->id);
+{ REAL *x = pair_coord(v_info->id);
   vertex_id v_id;
   int i;
   REAL d[MAXCOORD]; /* difference vector between vertices */
@@ -1242,7 +1242,7 @@ REAL facet_knot_energy_gradient(struct qinfo *v_info)
   /* distant change part */
   for ( i = 0 ; i < SDIM ; i++ ) sum[i] = 0.0;
   FOR_ALL_VERTICES(v_id)
-  { REAL *y = get_coord(v_id);
+  { REAL *y = pair_coord(v_id);
 
     tj = vertex_area_share(v_id);
     for ( i = 0 ; i < SDIM ; i++ ) d[i] = x[i] - y[i];
@@ -1316,8 +1316,8 @@ void facet_knot_energy_fix_init(
      vv_id = get_edge_headv(e_id);
      ordv = ordinal(v_id);
      ordvv = ordinal(vv_id);
-     x = get_coord(v_id);
-     y = get_coord(vv_id);
+     x = pair_coord(v_id);
+     y = pair_coord(vv_id);
      ti = vertex_area_share(v_id);
      tj = vertex_area_share(vv_id);
      for ( i = 0 ; i < SDIM ; i++ ) d[i] = x[i] - y[i];
@@ -1360,7 +1360,7 @@ REAL facet_knot_energy_fix(struct qinfo *v_info)
 */
 
 REAL facet_knot_energy_fix_gradient(struct qinfo *v_info)
-{ REAL *x = get_coord(v_info->id);
+{ REAL *x = pair_coord(v_info->id);
   vertex_id v_id;
   int i;
   REAL d[MAXCOORD]; /* difference vector between vertices */
@@ -1384,7 +1384,7 @@ REAL facet_knot_energy_fix_gradient(struct qinfo *v_info)
   do
   { REAL *y;
     v_id = get_edge_headv(e_id);
-    y = get_coord(v_id);
+    y = pair_coord(v_id);
 
     tj = vertex_area_share(v_id);
     for ( i = 0 ; i < SDIM ; i++ ) d[i] = x[i] - y[i];
@@ -1461,7 +1461,7 @@ REAL xfacet_knot_energy(struct qinfo *v_info)
 */
 
 REAL xfacet_knot_energy_gradient(struct qinfo *v_info)
-{ REAL *x = get_coord(v_info->id);
+{ REAL *x = pair_coord(v_info->id);
   vertex_id v_id;
   int i;
   REAL d[MAXCOORD]; /* difference vector between vertices */
@@ -1482,7 +1482,7 @@ REAL xfacet_knot_energy_gradient(struct qinfo *v_info)
   /* distant change part */
   for ( i = 0 ; i < SDIM ; i++ ) sum[i] = 0.0;
   FOR_ALL_VERTICES(v_id)
-  { REAL *y = get_coord(v_id);
+  { REAL *y = pair_coord(v_id);
 
     tj = get_vertex_length_star(v_id);
     for ( i = 0 ; i < SDIM ; i++ ) d[i] = x[i] - y[i];
@@ -1558,14 +1558,14 @@ REAL buck_knot_energy(struct qinfo *v_info)
   int j;
 
   power = globals(exponent_param)->value.real;
-  x1 = get_coord(get_edge_tailv(e1));
-  x2 = get_coord(get_edge_headv(e1));
+  x1 = pair_coord(get_edge_tailv(e1));
+  x2 = pair_coord(get_edge_headv(e1));
   for ( j = 0 ; j < SDIM ; j++ ) dx[j] = x2[j] - x1[j];
   L1 = sqrt(SDIM_dot(dx,dx));
   FOR_ALL_EDGES(e2)
     { if ( e2 <= e1 ) continue; /* each pair once */
-      yy1 = get_coord(get_edge_tailv(e2));
-      y2 = get_coord(get_edge_headv(e2));
+      yy1 = pair_coord(get_edge_tailv(e2));
+      y2 = pair_coord(get_edge_headv(e2));
       for ( j = 0 ; j < SDIM ; j++ ) dx[j] = y2[j] - yy1[j];
       L2 = sqrt(SDIM_dot(dx,dx));
       for ( j = 0 ; j < SDIM ; j++ ) dx[j] = yy1[j] - x1[j];
@@ -1614,14 +1614,14 @@ REAL buck_knot_energy_gradient(struct qinfo *v_info)
   for ( i = 0 ; i < 2 ; i++ )
      for ( j = 0 ; j < SDIM ; j++ ) v_info->grad[i][j] = 0.0;
   power = globals(exponent_param)->value.real;
-  x1 = get_coord(get_edge_tailv(e1));
-  x2 = get_coord(get_edge_headv(e1));
+  x1 = pair_coord(get_edge_tailv(e1));
+  x2 = pair_coord(get_edge_headv(e1));
   for ( j = 0 ; j < SDIM ; j++ ) dL1[j] = x2[j] - x1[j];
   L1 = sqrt(SDIM_dot(dL1,dL1));
   FOR_ALL_EDGES(e2)
     { 
-      yy1 = get_coord(get_edge_tailv(e2));
-      y2 = get_coord(get_edge_headv(e2));
+      yy1 = pair_coord(get_edge_tailv(e2));
+      y2 = pair_coord(get_edge_headv(e2));
       for ( j = 0 ; j < SDIM ; j++ ) dL2[j] = y2[j] - yy1[j];
       L2 = sqrt(SDIM_dot(dL2,dL2));
       for ( j = 0 ; j < SDIM ; j++ ) dd1[j] = x1[j] - yy1[j];
@@ -1705,13 +1705,13 @@ void bi_surface_init(
     int vattr=0;
     REAL val;
     REAL ti = vertex_area_share(v_id);
-    x = get_coord(v_id);
+    x = pair_coord(v_id);
     if ( bi_surface_attr >= 0) 
       vattr = *(int*)get_extra(v_id,bi_surface_attr);
     FOR_ALL_VERTICES(vv_id)
     { 
       int vvattr;
-      REAL *y = get_coord(vv_id);
+      REAL *y = pair_coord(vv_id);
       int ordvv = ordinal(vv_id);
       if ( ordvv <= ordv ) continue;
       if ( bi_surface_attr >= 0) 
@@ -1761,7 +1761,7 @@ REAL bi_surface_energy(struct qinfo *v_info)
 
 REAL bi_surface_gradient(v_info)
 struct qinfo *v_info;
-{ REAL *x = get_coord(v_info->id);
+{ REAL *x = pair_coord(v_info->id);
   vertex_id v_id;
   int i;
   REAL d[MAXCOORD]; /* difference vector between vertices */
@@ -1780,7 +1780,7 @@ struct qinfo *v_info;
   /* distant change part */
   for ( i = 0 ; i < SDIM ; i++ ) sum[i] = 0.0;
   FOR_ALL_VERTICES(v_id)
-  { REAL *y = get_coord(v_id);
+  { REAL *y = pair_coord(v_id);
     REAL val;
 	REAL partials[MAXCOORD];
 

@@ -448,6 +448,13 @@ of other vertices needed.
          you could put them in, but they will not take into account
          the torus model.) 
 <p>
+         Methods that compare pairs of elements, such as <a href="quants.htm#knot_energy">knot_energy</a> and <a href="quants.htm#writhe">writhe</a>, see
+         the surface or curve unwrapped into ordinary space. In each connected part,
+         the vertex of lowest number stays where its coordinates are, and the rest is
+         laid out from there, so separate parts are as far apart as their coordinates
+         say. A part that goes around the torus cannot be unwrapped, and is refused
+         with an error. These methods ignore the wraps of other symmetry groups.
+<p>
          Volumes and volume constraints are available.  However,
          if the torus is completely partitioned into bodies of
          prescribed volume, then the volumes must add up to the

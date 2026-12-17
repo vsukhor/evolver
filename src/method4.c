@@ -28,10 +28,10 @@ REAL johndust_energy(struct qinfo *v_info)
   int i;
   REAL energy = 0.0;
   REAL d,r[MAXCOORD];
-  REAL *x = get_coord(v_info->id);
+  REAL *x = pair_coord(v_info->id);
 
   FOR_ALL_VERTICES(v_id)
-  { REAL *y = get_coord(v_id);
+  { REAL *y = pair_coord(v_id);
     if ( v_id <= v_info->id ) continue; /* each pair once */
     for ( i = 0 ; i < SDIM ; i++ ) r[i] = x[i] - y[i];
     d = sqrt(SDIM_dot(r,r));
@@ -52,7 +52,7 @@ REAL johndust_energy(struct qinfo *v_info)
 */
 
 REAL johndust_gradient(struct qinfo *v_info)
-{ REAL *x = get_coord(v_info->id);
+{ REAL *x = pair_coord(v_info->id);
   REAL energy = 0.0;  /* for this vertex */
   vertex_id v_id;
   int i;
@@ -62,7 +62,7 @@ REAL johndust_gradient(struct qinfo *v_info)
   for ( i = 0 ; i < SDIM ; i++ ) 
       v_info->grad[0][i] = 0.0; /* intialize gradient */
   FOR_ALL_VERTICES(v_id)
-  { REAL *y = get_coord(v_id);
+  { REAL *y = pair_coord(v_id);
     if ( equal_id(v_info->id,v_id) ) continue;
     for ( i = 0 ; i < SDIM ; i++ ) r[i] = x[i] - y[i];
     d = sqrt(SDIM_dot(r,r));

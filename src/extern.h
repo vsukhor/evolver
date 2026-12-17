@@ -2022,6 +2022,7 @@ struct sym_registry {
 #define ALLWRAPMASK 03737373737
 #define NEGWRAP    WRAPMASK
 #define WRAPNUM(x) ( (x)>(1<<(TWRAPBITS-2)) ? (x)-(1<<(TWRAPBITS-1)) : (x))
+extern REAL *unwrapped_x;  /* see unwrap_vertices() */
 
 /* for symmetry group "rotate" */
 extern int rotorder;

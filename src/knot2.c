@@ -45,15 +45,15 @@ REAL proj_knot_energy(struct qinfo *e_info)
   int j;
 
   power = globals(exponent_param)->value.real;
-  x1 = get_coord(get_edge_tailv(e1));
-  x2 = get_coord(get_edge_headv(e1));
+  x1 = pair_coord(get_edge_tailv(e1));
+  x2 = pair_coord(get_edge_headv(e1));
   for ( j = 0 ; j < SDIM ; j++ ) dx1[j] = x2[j] - x1[j];
   LL1 = SDIM_dot(dx1,dx1);
   L1 = sqrt(LL1);
   FOR_ALL_EDGES(e2)
     { if ( e2 <= e1 ) continue; /* each pair once */
-      yy1 = get_coord(get_edge_tailv(e2));
-      y2 = get_coord(get_edge_headv(e2));
+      yy1 = pair_coord(get_edge_tailv(e2));
+      y2 = pair_coord(get_edge_headv(e2));
       for ( j = 0 ; j < SDIM ; j++ ) dx2[j] = y2[j] - yy1[j];
       LL2 = SDIM_dot(dx2,dx2);
       L2 = sqrt(LL2);
@@ -103,15 +103,15 @@ REAL proj_knot_energy_gradient(struct qinfo *e_info)
   poww = power/2 - 1;  /* for derivative of cosine to the power */
   for ( i = 0 ; i < 2 ; i++ )
      for ( j = 0 ; j < SDIM ; j++ ) e_info->grad[i][j] = 0.0;
-  x1 = get_coord(get_edge_tailv(e1));
-  x2 = get_coord(get_edge_headv(e1));
+  x1 = pair_coord(get_edge_tailv(e1));
+  x2 = pair_coord(get_edge_headv(e1));
   for ( j = 0 ; j < SDIM ; j++ ) dx1[j] = x2[j] - x1[j];
   LL1 = SDIM_dot(dx1,dx1);
   L1 = sqrt(LL1);
   FOR_ALL_EDGES(e2)
     { if ( e2 == e1 ) continue;
-      yy1 = get_coord(get_edge_tailv(e2));
-      y2 = get_coord(get_edge_headv(e2));
+      yy1 = pair_coord(get_edge_tailv(e2));
+      y2 = pair_coord(get_edge_headv(e2));
       for ( j = 0 ; j < SDIM ; j++ ) dx2[j] = y2[j] - yy1[j];
       LL2 = SDIM_dot(dx2,dx2);
       L2 = sqrt(LL2);
@@ -316,14 +316,14 @@ REAL average_crossing(struct qinfo *e_info)
   REAL e1e2;
   int j;
 
-  x1 = get_coord(get_edge_tailv(e1));
-  x2 = get_coord(get_edge_headv(e1));
+  x1 = pair_coord(get_edge_tailv(e1));
+  x2 = pair_coord(get_edge_headv(e1));
   for ( j = 0 ; j < SDIM ; j++ ) dx1[j] = x2[j] - x1[j];
   LL1 = SDIM_dot(dx1,dx1);
   FOR_ALL_EDGES(e2)
     { if ( e2 <= e1 ) continue; /* each pair once */
-      yy1 = get_coord(get_edge_tailv(e2));
-      y2 = get_coord(get_edge_headv(e2));
+      yy1 = pair_coord(get_edge_tailv(e2));
+      y2 = pair_coord(get_edge_headv(e2));
       LL2 = dd = de1 = de2 = e1e2 = 0.0;
       for ( j = 0 ; j < SDIM ; j++ )
       {
@@ -706,16 +706,16 @@ REAL writhe(struct qinfo *e_info)
 
   e1t = get_edge_tailv(e1);
   e1h = get_edge_headv(e1);
-  x1 = get_coord(e1t);
-  x2 = get_coord(e1h);
+  x1 = pair_coord(e1t);
+  x2 = pair_coord(e1h);
   for ( j = 0 ; j < SDIM ; j++ ) dx1[j] = x2[j] - x1[j];
   FOR_ALL_EDGES(e2)
     { if ( e2 == e1 ) continue;  /* equal edges */
       e2t = get_edge_tailv(e2);
       e2h = get_edge_headv(e2);
       if (e2t==e1h || e2h==e1t) continue; /* adjacent edges */
-      yy1 = get_coord(e2t);
-      y2 = get_coord(e2h);
+      yy1 = pair_coord(e2t);
+      y2 = pair_coord(e2h);
       dd = 0.0;
       for ( j = 0 ; j < SDIM ; j++ )
       {
@@ -754,8 +754,8 @@ REAL writhe_gradient(struct qinfo *e_info)
 
   e1t = get_edge_tailv(e1);
   e1h = get_edge_headv(e1);
-  x1 = get_coord(e1t);
-  x2 = get_coord(e1h);
+  x1 = pair_coord(e1t);
+  x2 = pair_coord(e1h);
   for ( i = 0 ; i < 2 ; i++ )
      for ( j = 0 ; j < SDIM ; j++ ) e_info->grad[i][j] = 0.0;
   for ( j = 0 ; j < SDIM ; j++ ) dx1[j] = x2[j] - x1[j];
@@ -764,8 +764,8 @@ REAL writhe_gradient(struct qinfo *e_info)
       e2t = get_edge_tailv(e2);
       e2h = get_edge_headv(e2);
       if (e2t==e1h || e2h==e1t) continue; /* adjacent edges */
-      yy1 = get_coord(e2t);
-      y2 = get_coord(e2h);
+      yy1 = pair_coord(e2t);
+      y2 = pair_coord(e2h);
       dd = 0.0;
       for ( j = 0 ; j < SDIM ; j++ )
       {
@@ -839,16 +839,16 @@ REAL true_ax_wr(
   for ( i = 0 ; i < 4 ; i++ ) qq[i] = qr[i] = pr[i] = 0.0;
 
   e1t = get_edge_tailv(e1); e1h = get_edge_headv(e1);
-  a = get_coord(e1t);
-  b = get_coord(e1h);
+  a = pair_coord(e1t);
+  b = pair_coord(e1h);
 
   FOR_ALL_EDGES(e2)
     { if ( e2 <= e1 ) continue; /* each pair once */
       e2t = get_edge_tailv(e2);
       e2h = get_edge_headv(e2);
       if (e2t==e1h || e2h==e1t) continue; /* adjacent edges */
-      c = get_coord(e2t);
-      d = get_coord(e2h);
+      c = pair_coord(e2t);
+      d = pair_coord(e2h);
       for ( j = 0 ; j < SDIM ; j++ )
       {
             q[0][j] = d[j]-a[j]; q[1][j] = c[j]-a[j];
@@ -917,8 +917,8 @@ REAL true_writhe_gradient(struct qinfo *e_info)
 
   e1t = get_edge_tailv(e1);
   e1h = get_edge_headv(e1);
-  x1 = get_coord(e1t);
-  x2 = get_coord(e1h);
+  x1 = pair_coord(e1t);
+  x2 = pair_coord(e1h);
   for ( i = 0 ; i < 2 ; i++ )
      for ( j = 0 ; j < SDIM ; j++ ) e_info->grad[i][j] = 0.0;
   for ( j = 0 ; j < SDIM ; j++ ) dx1[j] = x2[j] - x1[j];
@@ -927,8 +927,8 @@ REAL true_writhe_gradient(struct qinfo *e_info)
       e2t = get_edge_tailv(e2);
       e2h = get_edge_headv(e2);
       if (e2t==e1h || e2h==e1t) continue; /* adjacent edges */
-      yy1 = get_coord(e2t);
-      y2 = get_coord(e2h);
+      yy1 = pair_coord(e2t);
+      y2 = pair_coord(e2h);
       dd = 0.0;
       for ( j = 0 ; j < SDIM ; j++ )
       {

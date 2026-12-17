@@ -47,15 +47,15 @@ REAL edge_edge_knot_energy(struct qinfo *e_info)
   REAL LL1,L1,LL2,L2,dd;
   int j;
 
-  x1 = get_coord(get_edge_tailv(e1));
-  x2 = get_coord(get_edge_headv(e1));
+  x1 = pair_coord(get_edge_tailv(e1));
+  x2 = pair_coord(get_edge_headv(e1));
   for ( j = 0 ; j < SDIM ; j++ ) dx1[j] = x2[j] - x1[j];
   LL1 = SDIM_dot(dx1,dx1);
   L1 = sqrt(LL1);
   FOR_ALL_EDGES(e2)
     { if ( e2 == e1 ) continue; /* skip self */
-      yy1 = get_coord(get_edge_tailv(e2));
-      y2 = get_coord(get_edge_headv(e2));
+      yy1 = pair_coord(get_edge_tailv(e2));
+      y2 = pair_coord(get_edge_headv(e2));
       LL2 = dd = 0.0;
       for ( j = 0 ; j < SDIM ; j++ )
       {
@@ -95,15 +95,15 @@ REAL edge_edge_knot_energy_gradient(struct qinfo *e_info)
 
   for ( i = 0 ; i < 2 ; i++ )
      for ( j = 0 ; j < SDIM ; j++ ) e_info->grad[i][j] = 0.0;
-  x1 = get_coord(get_edge_tailv(e1));
-  x2 = get_coord(get_edge_headv(e1));
+  x1 = pair_coord(get_edge_tailv(e1));
+  x2 = pair_coord(get_edge_headv(e1));
   for ( j = 0 ; j < SDIM ; j++ ) dx1[j] = x2[j] - x1[j];
   LL1 = SDIM_dot(dx1,dx1);
   L1 = sqrt(LL1);
   FOR_ALL_EDGES(e2)
     { if ( e2 == e1 ) continue; /* skip self */
-      yy1 = get_coord(get_edge_tailv(e2));
-      y2 = get_coord(get_edge_headv(e2));
+      yy1 = pair_coord(get_edge_tailv(e2));
+      y2 = pair_coord(get_edge_headv(e2));
       LL2 = dd = 0.0;
       for ( j = 0 ; j < SDIM ; j++ )
       {
@@ -198,16 +198,16 @@ REAL edge_min_knot_energy(struct qinfo *e_info)
   REAL vwvw, s,t;
   int j;
 
-  x1 = get_coord(get_edge_tailv(e1));
-  x2 = get_coord(get_edge_headv(e1));
+  x1 = pair_coord(get_edge_tailv(e1));
+  x2 = pair_coord(get_edge_headv(e1));
   for ( j = 0 ; j < SDIM ; j++ ) v[j] = x2[j] - x1[j];
   vv = SDIM_dot(v,v);
   FOR_ALL_EDGES(e2)
     { if ( e2 == e1 ) continue; /* skip self */
       if (get_edge_tailv(e2) == get_edge_headv(e1)
         || get_edge_tailv(e1) == get_edge_headv(e2)) continue; /* skip nhbrs */
-      yy1 = get_coord(get_edge_tailv(e2));
-      y2 = get_coord(get_edge_headv(e2));
+      yy1 = pair_coord(get_edge_tailv(e2));
+      y2 = pair_coord(get_edge_headv(e2));
       ww = vw = dv = dw = dd = 0.0;
       for ( j = 0 ; j < SDIM ; j++ )
       {
@@ -353,15 +353,15 @@ REAL circle_knot_energy(struct qinfo *e_info)
   REAL e1e2;
   int j;
 
-  x1 = get_coord(get_edge_tailv(e1));
-  x2 = get_coord(get_edge_headv(e1));
+  x1 = pair_coord(get_edge_tailv(e1));
+  x2 = pair_coord(get_edge_headv(e1));
   for ( j = 0 ; j < SDIM ; j++ ) dx1[j] = x2[j] - x1[j];
   LL1 = SDIM_dot(dx1,dx1);
   L1 = sqrt(LL1);
   FOR_ALL_EDGES(e2)
     { if ( e2 == e1 ) continue; 
-      yy1 = get_coord(get_edge_tailv(e2));
-      y2 = get_coord(get_edge_headv(e2));
+      yy1 = pair_coord(get_edge_tailv(e2));
+      y2 = pair_coord(get_edge_headv(e2));
       LL2 = dd = de1 = de2 = e1e2 = 0.0;
       for ( j = 0 ; j < SDIM ; j++ )
       {
@@ -406,15 +406,15 @@ REAL circle_knot_energy_gradient(struct qinfo *e_info)
 
   for ( i = 0 ; i < 2 ; i++ )
      for ( j = 0 ; j < SDIM ; j++ ) e_info->grad[i][j] = 0.0;
-  x1 = get_coord(get_edge_tailv(e1));
-  x2 = get_coord(get_edge_headv(e1));
+  x1 = pair_coord(get_edge_tailv(e1));
+  x2 = pair_coord(get_edge_headv(e1));
   for ( j = 0 ; j < SDIM ; j++ ) dx1[j] = x2[j] - x1[j];
   LL1 = SDIM_dot(dx1,dx1);
   L1 = sqrt(LL1);
   FOR_ALL_EDGES(e2)
     { if ( e2 == e1 ) continue; /* each pair once */
-      yy1 = get_coord(get_edge_tailv(e2));
-      y2 = get_coord(get_edge_headv(e2));
+      yy1 = pair_coord(get_edge_tailv(e2));
+      y2 = pair_coord(get_edge_headv(e2));
       LL2 = dd = de1 = de2 = e1e2 = 0.0;
       for ( j = 0 ; j < SDIM ; j++ )
       {
@@ -482,15 +482,15 @@ REAL sin_knot_energy(struct qinfo *e_info)
   REAL e1e2, L1L2, s, t;
   int j;
 
-  x1 = get_coord(get_edge_tailv(e1));
-  x2 = get_coord(get_edge_headv(e1));
+  x1 = pair_coord(get_edge_tailv(e1));
+  x2 = pair_coord(get_edge_headv(e1));
   for ( j = 0 ; j < SDIM ; j++ ) dx1[j] = x2[j] - x1[j];
   LL1 = SDIM_dot(dx1,dx1);
   L1 = sqrt(LL1);
   FOR_ALL_EDGES(e2)
     { if ( e2 <= e1 ) continue; /* each pair once */
-      yy1 = get_coord(get_edge_tailv(e2));
-      y2 = get_coord(get_edge_headv(e2));
+      yy1 = pair_coord(get_edge_tailv(e2));
+      y2 = pair_coord(get_edge_headv(e2));
       LL2 = dd = de1 = de2 = e1e2 = 0.0;
       for ( j = 0 ; j < SDIM ; j++ )
       {
@@ -536,15 +536,15 @@ REAL sin_knot_energy_gradient(struct qinfo *e_info)
 
   for ( i = 0 ; i < 2 ; i++ )
      for ( j = 0 ; j < SDIM ; j++ ) e_info->grad[i][j] = 0.0;
-  x1 = get_coord(get_edge_tailv(e1));
-  x2 = get_coord(get_edge_headv(e1));
+  x1 = pair_coord(get_edge_tailv(e1));
+  x2 = pair_coord(get_edge_headv(e1));
   for ( j = 0 ; j < SDIM ; j++ ) dx1[j] = x2[j] - x1[j];
   LL1 = SDIM_dot(dx1,dx1);
   L1 = sqrt(LL1);
   FOR_ALL_EDGES(e2)
     { if ( e2 == e1 ) continue; /* each ordered pair once */
-      yy1 = get_coord(get_edge_tailv(e2));
-      y2 = get_coord(get_edge_headv(e2));
+      yy1 = pair_coord(get_edge_tailv(e2));
+      y2 = pair_coord(get_edge_headv(e2));
       LL2 = dd = de1 = de2 = e1e2 = 0.0;
       for ( j = 0 ; j < SDIM ; j++ )
       {
@@ -654,7 +654,7 @@ REAL sphere_knot_energy(struct qinfo *f_info)
   fe = get_facet_fe(f1);
   for ( j = 0 ; j < FACET_VERTS ; j++ )
     { v[j] = get_fe_tailv(fe);
-      x[j] = get_coord(v[j]);
+      x[j] = pair_coord(v[j]);
       fe = get_next_edge(fe);
     }
 
@@ -672,7 +672,7 @@ REAL sphere_knot_energy(struct qinfo *f_info)
       fe = get_facet_fe(f2);
       for ( j = 0 ; j < FACET_VERTS ; j++ )
         { w[j] = get_fe_tailv(fe);
-          y[j] = get_coord(w[j]);
+          y[j] = pair_coord(w[j]);
           fe = get_next_edge(fe);
         }
       t1t1=t1t2=t2t2=rr2=rs1=rs2=t1r=t1s1=t1s2=t2r=t2s1=t2s2=0.0;
@@ -739,7 +739,7 @@ REAL sphere_knot_energy_gradient(struct qinfo *f_info)
   fe = get_facet_fe(f1);
   for ( j = 0 ; j < FACET_VERTS ; j++ )
     { v[j] = get_fe_tailv(fe);
-      x[j] = get_coord(v[j]);
+      x[j] = pair_coord(v[j]);
       fe = get_next_edge(fe);
     }
 
@@ -761,7 +761,7 @@ REAL sphere_knot_energy_gradient(struct qinfo *f_info)
       fe = get_facet_fe(f2);
       for ( j = 0 ; j < FACET_VERTS ; j++ )
         { w[j] = get_fe_tailv(fe);
-          y[j] = get_coord(w[j]);
+          y[j] = pair_coord(w[j]);
           fe = get_next_edge(fe);
         }
       t1t1=t1t2=t2t2=rr2=rs1=rs2=t1r=t1s1=t1s2=t2r=t2s1=t2s2=0.0;

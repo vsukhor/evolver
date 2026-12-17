@@ -503,6 +503,9 @@ fe_id = feptr(fe_id)->forechain) \
 
 #define get_coord(v_id)  VREAL((v_id),V_COORD_ATTR)
 #define get_oldcoord(v_id)  VREAL((v_id),V_OLDCOORD_ATTR)
+/* for methods that compare pairs of elements; see unwrap_vertices() */
+#define pair_coord(v_id)  (unwrapped_x ? unwrapped_x + MAXCOORD*ordinal(v_id) \
+                               : get_coord(v_id))
 #define get_param(v_id)  VREAL((v_id),V_PARAM_ATTR)
 #define get_boundary(v_id)        (V_BOUNDARY_ATTR ?\
                      web.boundaries+*VINT(v_id,V_BOUNDARY_ATTR) : NULL)

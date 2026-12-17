@@ -753,6 +753,8 @@ void body_dump (body_id,FILE *);
 WRAPTYPE torus_inverse (WRAPTYPE);
 WRAPTYPE torus_compose (WRAPTYPE,WRAPTYPE);
 void torus_wrap (REAL *,REAL *,WRAPTYPE);
+void unwrap_vertices (void);
+void check_unwrapped (char *);
 void torus_form_pullback (REAL *,REAL *,REAL *,WRAPTYPE);
 WRAPTYPE group_inverse (WRAPTYPE);
 WRAPTYPE group_compose (WRAPTYPE,WRAPTYPE);

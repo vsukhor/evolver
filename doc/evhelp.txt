@@ -15509,6 +15509,13 @@ A few features are not available with the torus model, such as gravity and
 the simplex model. (Actually, you could put them in, but they will not take
 into account the torus model.)
 
+Methods that compare pairs of elements, such as knot_energy and writhe, see
+the surface or curve unwrapped into ordinary space. In each connected part, 
+the vertex of lowest number stays where its coordinates are, and the rest is
+laid out from there, so separate parts are as far apart as their coordinates 
+say. A part that goes around the torus cannot be unwrapped, and is refused 
+with an error. These methods ignore the wraps of other symmetry groups.
+
 Volumes and volume constraints are available. However, if the torus is
 completely partitioned into bodies of prescribed volume, then the volumes
 must add up to the volume of the unit cell and the TORUS_FILLED keyword

@@ -13,16 +13,6 @@ These were found by checking every quantity method in two ways: that its forces 
 slope of its energy, and that a surface has the same value on a torus as in ordinary space.
 None of them gives a message unless it says so.
 
-### Wrong values on a torus where the surface crosses the edge of the cell
-
-- `simplex_k_vector_integral`, when used outside the simplex model
-- every method that compares pairs of elements: `knot_energy` and the other `..._knot_energy`
-  methods, `johndust`, `writhe`, `true_writhe`, `average_crossings`,
-  `true_average_crossings`, and the `knot_thickness` methods. `buck_knot_energy` can stop with
-  ERROR 1543.
-
-**Workaround:** place the surface so that it does not cross the edge of the cell.
-
 ### `circular_arc_length` ignores the third coordinate
 
 In the quadratic model it uses only x and y, though the manual allows any dimension.
@@ -33,6 +23,8 @@ In the quadratic model it uses only x and y, though the manual allows any dimens
 
 - `levine_energy` gave `nan` on a closed test surface. It is not in the manual, so it may
   need something that was not set up.
+- `sq_mean_curvature` in two dimensions gave `nan` on some runs and different numbers on
+  others, for the same flat sheet.
 - The checks did not cover simplex models, `gap_energy`, `carter_energy`, `ackerman`,
   `bouzidi`, or the elastic methods that need five dimensions.
 
@@ -57,6 +49,10 @@ In the quadratic model it uses only x and y, though the manual allows any dimens
   another method.
 - **`knot_local_thickness` needs two edges at a vertex.** It is `nan` at open ends, and uses
   only two of the edges at a branch. Its total is `nan` for a curve with open ends.
+- **Methods that compare pairs of elements cannot be used for a curve or surface that goes
+  around a torus.** Examples are `knot_energy`, `writhe` and `knot_thickness`. Their value is
+  for the shape in ordinary space, and such a shape has none. The datafile is refused with
+  ERROR 6115. With symmetry groups other than the torus, these methods ignore the wraps.
 - **`approximate_curvature` needs much smaller steps** than the default mode, as the
   manual explains. Let Evolver choose the scale; a fixed one such as `m 0.02` can make the
   surface blow up.
@@ -150,7 +146,8 @@ In the quadratic model it uses only x and y, though the manual allows any dimens
 | `knot_thickness_p` had the same fault | `011d449` |
 | `knot_thickness_p2` had the same fault, was `nan` for curves with open ends, and used only two of the edges at a branch. It now uses all pairs of edges, and nothing at an open end. **Its values are now different** for curves with branches | `704b71e` |
 | `knot_thickness2` was also `nan` for curves with open ends, and also used only two of the edges at a branch. **Its values are now different** for curves with branches | `fc588b4` |
-| `ddd_gamma_sq` gave wrong values and forces on a torus where the curve crosses the edge of the cell (41.3 instead of 193.7 on a test curve) | "Give ddd_gamma_sq the wraps of neighboring edges" |
+| `ddd_gamma_sq` gave wrong values and forces on a torus where the curve crosses the edge of the cell (41.3 instead of 193.7 on a test curve) | `d18a0a3` |
+| Methods that compare pairs of elements gave wrong values and forces on a torus where the surface crosses the edge of the cell: `knot_energy` and the other `..._knot_energy` methods, `bi_surface`, `johndust`, `charge_gradient`, `writhe`, `true_writhe`, `average_crossings`, `true_average_crossings` and the `knot_thickness` methods. `buck_knot_energy` could stop with ERROR 1543 | "Unwrap the torus for methods that compare pairs" |
 | `g` in squared gradient mode searched in the wrong direction, so the squared gradient could go up instead of down | `1fa26e8` |
 | `full_gravity_method` always gave 0, so it added no gravity to the energy. It now gives the same value as built-in gravity | `82c37e8` |
 | `stability_test` could print wrong ratios, with no message, on surfaces with fixed or constrained vertices (1.0 instead of 4.53 on `quadm.fe`) | `0ed54de` |

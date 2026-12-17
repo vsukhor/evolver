@@ -1998,8 +1998,37 @@ def torus_pairs_case(exe, method, kind, shape, setup="", args=()):
     return runs[1]
 
 
+def torus_around_case(exe):
+    """A curve that goes around a torus has no shape in space, so methods that compare pairs of
+    elements must refuse it."""
+    points, edges, _, model = torus_shape("closed")
+    runs = []
+    with tempfile.TemporaryDirectory(prefix="evmodel_") as tmp:
+        path = Path(tmp) / "around.fe"
+        for method in ("edge_length", "knot_energy"):
+            torus_file(path, f"{model}space_dimension 3\nquantity pr info_only method {method} global\n",
+                       points, edges, around=(1,))
+            runs.append(evolver(exe, path, 'printf "@@ST end %g\\n",pr.value\n'))
+    yield "survives", all(r.ended or "ERROR 6115" in r.out for r in runs), runs[1].why()
+    yield "other_methods", runs[0].state("end") is not None and "ERROR" not in runs[0].out, runs[0].why()
+    yield "refused", "ERROR 6115" in runs[1].out, "no ERROR 6115"
+    return runs[1]
+
+
 NO_FORCES = {"edge_min_knot_energy", "average_crossings", "knot_thickness", "knot_thickness2",
              "knot_local_thickness", "true_writhe", "true_average_crossings"}
+TORUS_PAIRS = {  # methods that compare pairs of elements
+    "closed": {"vertex": """knot_energy uniform_knot_energy knot_thickness_0 knot_thickness
+                   knot_thickness_p knot_thickness_p2 knot_thickness2 knot_local_thickness""",
+               "edge": """edge_min_knot_energy edge_knot_energy buck_knot_energy proj_knot_energy
+                   sin_knot_energy circle_knot_energy writhe average_crossings true_writhe
+                   true_average_crossings"""},
+    "link": {"vertex": "knot_energy knot_thickness_0", "edge": "edge_knot_energy writhe"},
+    "closed_surface": {"vertex": "knot_energy facet_knot_energy facet_knot_energy_fix bi_surface"},
+    "apart_surface": {"vertex": "facet_knot_energy", "facet": "sphere_knot_energy"},
+}
+
+
 def facet_knot_value_case(exe):
     """facet_knot_energy must be the sum over pairs of a third of the areas around each
     vertex, over the distance to the power surface_knot_power."""
@@ -2455,6 +2484,17 @@ def recovery_cases():
                lambda exe, n=order: simplex_constraint_case(exe, n))
     yield ("recovery/torus_wires/ddd_gamma_sq",
            lambda exe: torus_pairs_case(exe, "ddd_gamma_sq", "edge", "closed"))
+    for shape, kinds in TORUS_PAIRS.items():
+        for kind, methods in kinds.items():
+            for a in ((m, kind, shape) for m in methods.split()):
+                yield (f"recovery/torus_pairs/{a[0]}_{shape}",
+                       lambda exe, a=a: torus_pairs_case(exe, *a))
+    for setup in ("quadratic", "lagrange 3", "lagrange 4", "r", "r 2"):
+        for shape in ("closed", "closed_surface"):
+            yield (f"recovery/torus_pairs/knot_energy_{shape}_{setup.replace(' ', '_')}",
+                   lambda exe, a=(shape, setup + "\n"):
+                       torus_pairs_case(exe, "knot_energy", "vertex", *a))
+    yield "recovery/torus_pairs/around", torus_around_case
     for curve in KNOT_CURVES:
         yield (f"recovery/knot_forces_uniform_{curve}",
                lambda exe, c=curve: knot_forces_case(exe, "uniform_knot_energy", c))
@@ -2772,6 +2812,10 @@ def threads_cases(counts, repeats):
         yield (f"threads/plane_quadratic_{name}",
                lambda exe, f=f"plane_{name}.fe": plane_quadratic_case(exe, f, ["-p4"]))
     yield "threads/sq_torsion", lambda exe: sq_torsion_case(exe, "torsion_torus.fe", ["-p4"])
+    for a in (("knot_energy", "vertex", "closed"), ("writhe", "edge", "link"),
+              ("facet_knot_energy", "vertex", "apart_surface")):
+        yield (f"threads/torus_pairs/{a[0]}",
+               lambda exe, a=a: torus_pairs_case(exe, *a, args=["-p4"]))
     yield ("threads/string_facet",
            lambda exe: string_facet_case(exe, "", args=[f"-p{max(counts)}"]))
     for (fixture, ops), methods in METHODS.items():

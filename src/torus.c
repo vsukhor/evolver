@@ -135,6 +135,180 @@ WRAPTYPE torus_inverse(WRAPTYPE wrap  /* the element invert */)
 {
   return ((~ALLWRAPMASK)-wrap) & ALLWRAPMASK;
 }
+
+/********************************************************************
+*
+*  Coordinates for methods that compare pairs of elements.  Two elements 
+*  that are not neighbors have no wrap between them, so these methods 
+*  need the surface laid out in ordinary space.
+*/
+
+REAL *unwrapped_x;           /* MAXCOORD for each vertex ordinal, or NULL if not
+                                torus, for pair_coord() */
+static edge_id unwrap_bad;   /* edge that closes a path around the torus */
+static REAL *unwrap_coords;  /* space for unwrapped_x */
+static int *unwrap_parent;   /* vertex ordinal linked to; own one for root */
+static int *unwrap_shift;    /* periods to add, relative to parent */
+static int unwrap_max;       /* number of vertices there is space for */
+
+/********************************************************************
+*
+*  function: unwrap_root()
+*
+*  purpose:  find the root vertex of the connected part of a vertex, and the 
+*            number of periods to add to the vertex to be next to it.
+*/
+static int unwrap_root(
+  int v,       /* vertex ordinal */
+  int *shift   /* SDIM numbers, for return */
+)
+{ int i;
+
+  for ( i = 0 ; i < SDIM ; i++ ) shift[i] = 0;
+  while ( unwrap_parent[v] != v )
+  { int p = unwrap_parent[v];
+    /* shorten path for next time; the shift of a root is always 0 */
+    for ( i = 0 ; i < SDIM ; i++ )
+    { unwrap_shift[SDIM*v+i] += unwrap_shift[SDIM*p+i];
+      shift[i] += unwrap_shift[SDIM*v+i];
+    }
+    v = unwrap_parent[v] = unwrap_parent[p];
+  }
+  return v;
+} // end unwrap_root()
+
+/********************************************************************
+*
+*  function: unwrap_link()
+*
+*  purpose:  record that two vertices are connected.
+*
+*  return:   0 if they already were connected in a way that differs by 
+*            some periods, 1 otherwise.
+*/
+static int unwrap_link(
+  vertex_id tail,
+  vertex_id head,
+  WRAPTYPE wrap   /* of head */
+)
+{ int tshift[MAXCOORD],hshift[MAXCOORD];
+  int troot = unwrap_root(ordinal(tail),tshift);
+  int hroot = unwrap_root(ordinal(head),hshift);
+  int i;
+
+  for ( i = 0 ; i < SDIM ; i++, wrap >>= TWRAPBITS )
+    tshift[i] += WRAPNUM(wrap & WRAPMASK) - hshift[i];
+  if ( troot == hroot )
+  { for ( i = 0 ; i < SDIM ; i++ )
+      if ( tshift[i] != 0 ) return 0;
+  }
+  else if ( troot < hroot )
+  { unwrap_parent[hroot] = troot;
+    for ( i = 0 ; i < SDIM ; i++ ) unwrap_shift[SDIM*hroot+i] = tshift[i];
+  }
+  else
+  { unwrap_parent[troot] = hroot;
+    for ( i = 0 ; i < SDIM ; i++ ) unwrap_shift[SDIM*troot+i] = -tshift[i];
+  }
+  return 1;
+} // end unwrap_link()
+
+/********************************************************************
+*
+*  function: unwrap_vertices()
+*
+*  purpose:  In torus model, find coordinates of all vertices with the
+*            surface unwrapped into ordinary space, for pair_coord(). In each 
+*            connected part, the vertex of lowest number stays in place.
+*            A part that goes around the torus cannot be unwrapped, which
+*            is left to check_unwrapped() to report.
+*            To be called again whenever vertices may have moved.
+*/
+void unwrap_vertices(void)
+{ edge_id e_id;
+  facet_id f_id;
+  vertex_id v_id;
+  int i,j,k;
+  int n = web.skel[VERTEX].max_ord + 1;
+
+  unwrap_bad = NULLID;
+  if ( !web.symmetry_flag || (sym_wrap != torus_wrap) 
+         || (web.representation == SIMPLEX) )
+  { unwrapped_x = NULL;
+    return;
+  }
+
+  if ( n > unwrap_max )
+  { if ( unwrap_coords )
+    { myfree((char*)unwrap_coords);
+      myfree((char*)unwrap_parent);
+      myfree((char*)unwrap_shift);
+    }
+    unwrap_max = n + n/4;
+    unwrap_coords = (REAL*)mycalloc(unwrap_max,MAXCOORD*sizeof(REAL));
+    unwrap_parent = (int*)mycalloc(unwrap_max,sizeof(int));
+    unwrap_shift = (int*)mycalloc(unwrap_max,MAXCOORD*sizeof(int));
+  }
+  for ( i = 0 ; i < n ; i++ ) unwrap_parent[i] = i;
+  for ( i = 0 ; i < n*SDIM ; i++ ) unwrap_shift[i] = 0;
+
+  FOR_ALL_EDGES(e_id)
+  { vertex_id tail = get_edge_tailv(e_id);
+
+    if ( !unwrap_link(tail,get_edge_headv(e_id),get_edge_wrap(e_id)) 
+            && !valid_id(unwrap_bad) )
+      unwrap_bad = e_id;
+    /* vertices inside edges are next to the tail */
+    if ( web.modeltype == QUADRATIC )
+      unwrap_link(tail,get_edge_midv(e_id),0);
+    else if ( web.modeltype == LAGRANGE )
+    { vertex_id *v = get_edge_vertices(e_id);
+      for ( k = 1 ; k < web.skel[EDGE].ctrlpts-1 ; k++ )
+        unwrap_link(tail,v[k],0);
+    }
+  }
+  if ( web.modeltype == LAGRANGE )
+    FOR_ALL_FACETS(f_id)
+    { vertex_id *v = get_facet_vertices(f_id);
+      for ( k = 0 ; k < web.skel[FACET].ctrlpts ; k++ )
+        if ( get_vattr(v[k]) & Q_MIDFACET )
+          unwrap_link(v[0],v[k],0);
+    }
+
+  FOR_ALL_VERTICES(v_id)
+  { int shift[MAXCOORD];
+    REAL *x = get_coord(v_id);
+    REAL *y = unwrap_coords + MAXCOORD*ordinal(v_id);
+
+    unwrap_root(ordinal(v_id),shift);
+    for ( j = 0 ; j < SDIM ; j++ )
+    { REAL sum = x[j];
+      for ( i = 0 ; i < SDIM ; i++ )
+        if ( shift[i] ) sum += shift[i]*web.torus_period[i][j];
+      y[j] = sum;
+    }
+    /* some methods use three coordinates even in the plane */
+    for ( ; j < MAXCOORD ; j++ ) y[j] = 0.0;
+  }
+  unwrapped_x = unwrap_coords;
+} // end unwrap_vertices()
+
+/********************************************************************
+*
+*  function: check_unwrapped()
+*
+*  purpose:  Error if unwrap_vertices() found a part of the surface that
+*            goes around the torus.
+*/
+void check_unwrapped(char *name  /* of method */)
+{
+  if ( unwrapped_x && valid_id(unwrap_bad) )
+  { sprintf(errmsg,
+"Method %s compares distant elements, so it cannot be used for a surface or\ncurve that goes around the torus, as the part with edge %s does.\n",
+      name,ELNAME(unwrap_bad));
+    kb_error(6115,errmsg,RECOVERABLE);
+  }
+} // end check_unwrapped()
   
 
 /*********************************************************************

@@ -149,6 +149,7 @@ struct gen_quant_method {
 /* flags bit for orientability */
 #define ORIENTABLE_METHOD 0x10000
 #define LINEAR_ONLY_METHOD 0x20000  /* refused in other models */
+#define PAIRS_METHOD 0x100000  /* compares pairs of elements, using pair_coord() */
 /*#define TORUS_MODULO_MUNGE 0x40000 also used in flags */
 
 /* bits for spec_flags */

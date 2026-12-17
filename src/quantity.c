@@ -245,11 +245,11 @@ struct gen_quant_method basic_gen_methods[] =
       SVK_energy, SVK_gradient,SVK_hessian,NULL},
   {"neo_hookean",FACET,NEED_SIDE,NOSPEC,Neo_Hookean_init,
       Neo_Hookean_energy, Neo_Hookean_gradient,Neo_Hookean_hessian,NULL},
-  {"knot_energy",VERTEX,0,NOSPEC,knot_power_init,knot_energy,
+  {"knot_energy",VERTEX,PAIRS_METHOD,NOSPEC,knot_power_init,knot_energy,
       knot_energy_gradient,knot_energy_hessian,NULL},
-  {"charge_gradient",VERTEX,0,NOSPEC,charge_gradient_init,charge_gradient,
+  {"charge_gradient",VERTEX,PAIRS_METHOD,NOSPEC,charge_gradient_init,charge_gradient,
       charge_gradient_gradient,null_q_hess,NULL},
-  {"uniform_knot_energy",VERTEX,LINEAR_ONLY_METHOD,NOSPEC,uniform_knot_energy_init,
+  {"uniform_knot_energy",VERTEX,LINEAR_ONLY_METHOD|PAIRS_METHOD,NOSPEC,uniform_knot_energy_init,
       uniform_knot_energy, uniform_knot_energy_gradient,null_q_hess,NULL},
   {"uniform_knot_energy_normalizer",VERTEX,LINEAR_ONLY_METHOD,NOSPEC,knot_power_init,
       uniform_normalization, null_q_grad, null_q_hess,NULL},
@@ -261,50 +261,50 @@ struct gen_quant_method basic_gen_methods[] =
       edge_normalization, null_q_grad, null_q_hess,NULL},
   {"simon_knot_energy_normalizer",EDGE,LINEAR_ONLY_METHOD,NOSPEC,knot_power_init,
       simon_normalization, null_q_grad, null_q_hess,NULL},
-  {"edge_min_knot_energy",EDGE,LINEAR_ONLY_METHOD,NOSPEC,knot_power_init,
+  {"edge_min_knot_energy",EDGE,LINEAR_ONLY_METHOD|PAIRS_METHOD,NOSPEC,knot_power_init,
       edge_min_knot_energy, null_q_grad, null_q_hess,NULL},
-  {"edge_knot_energy",EDGE,LINEAR_ONLY_METHOD,NOSPEC,knot_power_init,
+  {"edge_knot_energy",EDGE,LINEAR_ONLY_METHOD|PAIRS_METHOD,NOSPEC,knot_power_init,
       edge_edge_knot_energy, edge_edge_knot_energy_gradient,null_q_hess,NULL},
-  {"edge_edge_knot_energy",EDGE,LINEAR_ONLY_METHOD,NOSPEC,knot_power_init,
+  {"edge_edge_knot_energy",EDGE,LINEAR_ONLY_METHOD|PAIRS_METHOD,NOSPEC,knot_power_init,
       edge_edge_knot_energy, edge_edge_knot_energy_gradient,null_q_hess,NULL},
-  {"facet_knot_energy",VERTEX,LINEAR_ONLY_METHOD,NOSPEC,facet_knot_energy_init,
+  {"facet_knot_energy",VERTEX,LINEAR_ONLY_METHOD|PAIRS_METHOD,NOSPEC,facet_knot_energy_init,
       facet_knot_energy, facet_knot_energy_gradient,null_q_hess,NULL},
-  {"facet_knot_energy_fix",VERTEX,LINEAR_ONLY_METHOD,NOSPEC,facet_knot_energy_fix_init,
+  {"facet_knot_energy_fix",VERTEX,LINEAR_ONLY_METHOD|PAIRS_METHOD,NOSPEC,facet_knot_energy_fix_init,
       facet_knot_energy_fix, facet_knot_energy_fix_gradient,null_q_hess,NULL},
-  {"bi_surface",VERTEX,LINEAR_ONLY_METHOD,SPEC_SCALAR,bi_surface_init,
+  {"bi_surface",VERTEX,LINEAR_ONLY_METHOD|PAIRS_METHOD,SPEC_SCALAR,bi_surface_init,
       bi_surface_energy, bi_surface_gradient,null_q_hess,NULL},
-  {"buck_knot_energy",EDGE,LINEAR_ONLY_METHOD,NOSPEC,knot_power_init,
+  {"buck_knot_energy",EDGE,LINEAR_ONLY_METHOD|PAIRS_METHOD,NOSPEC,knot_power_init,
       buck_knot_energy, buck_knot_energy_gradient,null_q_hess,NULL},
-  {"proj_knot_energy",EDGE,LINEAR_ONLY_METHOD,NOSPEC,knot_power_init,
+  {"proj_knot_energy",EDGE,LINEAR_ONLY_METHOD|PAIRS_METHOD,NOSPEC,knot_power_init,
       proj_knot_energy, proj_knot_energy_gradient,null_q_hess,NULL},
-  {"sin_knot_energy",EDGE,LINEAR_ONLY_METHOD,NOSPEC,NULL,
+  {"sin_knot_energy",EDGE,LINEAR_ONLY_METHOD|PAIRS_METHOD,NOSPEC,NULL,
       sin_knot_energy, sin_knot_energy_gradient,null_q_hess,NULL},
-  {"circle_knot_energy",EDGE,LINEAR_ONLY_METHOD,NOSPEC,NULL,
+  {"circle_knot_energy",EDGE,LINEAR_ONLY_METHOD|PAIRS_METHOD,NOSPEC,NULL,
       circle_knot_energy, circle_knot_energy_gradient,null_q_hess,NULL},
   {"twist",EDGE,LINEAR_ONLY_METHOD,NOSPEC,writhe_init, twist, null_q_grad, null_q_hess,NULL},
-  {"writhe",EDGE,LINEAR_ONLY_METHOD,NOSPEC,writhe_init, writhe, writhe_gradient,null_q_hess,NULL},
-  {"average_crossings",EDGE,LINEAR_ONLY_METHOD,NOSPEC, NULL,
+  {"writhe",EDGE,LINEAR_ONLY_METHOD|PAIRS_METHOD,NOSPEC,writhe_init, writhe, writhe_gradient,null_q_hess,NULL},
+  {"average_crossings",EDGE,LINEAR_ONLY_METHOD|PAIRS_METHOD,NOSPEC, NULL,
       average_crossing,null_q_grad,null_q_hess,NULL},
-  {"sphere_knot_energy",FACET,LINEAR_ONLY_METHOD,NOSPEC,sphere_knot_energy_init,
+  {"sphere_knot_energy",FACET,LINEAR_ONLY_METHOD|PAIRS_METHOD,NOSPEC,sphere_knot_energy_init,
       sphere_knot_energy, sphere_knot_energy_gradient,null_q_hess,NULL},
-  {"knot_thickness_0",VERTEX,LINEAR_ONLY_METHOD,NOSPEC, knot_power_init,knot_thickness_0,
+  {"knot_thickness_0",VERTEX,LINEAR_ONLY_METHOD|PAIRS_METHOD,NOSPEC, knot_power_init,knot_thickness_0,
          knot_thickness_0_gradient, null_q_hess,NULL},
-  {"knot_thickness",VERTEX,LINEAR_ONLY_METHOD,NOSPEC, NULL,knot_thickness,
+  {"knot_thickness",VERTEX,LINEAR_ONLY_METHOD|PAIRS_METHOD,NOSPEC, NULL,knot_thickness,
          null_q_grad, null_q_hess,NULL},
-  {"knot_thickness_p",VERTEX,LINEAR_ONLY_METHOD,NOSPEC, uniform_knot_energy_init,
+  {"knot_thickness_p",VERTEX,LINEAR_ONLY_METHOD|PAIRS_METHOD,NOSPEC, uniform_knot_energy_init,
         knot_thickness_p, knot_thickness_p_gradient, null_q_hess,NULL},
-  {"knot_thickness_p2",VERTEX,LINEAR_ONLY_METHOD,NOSPEC, uniform_knot_energy_init,
+  {"knot_thickness_p2",VERTEX,LINEAR_ONLY_METHOD|PAIRS_METHOD,NOSPEC, uniform_knot_energy_init,
      knot_thickness_p2, knot_thickness_p2_gradient, null_q_hess,NULL},
-  {"knot_thickness2",VERTEX,LINEAR_ONLY_METHOD,NOSPEC, NULL, knot_thickness2,
+  {"knot_thickness2",VERTEX,LINEAR_ONLY_METHOD|PAIRS_METHOD,NOSPEC, NULL, knot_thickness2,
      null_q_grad, null_q_hess,NULL},
-  {"knot_local_thickness",VERTEX,LINEAR_ONLY_METHOD,NOSPEC, NULL, knot_local_thickness,
+  {"knot_local_thickness",VERTEX,LINEAR_ONLY_METHOD|PAIRS_METHOD,NOSPEC, NULL, knot_local_thickness,
      null_q_grad, null_q_hess,NULL},
   {"curvature_function",VERTEX,LINEAR_ONLY_METHOD,NOSPEC,curvature_forces_init,
       curvature_forces_energy, curvature_forces,null_q_hess,NULL},
-  {"johndust",VERTEX,0,NOSPEC,NULL,johndust_energy,
+  {"johndust",VERTEX,PAIRS_METHOD,NOSPEC,NULL,johndust_energy,
       johndust_gradient,null_q_hess,NULL},
-  {"true_writhe",EDGE,LINEAR_ONLY_METHOD,NOSPEC,writhe_init, true_writhe, null_q_grad,null_q_hess,NULL},
-  {"true_average_crossings",EDGE,LINEAR_ONLY_METHOD,NOSPEC, NULL,
+  {"true_writhe",EDGE,LINEAR_ONLY_METHOD|PAIRS_METHOD,NOSPEC,writhe_init, true_writhe, null_q_grad,null_q_hess,NULL},
+  {"true_average_crossings",EDGE,LINEAR_ONLY_METHOD|PAIRS_METHOD,NOSPEC, NULL,
       true_average_crossing,null_q_grad,null_q_hess,NULL},
   {"mughal_far_field",EDGE,LINEAR_ONLY_METHOD,NOSPEC,mughal_far_field_init,
       mughal_far_field_energy, mughal_far_field_gradient,null_q_hess,NULL},
@@ -339,9 +339,55 @@ static void method_init(struct gen_quant_method *gm, int mode, MIPTR mi)
   { sprintf(errmsg,"Method %s is only for the LINEAR model.\n",gm->name);
     kb_error(6102,errmsg,RECOVERABLE);
   }
+  if ( gm->flags & PAIRS_METHOD )
+    check_unwrapped(gm->name);
   if ( gm->init )
     (*gm->init)(mode,mi);
 } // end method_init()
+
+/*************************************************************************
+*
+*  function: pairs_start()
+*
+*  purpose: Get unwrapped coordinates if there is any method that compares
+*           pairs of elements.  Done at the start of every calculation, even
+*           one that uses no such method, since that may evaluate one for 
+*           an element in some formula while several threads are running.
+*/
+
+static void pairs_start(void)
+{ int k;
+  struct method_instance *mi;
+
+  for ( k = LOW_INST ; k < meth_inst_count ; k++ )
+  { mi = METH_INSTANCE(k);
+    if ( mi->flags & Q_DELETED ) continue;
+    if ( basic_gen_methods[mi->gen_method].flags & PAIRS_METHOD )
+    { unwrap_vertices();
+      return;
+    }
+  }
+} // end pairs_start()
+
+/*************************************************************************
+*
+*  function: pairs_attribute_start()
+*
+*  purpose: Get unwrapped coordinates for the value of one element, since 
+*           vertices may have moved after the last calculation.  Other 
+*           threads than the main one only run during a calculation, and
+*           use what that has.
+*/
+
+static void pairs_attribute_start(struct gen_quant_method *gm)
+{
+  if ( !(gm->flags & PAIRS_METHOD) ) return;
+#ifdef THREADS
+  if ( !threadflag || (this_thread == main_thread_id) )
+#endif
+    unwrap_vertices();
+  check_unwrapped(gm->name);
+} // end pairs_attribute_start()
 
 /*********************************************************************/
 
@@ -1946,6 +1992,7 @@ REAL calc_quants(int mode  /* energy, constraint, and/or info flag bits */)
     q_info_init(q_info,METHOD_VALUE);
 
   /* method initialization */
+  pairs_start();
   for ( type = 0 ; type < NUMELEMENTS ; type++ ) quant_flags[type] = 0;
   for ( k = LOW_INST  ; k < meth_inst_count  ; k++ )
   { mi = METH_INSTANCE(k); /* since some init may move things */
@@ -2249,6 +2296,7 @@ REAL quantity_attribute(
     q =  GEN_QUANT(qnum);
     q_info->method = global_meth_inst[type][k];
     gm = basic_gen_methods + mi->gen_method;
+    pairs_attribute_start(gm);
     if ( (gm->flags & ALL_NEEDS) & ~needs )
     { needs |= gm->flags; (*q_setup[type])(NULL,q_info,needs); }
     value = q->modulus*mi->modulus*(*gm->value)(q_info);
@@ -2269,6 +2317,7 @@ REAL quantity_attribute(
     if ( mi->type != type ) continue;
     q =  GEN_QUANT(qnum);
     gm = basic_gen_methods + mi->gen_method;
+    pairs_attribute_start(gm);
     if ( (gm->flags & ALL_NEEDS) & ~needs )
     { needs |= gm->flags; (*q_setup[type])(NULL,q_info,needs); }
     value = q->modulus*mi->modulus*(*gm->value)(q_info);
@@ -2317,6 +2366,7 @@ REAL instance_attribute(
     if ( mi->type != type ) continue;
     q_info->method = global_meth_inst[type][k];
     gm = basic_gen_methods + mi->gen_method;
+    pairs_attribute_start(gm);
     if ( (gm->flags & ALL_NEEDS) & ~needs )
     { needs |= gm->flags; (*q_setup[type])(NULL,q_info,needs); }
     retval += mi->modulus*(*gm->value)(q_info);
@@ -2330,6 +2380,7 @@ REAL instance_attribute(
     q_info->method = m;
     if ( mi->type != type ) continue;
     gm = basic_gen_methods + mi->gen_method;
+    pairs_attribute_start(gm);
     if ( (gm->flags & ALL_NEEDS) & ~needs )
     { needs |= gm->flags; (*q_setup[type])(NULL,q_info,needs); }
     if ( mm < 0 ) retval -=  mi->modulus*(*gm->value)(q_info);
@@ -2587,6 +2638,7 @@ void calc_quant_grads(
 
 
   /* method initialization */
+  pairs_start();
   comp_quant_stamp = 0;
   for ( type = 0 ; type < NUMELEMENTS ; type++ ) quant_flags[type] = 0;
   for ( k = LOW_INST  ; k < meth_inst_count  ; k++ )
@@ -3001,6 +3053,7 @@ void calc_quant_hess(
   comp_quant_stamp = 0;
 
   /* method initialization */
+  pairs_start();
   for ( type = 0 ; type < NUMELEMENTS ; type++ ) quant_flags[type] = 0;
   for ( k = LOW_INST  ; k < meth_inst_count  ;k++ )
     { mi = METH_INSTANCE(k);
