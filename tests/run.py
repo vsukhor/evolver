@@ -1921,6 +1921,7 @@ BUILT_IN = {  # the energies of the first lines of a datafile
     "integral": "mean_curvature_integral: 1\n",
 }
 H_ZERO = "parameter h_zero = 0.3\n"
+HELIX = "boundary 1 parameters 1\nx1: 1.1*cos(p1)\nx2: sin(p1)\nx3: 0.2*p1\n"
 
 
 def curvature_file(path, surface, head, places=None, flat=False, loose=False):
@@ -2340,6 +2341,7 @@ def recovery_cases():
     each = "define vertex attribute h_zero real\n"
     own = {v: f" h_zero {0.2*v - 0.5:.2f}" for v in range(1, 5)}
     two_fixed = {2: " fixed", 3: " fixed"}
+    two_boundary = {2: "0.1 boundary 1", 3: "1.3 boundary 1"}
     cases = {
         "eff_closed": (eff, "closed"), "eff_sheet": (eff, "sheet"), "eff_disk": (eff,),
         "normal_closed": (normal, "closed"), "normal_disk": (normal,),
@@ -2354,6 +2356,9 @@ def recovery_cases():
         **{f"shared_area_{k}": ("boundary_curvature\n" + m, "disk", two_fixed)
            for k, m in {"plain": sq, "eff": eff, "normal": normal, "h_zero": H_ZERO + sq,
                         **{f"built_in_{k}": b for k, b in BUILT_IN.items()}}.items()},
+        **{f"boundary_{k}": (HELIX + m, "disk", two_boundary)
+           for k, m in {"plain": sq, "eff": eff, "normal": normal, "h_zero": H_ZERO + sq,
+                        "built_in": BUILT_IN["eff_area"]}.items()},
     }
     for name, a in cases.items():
         yield (f"recovery/curvature_forces_{name}",

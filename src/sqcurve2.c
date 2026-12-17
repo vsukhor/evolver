@@ -682,11 +682,11 @@ REAL sqcurve_method_grad(struct qinfo *v_info)
 
   for ( i = 0 ; i < SDIM ; i++ ) grad[i] = 0.0;
 
-  if ((attr & BOUNDARY) && !(mi->flags & IGNORE_CONSTR))
-         return 0.0;
   if ((attr & FIXED) && !(mi->flags & IGNORE_FIXED))
          return 0.0;
   if ( vc->area == 0.0 ) return 0.0;
+  if ((attr & BOUNDARY) && !(mi->flags & IGNORE_CONSTR))
+    goto neighbors;  /* no curvature here */
   if ( !boundary_curvature_flag ) {  area = a = vc->a/3; } 
   else { a = vc->a/3; area = vc->area/3; }
   for ( i = 0 ; i < SDIM  ;i++ ) /* alloc area deriv */
@@ -827,6 +827,7 @@ REAL sqcurve_method_grad(struct qinfo *v_info)
        grad[i] += f[i];
     
 
+neighbors: /* forces due to curvature at neighbors */
   ee_id = get_vertex_edge(v_id);
   eee_id = ee_id;
   if ( valid_id(eee_id) ) do
