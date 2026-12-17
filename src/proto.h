@@ -378,6 +378,7 @@ int get_v_constraint_status (vertex_id,int);
 int v_hit_constraint_count (vertex_id);
 REAL square_grad(void);
 void square_grad_forces(void);
+void square_grad_resume(void);
 void cg_ritz (struct linsys *,int,REAL**,REAL*);
 int check_pick(void);
 void read_extra (element_id,int);

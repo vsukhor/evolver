@@ -1062,6 +1062,12 @@ bailout:
     hessian_subshell_flag = 0;
   }
   
+  /* An error may have come while squared gradient mode was suspended. */
+#if defined(WIN32) || defined(PTHREADS)
+  if ( this_thread == main_thread_id )
+#endif
+    square_grad_resume();
+
   /* Undo a partly done motion. Only the main thread may do this, since the
      graphics and worker threads can fail while the main thread is moving. */
 #if defined(WIN32) || defined(PTHREADS)

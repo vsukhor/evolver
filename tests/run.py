@@ -310,8 +310,7 @@ SQUARE_GRAD = {  # name: commands that evaluate the squared gradient, after "r",
 }
 
 
-# after_error causes 1425 itself. g cannot yet handle a fixed volume in this mode: 3004.
-SQUARE_GRAD_ERRORS = {"after_error": ["ERROR 1425"], "gradient": ["ERROR 3004"]}
+SQUARE_GRAD_ERRORS = {"after_error": ["ERROR 1425"]}  # which it causes itself
 
 
 def square_grad_case(exe, name, script):
@@ -384,6 +383,72 @@ SQUARE_GRAD_CONVERGES = {  # name: arguments for square_grad_converges_case
     "named_quantities": ("convert_to_quantities",),
     "area_normalization": ("area_normalization on",),
 }
+
+
+SQUARE_GRAD_STEPS = {  # name: (model, setup) for g in squared gradient mode
+    "cube": (SAMPLES / "cube.fe", "r\ng 2\n"),
+    "named_quantities": (SAMPLES / "cube.fe", "convert_to_quantities\nr\ng 2\n"),
+    "sparse_constraints": (SAMPLES / "cube.fe", "r\nsparse_constraints on\ng 2\n"),
+    "quadratic": (SAMPLES / "cube.fe", "r\nquadratic\ng 2\n"),
+    "constraint": (FIXTURES / "drop_constraint.fe", "r\ng 2\n"),
+    "boundary": (FIXTURES / "drop_boundary.fe", "r\ng 2\n"),
+    "no_volume": (SAMPLES / "cat.fe", "r\ng 2\n"),
+    "pressure": (SAMPLES / "cube.fe", "r\ng 2\nset body[1] pressure 1\n"),
+    "full_torus": (SAMPLES / "phelanc.fe", "g 2\n"),  # converts to quantities during g
+}
+
+
+def square_grad_steps_case(exe, model, setup):
+    """g must follow the true gradient of the squared gradient, always downhill."""
+    on = setup + "squared_gradient on\nrecalc\n"
+    changes = []
+    for scale in ("1e-5", "1e-6"):
+        r = evolver(exe, model, on + f"estimate on\nm {scale}\n" + mark("S") + "g\n" + mark("E"))
+        changes.append([float(x) for x in re.findall(r"change *: *(\S+)", r.between("S", "E"))])
+    if [len(c) for c in changes] != [2, 2]:
+        yield "estimates_made", False, f"{changes}, {re.findall(r'ERROR.*', r.out)[:1]}"
+        return r
+    # The difference leaves out what the first step does to restore the volume.
+    estimated, actual = (a - b for a, b in zip(*changes))
+    # On a boundary the pressure depends slightly on the choice of parameters.
+    tol = 1e-2 if "boundary" in model.name else 2e-3
+    yield "gradient_is_right", abs(estimated - actual) < tol * abs(actual), \
+        f"estimated change {estimated:.6g}, actual {actual:.6g}"
+    r = evolver(exe, model, on + energy("start") + mark("S") + "g 12\n"
+                + mark("E")
+                + 'printf "@@ST error %.17g\\n",sum(body,abs(volume-target))\n')
+    yield "survives", r.ended, r.why()
+    values = [float(x) for x in re.findall(r"energy: *(\S+)", r.between("S", "E"))]
+    start = r.state("start")
+    yield "goes_down", bool(start) and len(values) == 12 \
+        and all(b < a for a, b in zip(start + values, values)), f"{start} then {values}"
+    if "pressure" not in setup:
+        error = r.state("error")
+        yield "volume_kept", bool(error) and error[0] < 1e-4, f"total volume error {error}"
+    return r
+
+
+def square_grad_error_case(exe):
+    """An error during g must put the surface back and keep the mode on."""
+    r = evolver(exe, FIXTURES / "trap_cube.fe",
+                prepare("", 5) + "squared_gradient on\nrecalc\n" + state("before")
+                + "wall := max(vertex,z)+1e-6\n" + mark("CMD") + "g 1\n" + mark("CMDEND")
+                + "wall := 1000\nrecalc\n" + state("after") + "g 1\n" + state("moved"))
+    yield "survives", r.ended, r.why()
+    yield "error_raised", "ERROR" in r.between("CMD", "CMDEND"), "no error, so nothing was tested"
+    before, after, moved = r.state("before"), r.state("after"), r.state("moved")
+    yield "state_restored", *close(before, after, 1e-5)
+    yield "later_g_works", bool(after and moved) and moved[0] < after[0], f"{after} to {moved}"
+    return r
+
+
+def square_grad_runge_kutta_case(exe):
+    r = evolver(exe, SAMPLES / "cube.fe", "r\ng 2\nsquared_gradient on\nrecalc\nrunge_kutta on\n"
+                + "m 0.001\n" + mark("S") + "g 3\n" + mark("E"))
+    yield "survives", r.ended, r.why()
+    values = [float(x) for x in re.findall(r"energy: *(\S+)", r.between("S", "E"))]
+    yield "goes_down", len(values) == 3 and values == sorted(values, reverse=True), str(values)
+    return r
 
 
 def square_grad_boundary_case(exe):
@@ -624,6 +689,11 @@ def recovery_cases():
         yield f"recovery/square_grad_{name}", lambda exe, a=(name, script): square_grad_case(exe, *a)
     yield "recovery/square_grad_value", square_grad_value_case
     yield "recovery/square_grad_boundary", square_grad_boundary_case
+    for name, args in SQUARE_GRAD_STEPS.items():
+        yield (f"recovery/square_grad_steps_{name}",
+               lambda exe, a=args: square_grad_steps_case(exe, *a))
+    yield "recovery/square_grad_error", square_grad_error_case
+    yield "recovery/square_grad_runge_kutta", square_grad_runge_kutta_case
     for name, args in APPROX_SAMPLES.items():
         yield (f"recovery/approx_curvature_{name}",
                lambda exe, a=args: approx_curvature_case(exe, *a))
@@ -723,6 +793,7 @@ THREAD_OPS = {  # name: (script, tolerance against the serial result)
     "recalc": ("recalc\n", 1e-9),
     "gradient": ("g 5\n", 1e-6),
     "hessian": ("g 5\nhessian\n", 1e-6),
+    "square_grad": ("g 5\nsquared_gradient on\ng 3\n", 1e-6),
 }
 
 

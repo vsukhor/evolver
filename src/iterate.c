@@ -221,6 +221,11 @@ have_scale:
   if ( !web.motion_flag && (web.total_energy > energy0) )
   { /* go back and use scale1 */
     restore_coords(&saved,SAVE_IN_ATTR);
+    if ( min_square_grad_flag && volgrads_changed_flag )
+    {  calc_all_grads(CALC_VOLGRADS);
+       calc_leftside();
+       volgrads_changed_flag = 0;
+    }
     web.scale = scale1; /* known to decrease energy */
     move_vertices(ACTUAL_MOVE,web.scale);
     if ( cg_hvector ) /* restart conjugate gradient */
@@ -321,12 +326,17 @@ iterate_exit:
 void calc_all_grads(
   int mode /* bits for CALC_FORCE and CALC_VOLGRADS */
 )
-{ find_fixed();
- 
+{ 
+  /* This force has to be first, since it uses and discards volume gradients,
+     and may convert to quantities, which renumbers the constraints. */
+  if ( (mode & CALC_FORCE) && min_square_grad_flag )
+    calc_force();
+
+  find_fixed();
 
   if ( mode & CALC_VOLGRADS ) 
     calc_volgrads(DO_OPTS);
-  if ( mode & CALC_FORCE )
+  if ( (mode & CALC_FORCE) && !min_square_grad_flag )
   { calc_force();
     pressure_forces();
   }
@@ -550,6 +560,39 @@ void move_vertices(
 
   if ( fixed_constraint_flag || web.pressure_flag || web.pressflag ) 
      calc_pressure();
+
+  if ( min_square_grad_flag )
+  { /* calculating the squared gradient overwrites forces and velocities, and
+       discards volume gradients, but caller may want to move again */
+    int n = web.skel[VERTEX].max_ord + 1 + optparamcount;
+    REAL (*keep)[2][MAXCOORD] = (REAL (*)[2][MAXCOORD])temp_calloc(n,sizeof(*keep));
+    vertex_id v_id;
+    int i;
+    FOR_ALL_VERTICES(v_id)
+    { int ord = loc_ordinal(v_id);
+      memcpy((char*)keep[ord][0],(char*)get_force(v_id),SDIM*sizeof(REAL));
+      memcpy((char*)keep[ord][1],(char*)get_velocity(v_id),SDIM*sizeof(REAL));
+    }
+    for ( i = 0 ; i < optparamcount ; i++ )
+    { keep[n-1-i][0][0] = optparam[i].grad;
+      keep[n-1-i][1][0] = optparam[i].velocity;
+    }
+
+    calc_energy();
+
+    FOR_ALL_VERTICES(v_id)
+    { int ord = loc_ordinal(v_id);
+      memcpy((char*)get_force(v_id),(char*)keep[ord][0],SDIM*sizeof(REAL));
+      memcpy((char*)get_velocity(v_id),(char*)keep[ord][1],SDIM*sizeof(REAL));
+    }
+    for ( i = 0 ; i < optparamcount ; i++ )
+    { optparam[i].grad = keep[n-1-i][0][0];
+      optparam[i].velocity = keep[n-1-i][1][0];
+    }
+    temp_free((char*)keep);
+    if ( fixed_constraint_flag ) volgrads_changed_flag = 1;
+    return;
+  }
 
   calc_energy();  /* energy after motion */
 

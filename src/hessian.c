@@ -385,6 +385,41 @@ REAL hessian_seek(REAL maxscale)
 
 /*****************************************************************************
 *
+* function: square_grad_suspend(), square_grad_resume()
+*
+* purpose: turn squared gradient mode off and on again, so the ordinary 
+*          energy, force, and Hessian can be calculated.  Error recovery also
+*          calls square_grad_resume(), so an error does not change the mode.
+*/
+
+static int square_grad_suspended;
+static int old_hessian_normal_flag;
+static int old_hessian_double_normal_flag;
+static int kept_saved;  /* whether old_saved has coordinates saved by iterate() */
+static struct oldcoord old_saved;
+
+static void square_grad_suspend()
+{ square_grad_suspended = min_square_grad_flag;
+  old_hessian_normal_flag = hessian_normal_flag;
+  old_hessian_double_normal_flag = hessian_double_normal_flag;
+  min_square_grad_flag = 0;
+}
+
+void square_grad_resume()
+{ if ( kept_saved )
+  { saved = old_saved; 
+    saved_active = 1; 
+    kept_saved = 0;
+  }
+  if ( !square_grad_suspended ) return;
+  min_square_grad_flag = square_grad_suspended;
+  hessian_normal_flag = old_hessian_normal_flag;
+  hessian_double_normal_flag = old_hessian_double_normal_flag;
+  square_grad_suspended = 0;
+}
+
+/*****************************************************************************
+*
 * function: square_grad()
 *
 * purpose: calculates gradients for rhs and returns square of gradient 
@@ -398,13 +433,13 @@ REAL square_grad()
   vertex_id v_id;
   REAL *f;
   int i;
-  int oldflag = min_square_grad_flag;
+  int suspend = min_square_grad_flag; /* hessian_menu may call with it off */
  
   calc_all_grads(CALC_VOLGRADS);
   volume_restore(1.,ACTUAL_MOVE);
-  min_square_grad_flag = 0; /* so calc_force does regular forces */
+  if ( suspend ) square_grad_suspend(); /* so calc_force does regular forces */
   calc_all_grads(CALC_FORCE); /* with Lagrange multipliers, in vpressures */
-  min_square_grad_flag = oldflag;
+  if ( suspend ) square_grad_resume();
 
   lagrange_adjust_force(); /* since calc_all_grads() adjusts only velocity */
   vgrad_end();
@@ -438,38 +473,104 @@ REAL square_grad()
 *
 * function: square_grad_forces()
 *
-* purpose: calculates gradients for rhs and returns square of gradient 
-*          and calculates forces as hessian times rhs.
+* purpose: calculates vertex forces as minus the gradient of square_grad(),
+*          which is twice the Hessian times the ordinary force.  Both are
+*          less the part balanced by the global constraints.  
+*          Any volume gradients are lost.
 *
 */
 
 void square_grad_forces()
-{ REAL *rhs=NULL,*X=NULL;
+{ REAL *dir,*X;
   struct linsys S;
+  vertex_id v_id;
+  struct hess_verlist *v;
+  REAL *f;
+  int i,j,k;
+  MAT2D(basis,MAXCOORD,MAXCOORD);
+  MAT2D(gram,MAXCOORD,MAXCOORD);
  
-  hmode = hessian_normal_flag;
-  hessian_init(&S,&rhs);
-  hess_flag = 1; rhs_flag = 1; 
-  hessian_fill(&S,&rhs); 
+  square_grad_suspend();
+  hessian_normal_flag = 0;  /* square_grad() uses the whole force */
+  hessian_double_normal_flag = 0;
 
-  /* ?
-  if ( hessian_linear_metric_flag )
-    linear_metric_setup(&S,&Met);
-  else if ( web.area_norm_flag )
-    star_metric_setup(&S,&Met);
-  */
+  /* ordinary force, also setting pressures for the Hessian */
+  calc_all_grads(CALC_VOLGRADS);
+  calc_all_grads(CALC_FORCE);
+  lagrange_adjust_force();
+  vgrad_end();
+  fix_vertices();
 
-  X = (REAL*)temp_calloc(S.N,sizeof(REAL));
-  sp_hessian_mult(&S,rhs,X);
-  hessian_iterate_flag = 1;
-  hessian_move(0,SET_VELOCITY,X);
-  hessian_iterate_flag = 0;
+  if ( saved_active )
+  { /* runge_kutta() needs its saved coordinates again; with coord set, 
+       hessian_init() does not save its own over them */
+    old_saved = saved;
+    kept_saved = 1;
+    memset((char*)&saved,0,sizeof(saved));
+    saved.coord = (REAL (*)[MAXCOORD])temp_calloc(1,sizeof(*saved.coord));
+  }
 
-  hessian_exit(X);
+  hmode = UNRESTRICTED;
+  hessian_init(&S,NULL);
+  hess_flag = 1; rhs_flag = 0; 
+  hessian_fill(&S,NULL); 
+
+  /* force in the variables of the Hessian; constraint rows stay 0 */
+  dir = (REAL*)temp_calloc(S.total_rows,sizeof(REAL));
+  X = (REAL*)temp_calloc(S.total_rows,sizeof(REAL));
+  FOR_ALL_VERTICES(v_id)
+  { v = get_vertex_vhead(v_id);
+    if ( v->freedom <= 0 ) continue;
+    f = get_force(v_id);
+    if ( v->proj )
+      vec_mat_mul(f,v->proj,dir+v->rownum,SDIM,v->freedom);
+    else
+      memcpy((char*)(dir+v->rownum),(char*)f,SDIM*sizeof(REAL));
+    if ( get_vattr(v_id) & BOUNDARY )
+    { /* covector to vector of parameters */
+      REAL temp[MAXCOORD];
+      mat_tsquare(basis,gram,bdry_basis(v_id,basis),SDIM);
+      mat_inv(gram,v->freedom);
+      matvec_mul(gram,dir+v->rownum,temp,v->freedom,v->freedom);
+      memcpy((char*)(dir+v->rownum),(char*)temp,v->freedom*sizeof(REAL));
+    }
+  }
+  for ( i = 0 ; i < optparamcount ; i++ )
+    dir[optparam[i].rownum] = -optparam[i].grad;
+
+  sp_hessian_mult(&S,dir,X);
+
+  /* back to space coordinates */
+  FOR_ALL_VERTICES(v_id)
+  { REAL *x;
+    v = get_vertex_vhead(v_id);
+    f = get_force(v_id);
+    for ( j = 0 ; j < SDIM ; j++ ) f[j] = 0.0;
+    if ( v->freedom <= 0 ) continue;
+    x = X + v->rownum;
+    if ( get_vattr(v_id) & BOUNDARY )
+    { REAL temp[MAXCOORD];
+      mat_tsquare(basis,gram,bdry_basis(v_id,basis),SDIM);
+      mat_inv(gram,v->freedom);
+      matvec_mul(gram,x,temp,v->freedom,v->freedom);
+      for ( j = 0 ; j < SDIM ; j++ )
+        for ( k = 0 ; k < v->freedom ; k++ )
+          f[j] += 2*temp[k]*basis[k][j];
+    }
+    else
+      for ( j = 0 ; j < SDIM ; j++ )
+        if ( v->proj )
+          f[j] = 2*dot(v->proj[j],x,v->freedom);
+        else f[j] = 2*x[j];
+  }
+  for ( i = 0 ; i < optparamcount ; i++ )
+    optparam[i].grad = -2*X[optparam[i].rownum];
+
+  hessian_exit(NULL);
   free_system(&S);
-  if ( hessian_linear_metric_flag || web.area_norm_flag ) free_system(&Met);
-  temp_free((char*)rhs);
+  temp_free((char*)dir);
   temp_free((char*)X);
+  square_grad_resume();
 
 } // end square_grad_forces()
 
