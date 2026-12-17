@@ -1895,6 +1895,111 @@ def surface_forces_case(exe, method, surface, dimension=3, args=()):
     return r
 
 
+# Periods of a torus, not at right angles.
+TORUS_PERIODS = ((1.9, 0.1, 0), (0, 1.4, 0.2), (0.1, 0, 1.4))
+
+
+def torus_cells(points, edges):
+    """Cell of the torus that each point lies in. The lowest point of every connected part
+    stays in cell 0, which is how methods that compare pairs of elements lay out the parts."""
+    m = [list(row) for row in zip(*TORUS_PERIODS)]
+    def det(a):
+        return sum(a[0][i]*(a[1][(i + 1) % 3]*a[2][(i + 2) % 3] - a[1][(i + 2) % 3]*a[2][(i + 1) % 3])
+                   for i in range(3))
+    cells = [[math.floor(det([[p[r] if c == k else m[r][c] for c in range(3)] for r in range(3)])
+                         / det(m) + 0.3) for k in range(3)] for p in points]
+    part = list(range(len(points)))
+    for _ in points:
+        for a, b in edges:
+            part[a] = part[b] = min(part[a], part[b])
+    return [[c - d for c, d in zip(cells[i], cells[part[i]])] for i in range(len(points))]
+
+
+def torus_file(path, head, points, edges, faces=(), around=()):
+    """Write a datafile with the points moved to one cell of a torus and the edges wrapped.
+    Edges with numbers in around go once more around the torus."""
+    cells = torus_cells(points, edges)
+    with open(path, "w") as f:
+        f.write(head + "torus\nperiods\n" + "".join(f"{a} {b} {c}\n" for a, b, c in TORUS_PERIODS)
+                + "vertices\n")
+        for i, (p, cell) in enumerate(zip(points, cells), 1):
+            x = [p[k] - sum(n*q[k] for n, q in zip(cell, TORUS_PERIODS)) for k in range(3)]
+            f.write(f"{i} {' '.join(f'{c:.17g}' for c in x)}\n")
+        f.write("edges\n")
+        for i, (a, b) in enumerate(edges, 1):
+            wrap = [d - c for c, d in zip(cells[a], cells[b])]
+            wrap[0] += i in around
+            f.write(f"{i} {a + 1} {b + 1} {' '.join({0: '*', 1: '+', -1: '-'}[w] for w in wrap)}\n")
+        if faces:
+            f.write("faces\n" + "".join(f"{i} {' '.join(map(str, e))}\n" for i, e in enumerate(faces, 1)))
+    return cells
+
+
+def space_file(path, head, points, edges, faces=()):
+    path.write_text(
+        head + "vertices\n" + "".join(f"{i} {x} {y} {z}\n" for i, (x, y, z) in enumerate(points, 1))
+        + "edges\n" + "".join(f"{i} {a + 1} {b + 1}\n" for i, (a, b) in enumerate(edges, 1))
+        + ("faces\n" + "".join(f"{i} {' '.join(map(str, e))}\n" for i, e in enumerate(faces, 1))
+           if faces else ""))
+
+
+def torus_shape(shape):
+    """Points, edges and faces of one of KNOT_CURVES or KNOT_SURFACES, and its model."""
+    if shape in KNOT_CURVES:
+        edges = [tuple(int(v) - 1 for v in e.split()) for e in KNOT_CURVES[shape].split(",")]
+        return KNOT_POINTS, edges, (), "string\n"
+    name = shape.removesuffix("_surface")
+    edges, faces = [], []
+    for f in KNOT_SURFACES[name]:
+        faces.append([])
+        for a, b in zip(f, f[1:] + f[:1]):
+            if (b - 1, a - 1) in edges:
+                faces[-1].append(-edges.index((b - 1, a - 1)) - 1)
+            else:
+                if (a - 1, b - 1) not in edges:
+                    edges.append((a - 1, b - 1))
+                faces[-1].append(edges.index((a - 1, b - 1)) + 1)
+    return SURFACE_POINTS[:max(map(max, KNOT_SURFACES[name]))], edges, faces, ""
+
+
+def torus_pairs_case(exe, method, kind, shape, setup="", args=()):
+    """A curve or surface must have the same energy, forces and values of single elements on a
+    torus, where it crosses the edges of the cell, as in space."""
+    points, edges, faces, model = torus_shape(shape)
+    forces = method not in NO_FORCES
+    head = (f"{model}space_dimension 3\nparameter knot_power 2\nparameter surface_knot_power 4\n"
+            f"quantity pr {'energy' if forces else 'info_only'} method {method} global\n")
+    if method == "bi_surface":
+        head += "scalar_integrand: exp(-(x^2+2*y^2+3*z^2))\n"
+    script = ("set edge tension 0\n" + ("set facet tension 0\n" if faces else "") + setup
+              + 'recalc\nprintf "@@V %.15g\\n",pr.value\n')
+    if forces:
+        script += 'm 0\ng\nforeach vertex vv do printf "@@V %.15g %.15g %.15g\\n",' \
+                  "vv.v_force[1],vv.v_force[2],vv.v_force[3]\n"
+    # Values of single elements right after vertices moved.
+    script += ("foreach vertex vv do { vv.x += 0.01*sin(vv.id); vv.z += 0.02*cos(vv.id) }\n"
+               f'foreach {kind} ee do printf "@@V %.15g\\n",ee.pr\n')
+    runs = []
+    with tempfile.TemporaryDirectory(prefix="evmodel_") as tmp:
+        path = Path(tmp) / "pairs.fe"
+        space_file(path, head, points, edges, faces)
+        runs.append(evolver(exe, path, script))
+        cells = torus_file(path, head, points, edges, faces)
+        runs.append(evolver(exe, path, script, args))
+    space, torus = ([float(x) for line in re.findall(r"@@V ([-\d].*)", r.out.replace("(NaN)", "0"))
+                     for x in line.split()] for r in runs)
+    yield "survives", all(r.ended for r in runs), runs[0].why() + runs[1].why()
+    yield "crosses", sum(any(c) for c in cells) > 1, f"cells {cells}"
+    yield "usable", len(space) > 2 and any(space) and all(map(math.isfinite, space)), f"{space}"
+    worst = max((abs(a - b) for a, b in zip(space, torus)), default=math.inf)
+    # average_crossings has arc cosines near 1, which magnify rounding.
+    yield "same", (len(space) == len(torus) and worst <= 1e-7*max(map(abs, space), default=0)), (
+        f"differs by {worst:.3g}: {space[:4]} in space, {torus[:4]} on the torus")
+    return runs[1]
+
+
+NO_FORCES = {"edge_min_knot_energy", "average_crossings", "knot_thickness", "knot_thickness2",
+             "knot_local_thickness", "true_writhe", "true_average_crossings"}
 def facet_knot_value_case(exe):
     """facet_knot_energy must be the sum over pairs of a third of the areas around each
     vertex, over the distance to the power surface_knot_power."""
@@ -2348,6 +2453,8 @@ def recovery_cases():
     for order in (2, 3):
         yield (f"recovery/simplex_constraint_{order}",
                lambda exe, n=order: simplex_constraint_case(exe, n))
+    yield ("recovery/torus_wires/ddd_gamma_sq",
+           lambda exe: torus_pairs_case(exe, "ddd_gamma_sq", "edge", "closed"))
     for curve in KNOT_CURVES:
         yield (f"recovery/knot_forces_uniform_{curve}",
                lambda exe, c=curve: knot_forces_case(exe, "uniform_knot_energy", c))

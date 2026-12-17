@@ -4066,7 +4066,16 @@ void q_edge_setup(
      /* have to leave first two vertices in place for other methods */
      e_info->v[2] = get_edge_tailv(e_id1);                                     
      e_info->v[3] = get_edge_headv(e_id3);
-     for ( j = 0 ; j < 4  ; j++ ) e_info->x[j] = get_coord(e_info->v[j]);
+     for ( j = 2 ; j < 4  ; j++ ) e_info->x[j] = get_coord(e_info->v[j]);
+     if ( web.symmetry_flag )
+     { /* all relative to tail of this edge */
+       e_info->wraps[2] = get_edge_wrap(inverse_id(e_id1));
+       e_info->wraps[3] = (*sym_compose)(e_info->wraps[1],get_edge_wrap(e_id3));
+       for ( j = 2 ; j < 4  ; j++ )
+       { (*sym_wrap)(e_info->x[j],e_info->xx[j],e_info->wraps[j]);
+         e_info->x[j] = e_info->xx[j];
+       }
+     }
      for ( j = 0 ; j < SDIM ; j++ ) 
      { 
         e_info->sides[0][0][j] = e_info->x[1][j] - e_info->x[0][j];
