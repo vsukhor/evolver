@@ -1419,6 +1419,115 @@ def simplex_edges_case(exe):
     return r
 
 
+# The integrand is a vector in the plane and a pair of vectors in space. With a tangent,
+# their determinant is the same as a scalar product with one vector.
+K_VECTORS = {2: ("q1: x*y+1\nq2: x^2-y\n", "q1: x^2-y\nq2: -(x*y+1)\n"),
+             3: ("q1: x*y\nq2: z+1\nq3: x^2\nq4: y\nq5: x*z\nq6: 2+y\n",
+                 "q1: (z+1)*(2+y)-x^3*z\nq2: x^2*y-x*y*(2+y)\nq3: x^2*y*z-(z+1)*y\n")}
+K_VECTOR_MODELS = {  # name: (space dimension, head, elements)
+    "string_2d": (2, "string\nspace_dimension 2\n", """vertices
+1 0.1 0.2
+2 -0.3 0.4
+3 -0.2 -0.3
+edges
+1 1 2
+2 2 3 orientation -1
+3 3 1
+"""),
+    "string_3d": (3, "string\nspace_dimension 3\n", """vertices
+1 0.1 0.2 0
+2 -0.3 0.4 0.1
+3 -0.2 -0.3 0
+4 0.4 -0.1 0.2
+edges
+1 1 2
+2 2 3 orientation -1
+3 3 4
+4 4 1
+5 1 3
+"""),
+}
+K_VECTOR_MODELS["film"] = (3, "", K_VECTOR_MODELS["string_3d"][2]
+                           + "faces\n1 1 2 -5\n2 5 3 4\n")
+
+
+def edge_k_vector_case(exe, name, setup, args=()):
+    """edge_k_vector_integral must give the same as edge_vector_integral with the
+    corresponding integrand: values, forces and Hessian."""
+    dimension, head, elements = K_VECTOR_MODELS[name]
+    show = ('recalc\nprintf "@@ST {} %.17g %.17g %.17g\\n",pr.value,total_energy,'
+            "sum(vertex,x+2*y)\n").format
+    runs = []
+    for method, order, vectors in zip(("edge_k_vector_integral", "edge_vector_integral"),
+                                      ("k_vector_order 1\n", ""), K_VECTORS[dimension]):
+        with tempfile.TemporaryDirectory(prefix="evmodel_") as tmp:
+            model = Path(tmp) / "edge_k_vector.fe"
+            model.write_text(f"{head}quantity pr energy method {method} global\n{order}"
+                             f"vector_integrand:\n{vectors}{elements}")
+            r = evolver(exe, model, f"{setup}r\n{show('start')}m 0.01\ng 2\n{show('moved')}"
+                        f"eigenprobe 0.5\nhessian_seek\n{show('seek')}", args)
+        yield f"{method}_survives", r.ended, r.why()
+        runs.append(r)
+    k, plain = runs
+    start, moved = (plain.state(step) or [0, 0, 0] for step in ("start", "moved"))
+    yield "reference_usable", abs(start[0]) > 0.01 and moved != start, f"{start}, {moved}"
+    for step in ("start", "moved", "seek"):
+        yield step, *close(k.state(step), plain.state(step), 1e-6 if step == "seek" else 1e-9)
+    counts = [re.findall(r"Eigencounts: *(.*?)\s*$", r.out, re.M) for r in runs]
+    yield "eigencounts", len(counts[0]) == 1 and counts[0] == counts[1], f"{counts}"
+    return k
+
+
+SIMPLEX_K_VECTOR = """quantity pr energy method {} global
+k_vector_order 2
+vector_integrand:
+q1: x1
+q2: 1+x2
+q3: x3*x1
+q4: 2
+q5: x4
+q6: 0
+q7: 1
+q8: x2
+"""
+
+
+def simplex_edge_k_vector_case(exe, setup, args=()):
+    """On the edges of a 3D simplex, edge_k_vector_integral must give the same as
+    simplex_k_vector_integral on a surface of the same triangles, with forces and Hessian to
+    match."""
+    show = 'recalc\nprintf "@@ST {} %.17g\\n",pr.value\n'.format
+    h = 1e-5
+    with tempfile.TemporaryDirectory(prefix="evmodel_") as tmp:
+        model = Path(tmp) / "simplex_edge_k.fe"
+        model.write_text(SIMPLEX_EDGES.format(SIMPLEX_K_VECTOR.format("edge_k_vector_integral")))
+        r = evolver(exe, model, f"{setup}set facet tension 0\n{show('value')}"
+                    "m 1e-7\nx0 := vertex[3].y\ng\n"
+                    'printf "@@ST force %.17g\\n",(vertex[3].y-x0)*1e7\n'
+                    f"vertex[3].y := x0+{h}\n{show('up')}vertex[3].y := x0-{h}\n{show('down')}"
+                    + ("" if "lagrange" in setup else
+                       "eigenprobe 0.3\nhessian_diff on\neigenprobe 0.3\nhessian_diff off\n"),
+                    args)
+        faces = Path(tmp) / "simplex_face_k.fe"
+        text = SIMPLEX_EDGES.format(SIMPLEX_K_VECTOR.format("simplex_k_vector_integral"))
+        faces.write_text(text.split("faces")[0].replace("edges\n", "faces\n")
+                         .replace("surface_dimension 3", "surface_dimension 2"))
+        expected = evolver(exe, faces, setup + show("value"), args)
+    yield "survives", r.ended, r.why()
+    yield "faces_survive", expected.ended, expected.why()
+    value = expected.state("value") or [0]
+    yield "reference_usable", abs(value[0]) > 0.1, f"{value}"
+    yield "value", *close(r.state("value"), value, 1e-9)
+    up, down = (r.state(step) or [0] for step in ("up", "down"))
+    numeric = (down[0] - up[0]) / (2 * h)
+    yield "force", abs(numeric) > 0.01 and close(r.state("force"), [numeric], 1e-3)[0], (
+        f"{r.state('force')}, energy change gives {numeric}")
+    if "lagrange" not in setup:
+        counts = re.findall(r"Eigencounts: *(.*?)\s*$", r.out, re.M)
+        yield "hessian", len(counts) == 2 and counts[0] == counts[1], f"{counts}"
+    return r
+
+
 def simplex_edges_lagrange_case(exe):
     """Simplex models with edges must convert to the Lagrange model and back."""
     with tempfile.TemporaryDirectory(prefix="evmodel_") as tmp:
@@ -1713,6 +1822,15 @@ def recovery_cases():
     yield "recovery/simplex_metric_klein_refused", simplex_klein_refused_case
     yield "recovery/simplex_edges", simplex_edges_case
     yield "recovery/simplex_edges_lagrange", simplex_edges_lagrange_case
+    for space in K_VECTOR_MODELS:
+        for name, a in {"linear": ("",), "threads": ("", ("-p3",)),
+                        "quadratic": ("quadratic\n",), "lagrange": ("lagrange 3\n",)}.items():
+            yield (f"recovery/edge_k_vector_{space}_{name}",
+                   lambda exe, a=(space, *a): edge_k_vector_case(exe, *a))
+    for name, a in {"linear": ("",), "threads": ("", ("-p3",)),
+                    "lagrange": ("lagrange 2\n",)}.items():
+        yield (f"recovery/edge_k_vector_simplex_{name}",
+               lambda exe, a=a: simplex_edge_k_vector_case(exe, *a))
     yield "recovery/simplex_converted", simplex_converted_case
     yield "recovery/simplex_converted_threads", lambda exe: simplex_converted_case(exe, ("-p3",))
     for metric in ("klein", "conformal"):

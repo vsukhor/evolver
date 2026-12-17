@@ -141,9 +141,9 @@ struct gen_quant_method basic_gen_methods[] =
   {"simplex_k_vector_integral",FACET,NEED_SIDE|NEED_GAUSS|ORIENTABLE_METHOD,
       SPEC_KVECTOR, simplex_k_vector_integral_init, simplex_k_vector_integral, 
       simplex_k_vector_integral_grad, simplex_k_vector_integral_hess,NULL},
-  {"edge_k_vector_integral",EDGE,NEED_SIDE|NEED_GAUSS|ORIENTABLE_METHOD,
-      SPEC_KVECTOR, simplex_k_vector_integral_init, simplex_k_vector_integral, 
-      simplex_k_vector_integral_grad, simplex_k_vector_integral_hess,NULL},
+  {"edge_k_vector_integral",EDGE,ORIENTABLE_METHOD,
+      SPEC_KVECTOR, edge_k_vector_integral_init, edge_k_vector_integral, 
+      edge_k_vector_integral_grad, edge_k_vector_integral_hess,NULL},
   {"stress_integral",FACET,NEED_SIDE|NEED_NORMAL,SPEC_SCALAR,
       stress_integral_init,stress_integral, stress_integral_grad, null_q_hess,NULL},
   {"gravity_method",FACET,NEED_SIDE|ORIENTABLE_METHOD,NOSPEC,
@@ -4011,6 +4011,13 @@ void q_edge_setup(
     (*sym_wrap)(e_info->x[1],e_info->xx[1],wrap);
     e_info->x[1] = e_info->xx[1];
     e_info->wraps[1] = wrap;
+  }
+  if ( web.representation == SIMPLEX )
+  { vertex_id *v = get_edge_vertices(e_info->id);
+    for ( i = 2 ; i < e_info->vcount ; i++ )
+    { e_info->v[i] = v[i];
+      e_info->x[i] = get_coord(v[i]);
+    }
   }
   if ( needs & NEED_SIDE )
      for ( i = 0 ; i < SDIM ; i++ ) 

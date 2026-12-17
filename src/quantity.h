@@ -585,6 +585,11 @@ extern REAL simplex_k_vector_integral(QINFO);
 extern REAL simplex_k_vector_integral_grad(QINFO);
 extern REAL simplex_k_vector_integral_hess(QINFO);
 
+extern void edge_k_vector_integral_init (QINT,struct method_instance*);
+extern REAL edge_k_vector_integral(QINFO);
+extern REAL edge_k_vector_integral_grad(QINFO);
+extern REAL edge_k_vector_integral_hess(QINFO);
+
 extern REAL lagrange_k_vector_integral(QINFO);
 extern REAL lagrange_k_vector_integral_grad(QINFO);
 extern REAL lagrange_k_vector_integral_hess(QINFO);

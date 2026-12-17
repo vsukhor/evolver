@@ -1777,7 +1777,8 @@ REAL simplex_vector_integral_all(
 
                     simplex_k_vector_integral  method
 
-Integral of (n-k)vectorfield over k-facet. Will do edge equally well. 
+Integral of (n-k)vectorfield over k-facet. 
+For edges, see edge_k_vector_integral_all() in lagrange.c.
 
 *********************************************************************/
 REAL simplex_k_vector_integral_all(struct qinfo*,int);

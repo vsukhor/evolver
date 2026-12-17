@@ -982,6 +982,145 @@ REAL lagrange_k_vector_integral_all(
   return value;  
 } // end lagrange_k_vector_integral_all()
 
+/*********************************************************************
+
+                    edge_k_vector_integral  method
+
+Integral of simple (n-k)-vectorfield over k-dimensional edges. All models.
+
+*********************************************************************/
+
+/*********************************************************************
+*
+* function: edge_k_vector_integral_init()
+*
+* purpose:  Check illegalities
+*
+*/
+
+void edge_k_vector_integral_init(
+  int mode,
+  struct method_instance *mi
+)
+{
+  if ( (web.representation == SIMPLEX) && (web.modeltype == QUADRATIC) ) 
+     kb_error(6110,
+       "edge_k_vector_integral method cannot do the QUADRATIC simplex model.\n",
+        RECOVERABLE);
+} // end edge_k_vector_integral_init()
+
+/*********************************************************************
+*
+* function: edge_k_vector_integral_all()
+*
+* purpose:  value, gradient, and hessian. Linear and quadratic edges are
+*           also done with the tables for the Lagrange model of order 1 
+*           and 2. Calculates tangents and integration points here, since 
+*           q_edge_setup() does so only for one-dimensional edges.
+*
+*/
+static REAL edge_k_vector_integral_all(
+  struct qinfo *e_info,
+  int mode
+)
+{ int i,m,j,k,jj,ii,kk,n;
+  REAL value = 0.0;
+  REAL derivs[MAXCOORD][MAXCOORD][MAXCOORD];
+  MAT4D(seconds,MAXCOORD,MAXCOORD,MAXCOORD,MAXCOORD);
+  MAT4D(dethess,MAXCOORD,MAXCOORD,MAXCOORD,MAXCOORD);
+  MAT2D(mat,MAXCOORD,MAXCOORD);
+  REAL pt[2*MAXCOORD+1];
+  struct method_instance *mi = METH_INSTANCE(abs(e_info->method));
+  REAL sign = (get_eattr(e_info->id) & NEGBOUNDARY) ? -1.0 : 1.0;
+  int dim = (web.representation == STRING) ? 1 : web.dimension-1;
+  struct gauss_lag *gl = &gauss_lagrange[dim][web.gauss1D_order];
+
+  for ( m = 0 ; m < gl->gnumpts ; m++ )
+  { REAL weight = sign*gl->gausswt[m]/factorial[dim];
+    REAL *gp = gl->gpoly[m];
+    REAL **gpp = gl->gpolypart[m];
+
+    memset((char*)pt,0,sizeof(pt));
+    for ( k = 0 ; k < gl->lagpts ; k++ )
+      for ( j = 0 ; j < SDIM ; j++ )
+        pt[j] += gp[k]*e_info->x[k][j];
+    pt[2*SDIM] = m; /* kludge for attr interpolation. */
+
+    /* first rows are tangents, the others are vectors of the integrand */
+    for ( i = 0 ; i < dim ; i++ )
+      for ( j = 0 ; j < SDIM ; j++ )
+        for ( k = 0, mat[i][j] = 0.0 ; k < gl->lagpts ; k++ )
+          mat[i][j] += gpp[i][k]*e_info->x[k][j];
+    for ( n = 0 ; n+dim < SDIM ; n++ )
+      for ( j = 0 ; j < SDIM ; j++ )
+      { struct expnode *expr = mi->expr[j+n*SDIM];
+        if ( mode == METHOD_VALUE )
+          mat[n+dim][j] = eval(expr,pt,e_info->id,NULL);
+        else if ( mode == METHOD_GRADIENT )
+          eval_all(expr,pt,SDIM,&mat[n+dim][j],derivs[n][j],e_info->id);
+        else
+          eval_second(expr,pt,SDIM,&mat[n+dim][j],derivs[n][j],
+                                              seconds[n][j],e_info->id);
+      }
+
+    if ( mode == METHOD_HESSIAN )
+      det_hess(mat,dethess,SDIM);
+    value += weight*det_adjoint(mat,SDIM);
+    if ( mode == METHOD_VALUE ) continue;
+
+    /* mat[j][i] is now the derivative of the determinant by row i, column j */
+    for ( k = 0 ; k < gl->lagpts ; k++ )
+      for ( j = 0 ; j < SDIM ; j++ ) 
+      { for ( i = 0 ; i < dim ; i++ )
+          e_info->grad[k][j] += weight*gpp[i][k]*mat[j][i];
+        for ( n = 0 ; n+dim < SDIM ; n++ )
+          for ( jj = 0 ; jj < SDIM ; jj++ ) 
+            e_info->grad[k][j] += weight*gp[k]*derivs[n][jj][j]*mat[jj][n+dim];
+      }
+    if ( mode == METHOD_GRADIENT ) continue;
+
+    for ( k = 0 ; k < gl->lagpts ; k++ )
+     for ( kk = 0 ; kk < gl->lagpts ; kk++ )
+      for ( j = 0 ; j < SDIM ; j++ )
+       for ( jj = 0 ; jj < SDIM ; jj++ )
+       { REAL h = 0.0;
+         int a,b;
+
+         /* All entries of rows i and ii change with the vertex coordinates:
+            tangents in one column, integrand vectors in all columns. */
+         for ( i = 0 ; i < SDIM ; i++ )
+          for ( a = 0 ; a < SDIM ; a++ )
+          { REAL da = (i < dim) ? ((a == j) ? gpp[i][k] : 0.0)
+                                : gp[k]*derivs[i-dim][a][j];
+            if ( da == 0.0 ) continue;
+            for ( ii = 0 ; ii < SDIM ; ii++ )
+             for ( b = 0 ; b < SDIM ; b++ )
+               h += dethess[i][a][ii][b]*da*
+                     ((ii < dim) ? ((b == jj) ? gpp[ii][kk] : 0.0)
+                                 : gp[kk]*derivs[ii-dim][b][jj]);
+          }
+         for ( n = 0 ; n+dim < SDIM ; n++ )
+          for ( a = 0 ; a < SDIM ; a++ )
+            h += gp[k]*gp[kk]*seconds[n][a][j][jj]*mat[a][n+dim];
+         e_info->hess[k][kk][j][jj] += weight*h;
+       }
+  }
+
+  return value;  
+} // end edge_k_vector_integral_all()
+
+REAL edge_k_vector_integral(struct qinfo *e_info)
+{ return edge_k_vector_integral_all(e_info,METHOD_VALUE);
+}
+
+REAL edge_k_vector_integral_grad(struct qinfo *e_info)
+{ return edge_k_vector_integral_all(e_info,METHOD_GRADIENT);
+}
+
+REAL edge_k_vector_integral_hess(struct qinfo *e_info)
+{ return edge_k_vector_integral_all(e_info,METHOD_HESSIAN);
+}
+
 
 
 /*********************************************************************
