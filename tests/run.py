@@ -1921,6 +1921,7 @@ BUILT_IN = {  # the energies of the first lines of a datafile
     "integral": "mean_curvature_integral: 1\n",
 }
 H_ZERO = "parameter h_zero = 0.3\n"
+PLANE = "constraint 1\nformula: 0.3*x + 0.2*y + z = 0.1\n"
 HELIX = "boundary 1 parameters 1\nx1: 1.1*cos(p1)\nx2: sin(p1)\nx3: 0.2*p1\n"
 
 
@@ -1984,6 +1985,21 @@ def curvature_forces_case(exe, head, surface="disk", places=None, start="", args
     yield "forces", worst < limit*max(map(abs, slopes)), (
         f"a force differs from the slope of the energy by {worst:.3g}; {slopes}")
     return r
+
+
+def curvature_h_zero_value_case(exe):
+    """The built-in energy with h_zero must be the same as the named method at constraints."""
+    r = []
+    for head in (BUILT_IN["plain"], NAMED.format("sq_mean_curvature")):
+        with tempfile.TemporaryDirectory(prefix="evmodel_") as tmp:
+            model = Path(tmp) / "curvature.fe"
+            curvature_file(model, "disk", H_ZERO + PLANE + head,
+                           {2: " constraint 1", 3: " constraint 1"})
+            r.append(evolver(exe, model, 'set facet tension 0\nrecalc\n'
+                             'printf "@@ST end %.17g\\n",total_energy\n'))
+        yield f"survives {len(r)}", r[-1].ended, r[-1].why()
+    yield "same", *close(r[0].state("end"), r[1].state("end"), 1e-9)
+    return r[0]
 
 
 TENSION_HESSIANS = {  # films without bodies, so that hessian does not convert them
@@ -2341,6 +2357,7 @@ def recovery_cases():
     each = "define vertex attribute h_zero real\n"
     own = {v: f" h_zero {0.2*v - 0.5:.2f}" for v in range(1, 5)}
     two_fixed = {2: " fixed", 3: " fixed"}
+    two_on = {2: " constraint 1", 3: " constraint 1"}
     two_boundary = {2: "0.1 boundary 1", 3: "1.3 boundary 1"}
     cases = {
         "eff_closed": (eff, "closed"), "eff_sheet": (eff, "sheet"), "eff_disk": (eff,),
@@ -2361,6 +2378,7 @@ def recovery_cases():
                         "built_in": BUILT_IN["eff_area"]}.items()},
         "integral_normal": ("normal_curvature\n" + BUILT_IN["integral"],),
         "integral_normal_h_zero": (H_ZERO + "normal_curvature\n" + BUILT_IN["integral"],),
+        "plane_built_in_h_zero": (H_ZERO + PLANE + BUILT_IN["plain"], "disk", two_on),
     }
     for name, a in cases.items():
         yield (f"recovery/curvature_forces_{name}",
@@ -2371,6 +2389,7 @@ def recovery_cases():
     for name, head in {"": "", "_h_zero": H_ZERO}.items():
         yield (f"recovery/curvature_forces_flat{name}", lambda exe, head=head:
                curvature_forces_case(exe, head + BUILT_IN["integral"], flat=True))
+    yield "recovery/curvature_h_zero_value", curvature_h_zero_value_case
     yield "recovery/simplex_converted", simplex_converted_case
     yield "recovery/simplex_converted_threads", lambda exe: simplex_converted_case(exe, ("-p3",))
     for metric in ("klein", "conformal"):

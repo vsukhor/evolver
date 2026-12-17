@@ -418,7 +418,7 @@ REAL vertex_sq_mean_curvature(vertex_id v_id)
                             vc->force,perp,NULL,NO_DETECT,v_id);
     for ( j = 0 ; j < SDIM ; j++ )
        vc->force[j] -= perp[j];
-    if ( effective_area_flag || normal_curvature_flag )
+    if ( effective_area_flag || normal_curvature_flag || h0_flag )
     { constr_proj(TANGPROJ,oncount,con,get_coord(v_id),
                                  vc->normal,perp,NULL,NO_DETECT,v_id);
       for ( j = 0 ; j < SDIM ; j++ )
@@ -535,7 +535,7 @@ void sqcurve_force_end()
       for ( j = 0 ; j < SDIM ; j++ )
         vc->force[j] -= perp[j];
 
-      if ( effective_area_flag || normal_curvature_flag )
+      if ( effective_area_flag || normal_curvature_flag || h0_flag )
       { constr_proj(TANGPROJ,oncount,con,get_coord(v_id),
                               vc->normal,perp,NULL,NO_DETECT,v_id);
         for ( j = 0 ; j < SDIM ; j++ )
