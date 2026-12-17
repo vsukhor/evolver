@@ -17,8 +17,7 @@ None of them gives a message unless it says so.
 
 `g` moves these in a wrong direction, even in the linear model:
 
-- `knot_thickness_p` and `knot_thickness_p2` on curves with branches or vertices without
-  edges. `knot_thickness_p2` also does not work for curves with open ends, where its energy
+- `knot_thickness_p2` on curves with branches or vertices without edges. It also does not work for curves with open ends, where its energy
   can be `nan`.
 
 **Workaround:** use the energy only as `info_only`.
@@ -157,7 +156,8 @@ In the quadratic model it uses only x and y, though the manual allows any dimens
 | With `h_zero`, the built-in curvature energy was not projected to constraints as the manual says and as the named method does, and its forces did not match it. **Its values are now slightly different**, but only for vertices on constraints | `b798e00` |
 | The forces of all curvature energies were wrong at vertices on curved constraints | `d6b93eb` |
 | The forces of all curvature energies were wrong with `self_similar` | `c11fd77` |
-| The forces of `knot_thickness_0` did not match its energy at branches of a curve or if there was a vertex without edges, because they assumed one or two edges at each vertex | "Match knot_thickness_0 forces at branches" |
+| The forces of `knot_thickness_0` did not match its energy at branches of a curve or if there was a vertex without edges, because they assumed one or two edges at each vertex | `bb3fe25` |
+| `knot_thickness_p` had the same fault | "Match knot_thickness_p forces at branches" |
 | `g` in squared gradient mode searched in the wrong direction, so the squared gradient could go up instead of down | `1fa26e8` |
 | `full_gravity_method` always gave 0, so it added no gravity to the energy. It now gives the same value as built-in gravity | `82c37e8` |
 | `stability_test` could print wrong ratios, with no message, on surfaces with fixed or constrained vertices (1.0 instead of 4.53 on `quadm.fe`) | `0ed54de` |

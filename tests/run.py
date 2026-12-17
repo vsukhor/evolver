@@ -2320,7 +2320,7 @@ def recovery_cases():
                lambda exe, a=a: knot_forces_case(exe, "uniform_knot_energy", "closed", *a))
     yield "recovery/knot_circle", knot_circle_case
     for method, curves in (("knot_thickness_0", tuple(KNOT_CURVES)),
-                           ("knot_thickness_p", ("closed", "link", "open")),
+                           ("knot_thickness_p", tuple(KNOT_CURVES)),
                            ("knot_thickness_p2", ("closed", "link"))):
         for curve in curves:
             yield (f"recovery/knot_forces_{method[5:]}_{curve}",

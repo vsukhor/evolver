@@ -541,72 +541,57 @@ REAL knot_thickness_id(vertex_id v_id)
 
 REAL knot_thickness_p_gradient(struct qinfo *v_info)
 { REAL *a , *b, *c, *d;
-  REAL temp[MAXCOORD], e1[MAXCOORD], e2[MAXCOORD], l1, l2;
+  REAL temp[MAXCOORD], side[MAXCOORD], len;
   REAL thick = 0.0;  /* thickness at this vertex */
-  edge_id e_id;  /* edge to create triple */
-  vertex_id w_id, v1_id, v2_id;  /* vertex to create triple */
+  REAL lv;  /* half length of star of this vertex */
+  edge_id e_id,first_id;  /* edge to create triple */
+  vertex_id v_id, w_id;  /* vertex to create triple */
   int i;
 
-  a = get_coord(v_info->id);
-  e_id = get_vertex_edge(v_info->id);
-  v1_id=get_edge_headv(e_id);
-  get_edge_side(e_id,e1); l1 = get_edge_length(e_id);
-  e_id = get_next_tail_edge(e_id);  /* assuming <= two edges per vertex */
-  v2_id=get_edge_headv(e_id); /* v1 and v2 are two nbrs of v */
-  get_edge_side(e_id,e2); l2 = get_edge_length(e_id);
-  if (v1_id == v2_id) for (i=0; i<SDIM; i++) e2[i] = 0.; /* v val. 1, no e2 */
+  v_id = v_info->id;
+  first_id = get_vertex_edge(v_id);
+  if ( !valid_id(first_id) ) return 0.0; /* has no length */
+  a = get_coord(v_id);
+  lv = vertex_half_length(v_id);
 
   for ( i = 0 ; i < SDIM ; i++ ) temp[i] = 0.;
   FOR_ALL_EDGES(e_id)
   { vertex_id eh_id = get_edge_headv(e_id);
     vertex_id et_id = get_edge_tailv(e_id);
-    if ( v_info->id == eh_id || v_info->id == et_id ) continue; /* incident */
+    if ( v_id == eh_id || v_id == et_id ) continue; /* incident */
     b = get_coord(eh_id); c = get_coord(et_id);
     thick += dradp(a,b,c,temp, get_edge_length(e_id));
   }     /* now temp is sum_e l(e)*d_v(rp(v,eh,et)) */
   for ( i = 0 ; i < SDIM ; i++ )
-    v_info->grad[0][i] += (temp[i] * vertex_half_length(v_info->id) -
-                             thick * (e1[i]/l1 + e2[i]/l2)/2);
-    /* so far we should have the gradient of knot_thickness_p(v_info) */
-    /* which is: d_v(l(v))*thick + l(v)*temp */
-  thick *= vertex_half_length(v_info->id);
+    v_info->grad[0][i] += temp[i]*lv;
 
-    /* Next we consider the triple v1,v,v2,
-       which enters into thickness at v1 and v2 */
-  b = get_coord(v1_id); c = get_coord(v2_id);
-  if (v1_id != v2_id) /* skip if v valence 1 */
-  {
-    dradp(a,b,c, v_info->grad[0],       /* triples (v,v1,v2), (v,v2,v1) */
-        l1*vertex_half_length(v2_id) + l2*vertex_half_length(v1_id));
-	/* this term gets d_v rp(a,b,c) times appropriate lengths */
-    for ( i = 0 ; i < SDIM ; i++ )
-    { v_info->grad[0][i] -= radp(a,b,c) *  /* - is from orientation of ei */
-			  ( vertex_half_length(v2_id)*e1[i]/l1 +
-			    vertex_half_length(v1_id)*e2[i]/l2  );
-	/* term above accounts for changing lengths at v as l(e) factor */
-      v_info->grad[0][i] -=
-       (  knot_thickness_id(v1_id)*e1[i]/l1/vertex_half_length(v1_id)/2
-        + knot_thickness_id(v2_id)*e2[i]/l2/vertex_half_length(v2_id)/2 );
-	/* this is effect of v on l(v1) and l(v2) in energy at v1 and v2 */
+  e_id = first_id;
+  do
+  { vertex_id v1_id = get_edge_headv(e_id);
+    REAL dlen; /* derivative of total energy by length of this edge */
+
+    b = get_coord(v1_id);
+    get_edge_side(e_id,side);
+    len = get_edge_length(e_id);
+
+    /* length of the edge as part of l(v) and l(v1) */
+    dlen = (thick + knot_thickness_id(v1_id)/vertex_half_length(v1_id))/2;
+
+    /* the edge in thickness of all other vertices */
+    FOR_ALL_VERTICES(w_id)
+    { REAL lw;
+      if ( w_id == v_id || w_id == v1_id ) continue;
+      d = get_coord(w_id);
+      lw = vertex_half_length(w_id);
+      dradp(a,b,d, v_info->grad[0], len*lw);
+      dlen += radp(a,b,d)*lw;
     }
-  }
-  else /* end of open arc; effect of v on l(v1) in energy at v1 */
     for ( i = 0 ; i < SDIM ; i++ )
-      v_info->grad[0][i] -= 
-         knot_thickness_id(v1_id)*e1[i]/l1/vertex_half_length(v1_id)/2;
+      v_info->grad[0][i] -= dlen*side[i]/len; /* side points away from v */
+    e_id = get_next_tail_edge(e_id);
+  } while ( !equal_id(e_id,first_id) );
 
-  FOR_ALL_VERTICES(w_id)
-  { if (w_id == v_info->id || w_id == v1_id || w_id == v2_id) continue;
-    d = get_coord(w_id);
-    dradp(a,b,d, v_info->grad[0], l1*vertex_half_length(w_id));
-    if (v1_id != v2_id) dradp(a,c,d, v_info->grad[0], l2*vertex_half_length(w_id));
-	/* these are changes d_v (rp(w,ei)) times lengths, i=1,2 */
-    for ( i = 0 ; i < SDIM ; i++ )
-      v_info->grad[0][i] -= (  radp(a,b,d) * vertex_half_length(w_id) * e1[i]/l1
-                             + radp(a,c,d) * vertex_half_length(w_id) * e2[i]/l2 );
-        /* v's effect on l(ei), i=1,2 */
-  }
-  return thick;
+  return thick*lv;
 } // end knot_thickness_p_gradient()
 
 
