@@ -2242,8 +2242,6 @@ void read_transform_generators(int count /* number, if known from command */ )
 */
 static int new_length_instance(char *inst_name)
 { int meth = -1;
-  char formula[1000];
-  char *gformula;
 
   if ( length_method_name[0] )
   { meth = dup_method_instance(length_method_name,inst_name);  
@@ -2254,24 +2252,6 @@ static int new_length_instance(char *inst_name)
     return -1;   /* can't do edges in simplex model */
   else if ( klein_metric_flag )
     meth = new_method_instance("klein_length",inst_name);
-  else if ( web.conformal_flag )
-  { int oldflag = datafile_flag;
-    meth = new_method_instance("edge_scalar_integral",inst_name);
-    strcpy(formula,"density*sqrt(");
-    gformula = print_express(&web.metric[0][0],'X');
-    if ( strlen(gformula) > sizeof(formula)-20 )
-      kb_error(1755,"Conformal metric formula too long.\n",RECOVERABLE);
-
-    strcat(formula,gformula);
-    strcat(formula,")");
-    METH_INSTANCE(meth)->expr[0] = 
-         (struct expnode *)mycalloc(1,sizeof(struct expnode));
-    cmdptr = formula;
-    datafile_flag = 1; 
-    exparse(SDIM,METH_INSTANCE(meth)->expr[0],USERCOPY); line_no--;
-    sprintf(METH_INSTANCE(meth)->expr[0]->name,"conformal metric");
-    cmdptr = NULL; datafile_flag = oldflag;
-  }
   else if ( web.metric_flag )
     meth = new_method_instance("metric_edge_length",inst_name);
   else if ( web.representation == STRING )
@@ -2346,8 +2326,6 @@ void convert_to_quantities()
   body_id b_id;
   edge_id e_id; 
   int q;
-  char formula[1000];
-  char *gformula;
 
   if ( everything_quantities_flag ) return;
 
@@ -2408,25 +2386,6 @@ void convert_to_quantities()
      else if ( klein_metric_flag )
      { meth = new_method_instance("klein_area","default_area_inst");
        METH_INSTANCE(meth)->flags |= DEFAULT_INSTANCE;
-     }
-     else if ( web.conformal_flag )
-     {  int oldflag = datafile_flag;
-        meth = new_method_instance("facet_scalar_integral","default_area_inst");
-        METH_INSTANCE(meth)->flags |= DEFAULT_INSTANCE;
-        strcpy(formula,"density*(");
-        gformula = print_express(&web.metric[0][0],'X');
-        if ( strlen(gformula) > sizeof(formula)-20 )
-          kb_error(1757,"Conformal metric formula too long.\n",RECOVERABLE);
-
-        strcat(formula,gformula);
-        strcat(formula,")");
-        METH_INSTANCE(meth)->expr[0] = 
-            (struct expnode *)mycalloc(1,sizeof(struct expnode));
-        cmdptr = formula;
-        datafile_flag = 1;
-        exparse(SDIM,METH_INSTANCE(meth)->expr[0],USERCOPY); line_no--;
-        sprintf(METH_INSTANCE(meth)->expr[0]->name,"conformal metric");
-        cmdptr = NULL; datafile_flag = oldflag;
      }
      else if ( web.metric_flag )
      {

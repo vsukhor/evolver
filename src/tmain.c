@@ -1075,7 +1075,9 @@ PROF_START(task_caller)
              data->euclidean_area = 0.0;
              thread_calc_facet_energy(); break;
       case TH_CALC_FACET_FORCES: thread_calc_facet_forces(); break;
-      case TH_MULTI_CALC_QUANT: multi_calc_quants(m_type); break;
+      case TH_MULTI_CALC_QUANT: 
+             data->euclidean_area = 0.0;
+             multi_calc_quants(m_type); break;
       case TH_MULTI_QUANT_GRADS: m_calc_quant_grads(m_type); break;
       case TH_FIX_GRADS: m_fix_grads(); break;
       case TH_MULTI_QUANT_HESS: 
@@ -1260,6 +1262,10 @@ static void finish_threads(int task)
         web.total_area   += thread_data_ptrs[i]->total_area;
         euclidean_area   += thread_data_ptrs[i]->euclidean_area;
       }
+      break;
+    case TH_MULTI_CALC_QUANT:
+      for ( i = 0 ; i < nprocs ; i++ )
+        euclidean_area   += thread_data_ptrs[i]->euclidean_area;
       break;
   }
 } // end finish_threads()

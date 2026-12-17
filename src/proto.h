@@ -277,6 +277,7 @@ void thread_start_stage(int,int);
 void thread_end_stages(int,int);
 int thread_error(int,char*,int);
 void add_total_area(REAL);
+void add_euclidean_area(REAL);
 int myunlock_element(element_id);
 element_id thread_next_element(void);
 void thread_launch(int,int);

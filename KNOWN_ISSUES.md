@@ -41,13 +41,13 @@ model until the surface is converted.
 
 **Workaround:** do `convert_to_quantities` first.
 
-### No lengths after converting with a conformal or Klein metric
+### No lengths or areas after converting with a Klein metric
 
-After `convert_to_quantities`, `total_length` and the `length` of every edge are 0. With a
-conformal metric this also happens in the quadratic and Lagrange models. Energies are right,
-but `g` can take other steps.
+After `convert_to_quantities`, `total_length`, `total_area` and the `length` of every edge
+are 0, and the `area` of facets is out of date. Energies are right, but `g` can take other
+steps.
 
-**Workaround:** for lengths and strings with a conformal metric, write it as a full `metric`.
+**Workaround:** none.
 
 ### `edge_k_vector_integral` crashes or gives wrong values
 
@@ -148,7 +148,8 @@ In the quadratic model it uses only x and y, though the manual allows any dimens
 | In soap films, setting the tension of an edge to 1 was ignored, and so was adding 1 to the tension of an edge or facet | `c091543` |
 | `unset` did not bring back the default tension of edges in strings, nor of edges and facets after `convert_to_quantities` | `2cd09fe` |
 | In soap films, edges with a tension added string gravity to the energy when a body had a density | `315958a` |
-| In the simplex model, quantities on facets were 0 in the linear model, so the energy was lost after `convert_to_quantities` | "Set up the vertices of simplices for quantities" |
+| In the simplex model, quantities on facets were 0 in the linear model, so the energy was lost after `convert_to_quantities` | `8d50f30` |
+| With a `conformal_metric`, lengths, `total_area` and facet areas were 0 or out of date after `convert_to_quantities` and in the quadratic and Lagrange models. `metric_edge_length` and `metric_facet_area` now also work with a `conformal_metric` | "Keep lengths and areas when converting with a conformal metric" |
 | `g` in squared gradient mode searched in the wrong direction, so the squared gradient could go up instead of down | `1fa26e8` |
 | `full_gravity_method` always gave 0, so it added no gravity to the energy. It now gives the same value as built-in gravity | `82c37e8` |
 | `stability_test` could print wrong ratios, with no message, on surfaces with fixed or constrained vertices (1.0 instead of 4.53 on `quadm.fe`) | `0ed54de` |

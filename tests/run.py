@@ -1130,7 +1130,7 @@ def metric_length_case(exe, model, setup, args=()):
 
 
 def metric_error_case(exe, metric):
-    """Without a general metric the method must say so, and nothing else."""
+    """Without a metric given by formulas the method must say so, and nothing else."""
     text = ("string\n" + metric + "\nquantity probe info_only method metric_edge_length global\n"
             "vertices\n1 0.1 0.2 0\n2 0 0.2 0.3\nedges\n1 1 2\n")
     with tempfile.TemporaryDirectory() as d:
@@ -1259,6 +1259,28 @@ def metric_tension_case(exe, head, setup):
     return r
 
 
+def length_totals_case(exe, text, setup, args=()):
+    """Lengths and areas must be the same before and after converting
+    to named quantities, also when tensions are not 1 and after the surface moved."""
+    show = ('recalc\nprintf "@@ST {} %.17g %.17g %.17g %.17g %.17g\\n",total_energy,total_area,'
+            "total_length,sum(edge,length),sum(facet,area)\n").format
+    states = []
+    for convert in ("", "convert_to_quantities\n"):
+        with tempfile.TemporaryDirectory(prefix="evmodel_") as tmp:
+            model = Path(tmp) / "metric_edges.fe"
+            model.write_text(text)
+            r = evolver(exe, model,
+                        "r\n" + setup + "set facet tension 3 where id < 3\n"
+                        "set edge tension 2 where id < 3\n" + convert + show("start")
+                        + "g 3\n" + show("moved"), args)
+        yield ("converted" if convert else "plain") + "_survives", r.ended, r.why()
+        states.append([r.state(k) or [0] for k in ("start", "moved")])
+    yield "reference_usable", min(states[0][0][:4]) > 0.1, f"{states[0][0]}"
+    yield "start", *close(states[1][0], states[0][0], 1e-9)
+    yield "moved", *close(states[1][1], states[0][1], 1e-9)
+    return r
+
+
 SIMPLEX_PAIR = """vertices
 1 0 0 0 0 fixed
 2 1 0 0 0 fixed
@@ -1272,15 +1294,21 @@ faces
 
 
 def simplex_converted_case(exe, args=()):
-    """Converting a simplex surface to named quantities must not change it."""
+    """Converting a simplex surface to named quantities must not change it, and a conformal
+    metric must count like the same full metric."""
     show = ('recalc\nprintf "@@ST {} %.17g %.17g %.17g\\n",total_energy,total_area,'
             "sum(facet,area)\n").format
     head = "simplex_representation\nspace_dimension 4\nsurface_dimension 3\n"
+    full = "metric\n" + "\n".join(" ".join("1+x^2" if i == j else "0" for j in range(4))
+                                  for i in range(4)) + "\n"
     runs = {}
-    for name, convert in (("plain", ""), ("converted", "convert_to_quantities\n")):
+    for name, metric, convert in (
+            ("plain", "", ""), ("converted", "", "convert_to_quantities\n"),
+            ("full", full, "convert_to_quantities\n"),
+            ("conformal", "conformal_metric 1+x^2\n", "convert_to_quantities\n")):
         with tempfile.TemporaryDirectory(prefix="evmodel_") as tmp:
             model = Path(tmp) / "simplex_pair.fe"
-            model.write_text(head + SIMPLEX_PAIR)
+            model.write_text(head + metric + SIMPLEX_PAIR)
             r = runs[name] = evolver(exe, model, convert + "set facet tension 2 where id == 2\n"
                                      + show("start") + "m 0.05\ng 3\n" + show("moved")
                                      + "hessian\n" + show("hessian"), args)
@@ -1288,6 +1316,8 @@ def simplex_converted_case(exe, args=()):
         yield f"{name}_counted", min(r.state("start") or [0]) > 0.1, f"{r.state('start')}"
     for step in ("start", "moved", "hessian"):
         yield step, *close(runs["converted"].state(step), runs["plain"].state(step), 1e-9)
+        yield f"metric_{step}", *close(runs["conformal"].state(step), runs["full"].state(step),
+                                       1e-9)
     return runs["converted"]
 
 
@@ -1451,8 +1481,7 @@ def recovery_cases():
                 yield (f"recovery/metric_totals_{space}_{name}",
                        lambda exe, a=(model, method): metric_totals_case(exe, *a))
     yield "recovery/metric_area_four_dims", metric_four_dims_case
-    for name, metric in (("klein", "klein_metric"), ("conformal", "conformal_metric 1+x^2"),
-                         ("none", "")):
+    for name, metric in (("klein", "klein_metric"), ("none", "")):
         yield (f"recovery/metric_length_{name}",
                lambda exe, m=metric: metric_error_case(exe, m))
     for name, setup, args in (("linear", "", ()), ("quadratic", "quadratic\n", ()),
@@ -1461,6 +1490,15 @@ def recovery_cases():
                lambda exe, a=(setup, args): edge_tension_case(exe, *a))
     yield "recovery/simplex_converted", simplex_converted_case
     yield "recovery/simplex_converted_threads", lambda exe: simplex_converted_case(exe, ("-p3",))
+    for metric in ("conformal",):
+        for rep, head in (("film", ""), ("string", "string\nspace_dimension 3\n")):
+            text = head + EDGE_METRICS[metric] + METRIC_EDGES
+            models = {"linear": ("",), "threads": ("", ("-p3",))}
+            if metric == "conformal":
+                models.update(quadratic=("quadratic\n",), lagrange=("lagrange 3\n",))
+            for name, a in models.items():
+                yield (f"recovery/length_totals_{metric}_{rep}_{name}",
+                       lambda exe, a=(text, *a): length_totals_case(exe, *a))
     for metric, text in EDGE_METRICS.items():
         for rep, head in (("film", ""), ("string", "string\nspace_dimension 3\n")):
             for how, setup in (("plain", ""), ("converted", "convert_to_quantities\n")):

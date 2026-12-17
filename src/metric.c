@@ -586,8 +586,8 @@ void metric_area_init(
   int mode,
   struct method_instance *mi
 )
-{ if ( web.conformal_flag || klein_metric_flag || !web.metric_flag )
-     kb_error(1583,"Cannot use metric_facet_area or metric_edge_length method without a general metric.\n",
+{ if ( klein_metric_flag || !web.metric_flag )
+     kb_error(1583,"Cannot use metric_facet_area or metric_edge_length method without a metric or conformal_metric.\n",
       RECOVERABLE);
   if ( (web.dimension > 2) && (basic_gen_methods[mi->gen_method].type == EDGE) )
      kb_error(6108,
@@ -620,6 +620,7 @@ REAL metric_area_all(
   REAL *gpt;
   REAL area = 0.0;  /* total */
   REAL value = 0.0;
+  REAL euclidean = 0.0;  /* total without the metric, if conformal */
   int edge_flag = (id_type(q_info->id) == EDGE);
   int dim = edge_flag ? 1 : web.dimension;  /* of element */
   REAL factorial = edge_flag ? 1.0 : web.simplex_factorial;
@@ -699,7 +700,22 @@ REAL metric_area_all(
     /* evaluate metric (using symmmetry) and fill in determinant */
     for (  i = 0 ; i < SDIM ; i++ )
       for ( j = 0 ; j <= i ; j++ )
-      {  switch ( mode )
+      {  if ( web.conformal_flag && (i > 0) )
+         { /* multiple of the unit matrix */
+           REAL same = (i == j) ? 1.0 : 0.0;
+           metric[i][j] = metric[j][i] = same*metric[0][0];
+           if ( mode != METHOD_VALUE )
+             for ( mu = 0 ; mu < SDIM ; mu++ )
+               metric_partial[i][j][mu] = metric_partial[j][i][mu] =
+                                                same*metric_partial[0][0][mu];
+           if ( mode == METHOD_HESSIAN )
+             for ( mu = 0 ; mu < SDIM ; mu++ )
+               for ( nu = 0 ; nu < SDIM ; nu++ )
+                 metric_second[i][j][mu][nu] = metric_second[j][i][mu][nu] =
+                                             same*metric_second[0][0][mu][nu];
+           continue;
+         }
+         switch ( mode )
          { case METHOD_VALUE:
                     metric[i][j] = eval(&web.metric[i][j],gpt,q_info->id,NULL);
                     metric[j][i] = metric[i][j];
@@ -729,6 +745,8 @@ REAL metric_area_all(
                     break;
          }
        }
+      if ( web.conformal_flag && (metric[0][0] < 0.0) )
+        kb_error(2170,"Metric not positive definite.\n",RECOVERABLE);
 
       for (  i = 0 ; i < dim ; i++ )
         for ( j = 0 ; j <= i ; j++ )
@@ -739,6 +757,8 @@ REAL metric_area_all(
       if ( det <= 0.0 ) continue;
       area = sqrt(det);
       value += wt*area;
+      if ( web.conformal_flag )
+        euclidean += wt*area/pow(metric[0][0],dim/2.0);
       if ( mode == METHOD_VALUE ) continue;
 
       /* adjA now has adjoint transpose (but assuming symmetry) */
@@ -827,7 +847,10 @@ REAL metric_area_all(
       set_edge_length(q_info->id,area);
     else set_facet_area(q_info->id,area);
     if ( !edge_flag || (web.representation == STRING) )
-      add_total_area(area);
+    { add_total_area(area);
+      if ( mode == METHOD_VALUE )
+        add_euclidean_area(euclidean/factorial);
+    }
   }
 
   if ( edge_flag && (web.modeltype != LAGRANGE) )

@@ -1805,6 +1805,24 @@ void add_total_area(REAL value)
 
 /***********************************************************************
 *
+*  function: add_euclidean_area()
+*
+*  purpose: Add to the total without the metric, for conformal metrics.
+*           The sums of threads are combined by finish_threads().
+*/
+void add_euclidean_area(REAL value)
+{
+  if ( GET_THREAD_DATA->attr_depth > 0 ) return;
+#ifdef THREADS
+  if ( threadflag )
+    GET_THREAD_DATA->euclidean_area += value;
+  else
+#endif
+  euclidean_area += value;
+} // end add_euclidean_area()
+
+/***********************************************************************
+*
 *  function: multi_calc_quants()
 *
 *  purpose:  calculate all values of quantities in parallel.
