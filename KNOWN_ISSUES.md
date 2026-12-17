@@ -9,14 +9,13 @@ were not affected.
 
 ## Open
 
-### `twist` is wrong where a curve has straight stretches
+### `sq_torsion` fails where a curve has straight stretches
 
-Where two neighboring edges lie in a line, the calculation divides rounding errors by each
-other. The result is an arbitrary value, or `nan`. This always happens after `r`, which
-splits each edge into two in line: on a six-sided test curve `twist` went from 0.0016 to
-0.59, though the curve had not moved, and to `nan` after a second `r`.
+Where two neighboring marked edges lie in a line, the calculation divides by zero, or
+divides rounding errors by each other, and the result can be `nan` or arbitrary. This
+always happens after `r`, which splits each edge into two in line.
 
-**Workaround:** use `twist` only where neighboring edges are not in line.
+**Workaround:** use `sq_torsion` only where neighboring marked edges are not in line.
 
 ## Limitations, not bugs
 
@@ -66,13 +65,14 @@ splits each edge into two in line: on a six-sided test curve `twist` went from 0
 | `g` in squared gradient mode searched in the wrong direction, so the squared gradient could go up instead of down | `1fa26e8` |
 | `full_gravity_method` always gave 0, so it added no gravity to the energy. It now gives the same value as built-in gravity | `82c37e8` |
 | `stability_test` could print wrong ratios, with no message, on surfaces with fixed or constrained vertices (1.0 instead of 4.53 on `quadm.fe`) | `0ed54de` |
-| `true_writhe`, `writhe` and `twist` gave arbitrary values in the plane, because they use a third coordinate. They are now refused with ERROR 6101 unless the space has three dimensions | "Refuse writhe and twist outside three dimensions" |
+| `true_writhe`, `writhe` and `twist` gave arbitrary values in the plane, because they use a third coordinate. They are now refused with ERROR 6101 unless the space has three dimensions | `fbc9fd0` |
+| `twist` gave an arbitrary value or `nan` where neighboring edges lie in a line, as always after `r`. Such edges now count as one long edge | "Fix twist on straight stretches" |
 | With `approximate_curvature`, vertices on boundaries moved by the wrong amount | `02643f2` |
 
 If you used `squared_gradient on`, or `G` in `hessian_menu`, on a surface with a fixed
 volume or quantity, repeat those runs. The same goes for `approximate_curvature` with
-vertices that move along a boundary, for `full_gravity_method`, and for `stability_test`
-on surfaces with fixed or constrained vertices.
+vertices that move along a boundary, for `full_gravity_method`, for `stability_test` on
+surfaces with fixed or constrained vertices, and for `twist` on refined curves.
 
 ### Threads (`-p`)
 

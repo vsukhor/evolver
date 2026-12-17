@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Headless regression runner for Surface Evolver. See README.md."""
-import argparse, concurrent.futures as cf, fnmatch, itertools, json, os, re, resource
+import argparse, concurrent.futures as cf, fnmatch, itertools, json, math, os, re, resource
 import shutil, subprocess, sys, tempfile
 from pathlib import Path
 
@@ -669,9 +669,7 @@ def stress_integral_case(exe):
 def writhe_case(exe, method):
     """These methods use the third coordinate, so they must be refused in the plane."""
     quantity = f"quantity probe info_only method {method} global\n"
-    # Bent everywhere, because twist has no value where neighboring edges are in line.
-    value = ("set vertex z z+0.02*sin(7*id)\nrecalc\n"
-             'printf "@@ST end %.17g\\n",probe.value\n')
+    value = 'printf "@@ST end %.17g\\n",probe.value\n'
     space = evolver(exe, FIXTURES / "quantity_string.fe", value, prepend=quantity)
     yield "works_in_space", space.ended and abs((space.state("end") or [0])[0]) > 1e-4, \
         f"{space.why()}, value {space.state('end')}"
@@ -683,6 +681,34 @@ def writhe_case(exe, method):
     load = evolver(exe, FIXTURES / "plane_string.fe", "", prepend=quantity)
     yield "load_survives", load.rc == 0, load.why()
     yield "load_error", "ERROR 6101" in load.out, "no ERROR 6101"
+    return r
+
+
+def twist_case(exe, args=()):
+    """Splitting straight edges does not change the curve, so it must not change twist."""
+    # The corners of quantity_string.fe. Its edges are already split in four when loaded.
+    p = [(0, 0, 0), (1, 0, .3), (1.4, .8, 0), (1, 1.5, .5), (.1, 1.2, .1), (-.4, .6, .4)]
+    def cross(a, b):
+        return [a[k - 2] * b[k - 1] - a[k - 1] * b[k - 2] for k in range(3)]
+    def dot(a, b):
+        return sum(x * y for x, y in zip(a, b))
+    side = [[b - a for a, b in zip(p[i - 1], p[i])] for i in range(6)]
+    expected = 0
+    for i in range(6):
+        a, b, c = side[i - 2], side[i - 1], side[i]
+        ab, bc = cross(a, b), cross(b, c)
+        expected += math.asin(dot(ab, c) * math.sqrt(dot(b, b) / dot(ab, ab) / dot(bc, bc)))
+    expected /= 2 * math.pi
+    show = 'printf "@@ST {} %.17g %.17g\\n",probe.value,sum(edge,probe)\n'.format
+    r = evolver(exe, FIXTURES / "quantity_string.fe",
+                show("loaded") + "r\n" + show("refined")
+                + "reverse_orientation edge where id%3==0\nrecalc\n" + show("reversed"),
+                args=args, prepend="quantity probe info_only method twist global\n")
+    yield "survives", r.ended, r.why()
+    for label in ("loaded", "refined", "reversed"):
+        got = r.state(label)
+        yield label, got is not None and max(abs(v - expected) for v in got) < 1e-12, \
+            f"{got}, expected {expected:.17g}"
     return r
 
 
@@ -755,6 +781,7 @@ def recovery_cases():
     yield "recovery/stress_integral", stress_integral_case
     for method in ("true_writhe", "writhe", "twist"):
         yield f"recovery/plane_{method}", lambda exe, m=method: writhe_case(exe, m)
+    yield "recovery/twist_straight", twist_case
     for name, setup in FULL_GRAVITY_MODELS.items():
         yield f"recovery/full_gravity_{name}", lambda exe, s=setup: full_gravity_case(exe, s)
     for name, args in STABILITY.items():
@@ -941,6 +968,7 @@ def threads_cases(counts, repeats):
     for t in TRAPPED:
         yield (f"threads/trap_{t[0]}",
                lambda exe, a=t: trapped_case(exe, *a, args=[f"-p{max(counts)}"]))
+    yield "threads/twist_straight", lambda exe: twist_case(exe, ["-p4"])
     yield ("threads/string_facet",
            lambda exe: string_facet_case(exe, "", args=[f"-p{max(counts)}"]))
     for (fixture, ops), methods in METHODS.items():

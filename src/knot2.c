@@ -382,24 +382,85 @@ Gradient not implemented.
 
 /**************************************************************
 *
+*  function: twist_run_end()
+*
+*  purpose: From edge e_id, follow the curve past its head (or past its
+*           tail) as long as it goes straight on, and find the first edge
+*           that bends away.
+*
+*  output:  run    - edges followed are added to this vector
+*           count  - and to this number
+*           bend   - vector of the edge that bends away, pointing
+*                    against the direction of e_id
+*
+*  return:  1 if such an edge was found, 0 if the curve ends, doubles
+*           back, or is straight all the way around.
+*/
+
+/* Edges count as in line if the sine of the angle between them is below 
+   1e-8, which is well above rounding error but below any real bend. */
+#define TWIST_STRAIGHT 1e-16   /* square of sine */
+
+static int twist_run_end(
+  edge_id e_id,
+  int headflag,
+  REAL *run,
+  int *count,
+  REAL *bend
+)
+{ edge_id next_e, ee = e_id;
+  REAL side[MAXCOORD], cr[MAXCOORD];
+  REAL along;
+  int j;
+
+  get_edge_side(ee,side);
+  while ( *count <= web.skel[EDGE].count )
+  { next_e = headflag ? get_next_head_edge(ee) : get_next_tail_edge(ee);
+    get_edge_side(next_e,bend);
+    cross_prod(side,bend,cr);
+    if ( SDIM_dot(cr,cr) > 
+           TWIST_STRAIGHT*SDIM_dot(side,side)*SDIM_dot(bend,bend) )
+      return 1;
+
+    /* An edge going straight on has the opposite orientation here. */
+    along = SDIM_dot(side,bend);
+    if ( along >= 0.0 ) return 0;  /* end of curve, or bad edge */
+    ee = inverse_id(next_e);
+    if ( equal_element(ee,e_id) ) return 0;
+    for ( j = 0 ; j < SDIM ; j++ )
+    { side[j] = -bend[j];
+      run[j] += side[j];
+    }
+    (*count)++;
+  }
+  return 0;
+} // end twist_run_end()
+
+/**************************************************************
+*
 *  function: twist()
 *  
-*  purpose: calculates average crossing number of one pair of edges.
+*  purpose: calculates twist of the osculating plane at one edge.
+*           Edges in line, as after refining, act as one long edge B
+*           and share its twist in proportion to their lengths.
 *
 *  input: info about edge is in qinfo structure.
 *
 */
 
 REAL twist(struct qinfo *e_info)
-{ edge_id e1 = e_info->id, e0,e2;
+{ edge_id e1 = e_info->id;
   REAL a0[MAXCOORD],a1[MAXCOORD],a2[MAXCOORD]; /* edge vectors */
-  REAL a01[MAXCOORD], a12[MAXCOORD];
+  REAL a01[MAXCOORD], a12[MAXCOORD], own[MAXCOORD];
   REAL l0 = 0.0, l1 = 0.0, l2 = 0.0;
+  REAL sine, value;
+  int count = 1;  /* edges in line */
   int j;
 
-  e0 = get_next_tail_edge(e1);
-  e2 = get_next_head_edge(e1);
-  get_edge_side(e0,a0); get_edge_side(e1,a1); get_edge_side(e2,a2);
+  get_edge_side(e1,own);
+  for ( j = 0 ; j < SDIM ; j++ ) a1[j] = own[j];
+  if ( !twist_run_end(e1,0,a1,&count,a0) ) return 0.0;
+  if ( !twist_run_end(e1,1,a1,&count,a2) ) return 0.0;
 
   cross_prod(a0,a1,a01); cross_prod(a1,a2,a12);
 
@@ -411,7 +472,12 @@ REAL twist(struct qinfo *e_info)
   }
 
   if ( l0*l2 == 0.0 ) return 0.0;
-  return asin(triple_prod(a0,a1,a2)*sqrt(l1/l0/l2))/2/M_PI;
+  sine = triple_prod(a0,a1,a2)*sqrt(l1/l0/l2);
+  if ( sine > 1.0 ) sine = 1.0;  /* rounding */
+  if ( sine < -1.0 ) sine = -1.0;
+  value = asin(sine)/2/M_PI;
+  if ( count > 1 ) value *= sqrt(SDIM_dot(own,own)/l1);
+  return value;
 } // end twist()
 
 /*****************************************************
