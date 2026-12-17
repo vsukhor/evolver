@@ -2310,29 +2310,8 @@ void convert_to_quantities()
      cmdptr = NULL; datafile_flag = oldflag;
   }
   else if ( web.metric_flag )
-  {  int oldflag = datafile_flag;
-     meth = new_method_instance("edge_general_integral","default_length_inst");
-     METH_INSTANCE(meth)->flags |= DEFAULT_INSTANCE;
-     strcpy(formula,"density*sqrt(");
-     for ( i = 1 ; i <= SDIM ; i++ )
-       for ( j = 1 ; j <= i  ; j++ )
-       { if ( i > 1 ) strcat(formula,"+");
-          if ( i==j ) sprintf(formula+strlen(formula),"X%d^2*(",i+SDIM);
-          else sprintf(formula+strlen(formula),"2*X%d*X%d*(",i+SDIM,j+SDIM);
-          gformula = print_express(&web.metric[i-1][j-1],'X');
-          if ( strlen(gformula) > sizeof(formula)-20 )
-            kb_error(1756,"Metric formula too long.\n",RECOVERABLE);
-          strcat(formula,gformula);
-          strcat(formula,")");
-       }
-     strcat(formula,")");
-     METH_INSTANCE(meth)->expr[0] = 
-         (struct expnode *)mycalloc(1,sizeof(struct expnode));
-     cmdptr = formula;
-     datafile_flag = 1;
-     exparse(2*SDIM,METH_INSTANCE(meth)->expr[0],USERCOPY); line_no--;
-     sprintf(METH_INSTANCE(meth)->expr[0]->name,"conformal metric");
-     cmdptr = NULL; datafile_flag = oldflag;
+  { meth = new_method_instance("metric_edge_length","default_length_inst");
+    METH_INSTANCE(meth)->flags |= DEFAULT_INSTANCE;
   }
   else if ( web.representation == STRING )
   { meth = new_method_instance("density_edge_length","default_length_inst");

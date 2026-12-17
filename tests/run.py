@@ -1160,6 +1160,21 @@ def metric_four_dims_case(exe):
     return r
 
 
+def metric_totals_case(exe, model, method):
+    """Lengths and areas with a metric must stay the same after converting to named
+    quantities, also when another quantity uses the same method."""
+    show = ('recalc\nprintf "@@ST {} %.17g %.17g %.17g\\n",total_area,'
+            "sum(edge,length),sum(facet,area)\n").format
+    r = evolver(exe, FIXTURES / "metric_loop.fe",
+                "r\n" + show("plain") + "convert_to_quantities\n" + show("converted"),
+                prepend=model + (f"quantity probe energy method {method} global\n"
+                                 if method else ""))
+    yield "survives", r.ended, r.why()
+    yield "reference_usable", min((r.state("plain") or [0])[:2]) > 1, str(r.state("plain"))
+    yield "same", *close(r.state("converted"), r.state("plain"), 1e-9)
+    return r
+
+
 STABILITY = {  # name: (model, commands that leave one vertex free to move)
     "fixed": (SAMPLES / "cube.fe", "r\nset vertex fixed where id != 5\n"),
     "constraint": (FIXTURES / "drop_constraint.fe", "r\nset vertex fixed where id != 1\n"),
@@ -1275,6 +1290,10 @@ def recovery_cases():
                    lambda exe, a=(model, setup): metric_length_case(exe, *a))
         yield (f"recovery/metric_length_{space}_threads",
                lambda exe, m=model: metric_length_case(exe, m, "", ("-p4",)))
+        for name, method in (("alone", ""),):
+            if (space, name) != ("string", "area"):
+                yield (f"recovery/metric_totals_{space}_{name}",
+                       lambda exe, a=(model, method): metric_totals_case(exe, *a))
     yield "recovery/metric_area_four_dims", metric_four_dims_case
     for name, metric in (("klein", "klein_metric"), ("conformal", "conformal_metric 1+x^2"),
                          ("none", "")):
