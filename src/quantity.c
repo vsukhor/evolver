@@ -118,7 +118,7 @@ struct gen_quant_method basic_gen_methods[] =
       facet_general_hi_d_grad, facet_general_hi_d_hess,NULL},
   {"metric_facet_area",FACET,NEED_GAUSS|NEED_SIDE,NOSPEC, metric_area_init, 
       metric_area_value, metric_area_grad, metric_area_hess,NULL},
-  {"metric_edge_length",EDGE,NEED_GAUSS,NOSPEC, metric_area_init, metric_area_value, 
+  {"metric_edge_length",EDGE,NEED_GAUSS|NEED_SIDE,NOSPEC, metric_area_init, metric_area_value, 
       metric_area_grad, metric_area_hess,NULL},
   {"spherical_area",FACET,NEED_SIDE|LINEAR_ONLY_METHOD,NOSPEC, 
       NULL, spherical_area_value,spherical_area_grad,NULL,NULL},

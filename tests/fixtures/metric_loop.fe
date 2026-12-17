@@ -1,0 +1,18 @@
+// Closed curve in a space with a metric, for comparing quantity methods.  tests/run.py
+// puts "string" and quantities in front of this text.  The face is there for soap films.
+metric
+1+x^2  x*y    0
+x*y    2+y^2  0.1*z
+0      0.1*z  1+z^2
+vertices
+1 1 0.2 0 fixed
+2 0 2 0.3
+3 -2 0 0.1 fixed
+4 0 -1 0
+edges
+1 1 2
+2 2 3
+3 3 4
+4 4 1
+faces
+1 1 2 3 4

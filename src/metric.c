@@ -502,7 +502,7 @@ void  metric_form_to_vector(
 
 
 /***********************************************************************
-                             Metric_facet_area Method
+                             metric_facet_area and metric_edge_length Methods
                              General metric
                              Works for edges, facets, and simplices
 ***********************************************************************/
@@ -519,9 +519,13 @@ void metric_area_init(
   int mode,
   struct method_instance *mi
 )
-{ if ( web.conformal_flag || !web.metric_flag )
+{ if ( web.conformal_flag || klein_metric_flag || !web.metric_flag )
      kb_error(1583,"Cannot use metric_facet_area or metric_edge_length method without a general metric.\n",
       RECOVERABLE);
+  if ( (web.dimension > 2) && (basic_gen_methods[mi->gen_method].type == EDGE) )
+     kb_error(6108,
+        "Can only do metric_edge_length if edges are 1 dimensional.\n",
+        RECOVERABLE);
 } // end metric_area_init()
 
 /**********************************************************************
@@ -533,12 +537,8 @@ void metric_area_init(
 *
 *  globals used: web.dimension
 *                     SDIM
-*                     gauss_wt
-*                     gauss_pt
-*                     gpoly
-*                     gpolypartial
-*                     ctrl_num
-*                     gauss2D_num
+*                     integration points and polynomials, the one-dimensional
+*                     ones for edges
 *
 **********************************************************************/
 
@@ -553,12 +553,12 @@ REAL metric_area_all(
   REAL *gpt;
   REAL area = 0.0;  /* total */
   REAL value = 0.0;
-  struct gauss_lag *gl = (web.modeltype == LAGRANGE) ? 
-       &gauss_lagrange[web.dimension][web.gauss2D_order] : NULL;
-  int cpts = (web.modeltype == LAGRANGE) ? gl->lagpts : ctrl_num;
-  int gpts = (web.modeltype == LAGRANGE) ? gl->gnumpts : gauss2D_num;
-  REAL **gp = (web.modeltype == LAGRANGE) ? gl->gpoly : gpoly;
-  REAL ***gpp = (web.modeltype == LAGRANGE) ? gl->gpolypart : gpolypartial;
+  int edge_flag = (id_type(q_info->id) == EDGE);
+  int dim = edge_flag ? 1 : web.dimension;  /* of element */
+  REAL factorial = edge_flag ? 1.0 : web.simplex_factorial;
+  int cpts,gpts;    /* numbers of control points and integration points */
+  REAL *wts;        /* integration weights */
+  REAL **gp,***gpp; /* interpolation polynomials and their partials */
 
   MAT2D(metric,MAXCOORD,MAXCOORD); /* local, since threads come here */
   MAT3D(metric_partial,MAXCOORD,MAXCOORD,MAXCOORD);
@@ -589,13 +589,44 @@ REAL metric_area_all(
        RECOVERABLE);
   }
 
+  if ( web.modeltype == LAGRANGE )
+  { struct gauss_lag *gl = &gauss_lagrange[dim]
+                      [edge_flag ? web.gauss1D_order : web.gauss2D_order];
+    cpts = gl->lagpts;
+    gpts = gl->gnumpts;
+    wts = gl->gausswt;
+    gp = gl->gpoly;
+    gpp = gl->gpolypart;
+  }
+  else if ( edge_flag )
+  { /* same arrangement as for facets */
+    cpts = edge_ctrl;
+    gpts = gauss1D_num;
+    wts = gauss1Dwt;
+    gp = dmatrix(0,gpts-1,0,cpts-1);
+    gpp = dmatrix3(gpts,1,cpts);
+    for ( k = 0 ; k < gpts ; k++ )
+      for ( m = 0 ; m < cpts ; m++ )
+      { gp[k][m] = gauss1poly[m][k];
+        gpp[k][0][m] = gauss1polyd[m][k];
+      }
+  }
+  else
+  { cpts = ctrl_num;
+    gpts = gauss2D_num;
+    wts = gauss2Dwt;
+    gp = gpoly;
+    gpp = gpolypartial;
+  }
+
   DdetA = dmatrix(0,cpts-1,0,MAXCOORD-1); /* derivs of det */
-  adjAdA = dmatrix4(cpts,cpts,MAXCOORD,MAXCOORD); /* adjoint of TGT times dA */
+  adjAdA = dmatrix4(cpts,SDIM,dim,dim); /* adjoint of TGT times dA, for each
+                                           control point and coordinate */
 
   /* calculate integrands at integration points and accumulate */
   for ( k = 0 ; k < gpts ; k++ )
   { REAL **tang = q_info->sides[k];
-    REAL wt = (web.modeltype == LAGRANGE) ? gl->gausswt[k] : gauss2Dwt[k];
+    REAL wt = wts[k];
     gpt = q_info->gauss_pt[k];
 
     /* evaluate metric (using symmmetry) and fill in determinant */
@@ -632,12 +663,12 @@ REAL metric_area_all(
          }
        }
 
-      for (  i = 0 ; i < web.dimension ; i++ )
+      for (  i = 0 ; i < dim ; i++ )
         for ( j = 0 ; j <= i ; j++ )
            adjA[i][j] = adjA[j][i] =
                     quadratic_form(tang[i],metric,tang[j],SDIM);
 
-      det = det_adjoint(adjA,web.dimension);
+      det = det_adjoint(adjA,dim);
       if ( det <= 0.0 ) continue;
       area = sqrt(det);
       value += wt*area;
@@ -647,21 +678,21 @@ REAL metric_area_all(
 
       /* get some useful products */
       for ( i = 0 ; i < SDIM ; i++ )
-        for ( a = 0 ; a < web.dimension ; a++ )
+        for ( a = 0 ; a < dim ; a++ )
            GT[i][a] = SDIM_dot(metric[i],tang[a]);
       for ( i = 0 ; i < SDIM ; i++ )
         for ( j = 0 ; j < SDIM ; j++ )
-          for ( a = 0 ; a < web.dimension ; a++ )
+          for ( a = 0 ; a < dim ; a++ )
           { for ( n = 0, sum = 0.0 ; n < SDIM ; n++ )
                 sum += metric_partial[i][n][j]*tang[a][n];
              DGT[i][j][a] = sum;
           }
 
-      factor = wt*density/2/area/web.simplex_factorial;
+      factor = wt*density/2/area/factorial;
       /* get determinant gradients with respect to control pt coords */
       for ( m = 0 ; m < cpts ; m++ )
         for ( i = 0 ; i < SDIM ; i++ )
-        {  for ( a = 0 ; a < web.dimension ; a++ )
+        {  for ( a = 0 ; a < dim ; a++ )
              for ( b = 0 ; b <= a ; b++ )
              { sum = 0.0;
                for ( mu = 0 ; mu < SDIM ; mu++ )
@@ -670,10 +701,9 @@ REAL metric_area_all(
                      + gpp[k][a][m]*GT[i][b]
                      + gpp[k][b][m]*GT[i][a];
              }
-             mat_mult(adjA,dA,adjAdA[m][i],web.dimension,web.dimension,
-                 web.dimension);
+             mat_mult(adjA,dA,adjAdA[m][i],dim,dim,dim);
              /* gradient is trace */
-             for ( a = 0, sum = 0.0 ; a < web.dimension ; a++ )
+             for ( a = 0, sum = 0.0 ; a < dim ; a++ )
                 sum += adjAdA[m][i][a][a];
              DdetA[m][i] = sum;
              grad[m][i] += factor*sum;
@@ -684,23 +714,23 @@ REAL metric_area_all(
       /* now, second derivatives and Hessians */    
         for ( i = 0 ; i < SDIM ; i++ )
          for ( j = 0 ; j < SDIM ; j++ )
-          for ( a = 0 ; a < web.dimension ; a++ )
-            for ( b = 0 ; b < web.dimension ; b++ )
+          for ( a = 0 ; a < dim ; a++ )
+            for ( b = 0 ; b < dim ; b++ )
              { sum = 0.0;
                for ( mu = 0 ; mu < SDIM ; mu++ )
                  for ( nu = 0 ; nu < SDIM ; nu++ )
                     sum += tang[a][mu]*metric_second[mu][nu][i][j]*tang[b][nu];
                TDDGT[a][i][j][b] = sum;
              }
-        factor = wt*density/4/area/det/web.simplex_factorial;
+        factor = wt*density/4/area/det/factorial;
         for ( m = 0 ; m < cpts ; m++ )
          for ( i = 0 ; i < SDIM ; i++ )
           for ( n = 0 ; n <= m ; n++ )
             for ( j = 0 ; j < SDIM ; j++ )
             { tr1 = 0.0;
               tr2 = 0.0;
-              for ( a = 0 ; a < web.dimension ; a++ )
-                for ( b = 0 ; b < web.dimension ; b++ )
+              for ( a = 0 ; a < dim ; a++ )
+                for ( b = 0 ; b < dim ; b++ )
                 { dda  = gpp[k][a][m]*gp[k][n]*DGT[i][j][b];
                   dda += gpp[k][a][n]*gp[k][m]*DGT[j][i][b];
                   dda += gpp[k][b][n]*gp[k][m]*DGT[j][i][a];
@@ -724,14 +754,19 @@ REAL metric_area_all(
           for ( j = 0 ; j < SDIM ; j++ )
             q_info->hess[m][n][i][j] = q_info->hess[n][m][j][i];
 
-  area = value/web.simplex_factorial;
+  area = value/factorial;
   if ( quantities_only_flag )
-  { if ( web.representation == STRING )
+  { if ( edge_flag )
       set_edge_length(q_info->id,area);
-     else set_facet_area(q_info->id,area);
-     add_total_area(area);
+    else set_facet_area(q_info->id,area);
+    if ( !edge_flag || (web.representation == STRING) )
+      add_total_area(area);
   }
 
+  if ( edge_flag && (web.modeltype != LAGRANGE) )
+  { free_matrix(gp);
+    free_matrix3(gpp);
+  }
   free_matrix4(adjAdA);
   free_matrix(DdetA);
 

@@ -27,12 +27,25 @@ None of them gives a message unless it says so.
 **Workaround:** for mean curvature, use the `star_...` methods. For the others, use the
 energy only as `info_only`.
 
-### `metric_edge_length` gives 0
+### Tension of edges in soap films
 
-In the linear model the value is 0 unless another method in use supplies the edge vectors.
-In the quadratic model the value is right but the forces are wrong.
+- With a `metric` or `conformal_metric`, setting the tension of an edge to anything but 1
+  crashes Evolver in the linear model, or leaves the tension out in the quadratic model.
+- After `convert_to_quantities` the tension is left out, also without a metric (energy 4.53
+  instead of 11.93 on a test surface with tension 0.5).
 
-**Workaround:** use the built-in edge tension, which handles the metric correctly.
+Strings are not affected.
+
+**Workaround:** use a quantity for the energy of the edges, with the method `edge_length`,
+or `metric_edge_length` with a `metric`.
+
+### No lengths after converting with a conformal or Klein metric
+
+After `convert_to_quantities`, `total_length` and the `length` of every edge are 0. With a
+conformal metric this also happens in the quadratic and Lagrange models. Energies are right,
+but `g` can take other steps.
+
+**Workaround:** for lengths and strings with a conformal metric, write it as a full `metric`.
 
 ### `edge_k_vector_integral` crashes or gives wrong values
 
@@ -122,7 +135,9 @@ In the quadratic model it uses only x and y, though the manual allows any dimens
 | After `convert_to_quantities`, redefining a constraint without the energy it had gave WARNING 1253 at every evaluation | `6ca370d` |
 | `set ... boundary` crashed for a boundary with an energy defined by a command, and after `convert_to_quantities` the energy was left out. Defining a boundary with an energy or content now converts to named quantities, as loading a datafile does | `ed0747c` |
 | Deleting or weeding edges next to a boundary with content could reverse the sign of that content, so body volumes were wrong. Weeding `column.fe` gave a volume of -0.0002 instead of 0.0005 | `1aacbf4` |
-| Content on a boundary was left out of body volumes, or gave ERROR 1566, if the boundary was defined or set by a command, and `unset` did not remove it | "Fix content of boundaries defined or set by commands" |
+| Content on a boundary was left out of body volumes, or gave ERROR 1566, if the boundary was defined or set by a command, and `unset` did not remove it | `23ee9d1` |
+| `metric_edge_length` used stale edge vectors, so its value was 0 or wrong, and its forces were wrong, in every model. In the linear model `g` crashed. It now also works on the edges of soap films | "Fix metric_edge_length" |
+| `metric_facet_area` crashed in four or more dimensions as soon as forces were needed | "Fix metric_edge_length" |
 | `g` in squared gradient mode searched in the wrong direction, so the squared gradient could go up instead of down | `1fa26e8` |
 | `full_gravity_method` always gave 0, so it added no gravity to the energy. It now gives the same value as built-in gravity | `82c37e8` |
 | `stability_test` could print wrong ratios, with no message, on surfaces with fixed or constrained vertices (1.0 instead of 4.53 on `quadm.fe`) | `0ed54de` |

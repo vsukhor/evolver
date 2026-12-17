@@ -1109,6 +1109,57 @@ def instance_modulus_case(exe, args=()):
     return r
 
 
+def metric_length_case(exe, model, setup, args=()):
+    """metric_edge_length must agree with the same integral written out, in its value, its
+    forces (the g step) and its Hessian."""
+    tension = f"set {'edge' if model else 'facet'} tension 0\n"
+    metric = "sqrt((1+x^2)*x4^2+2*x*y*x4*x5+(2+y^2)*x5^2+0.2*z*x5*x6+(1+z^2)*x6^2)"
+    quantity = "quantity probe energy method {} global\n".format
+    show = 'recalc\nprintf "@@ST {} %.17g %.17g\\n",probe.value,sum(vertex,x+2*y+3*z)\n'.format
+    script = (setup + "r\n" + tension + show("start")
+              + "m 0.01\ng\n" + show("moved") + "hessian\n" + show("hessian"))
+    runs = [evolver(exe, FIXTURES / "metric_loop.fe", script, args=args, prepend=model + q)
+            for q in (quantity("metric_edge_length"),
+                      quantity("edge_general_integral") + f"scalar_integrand: {metric}\n")]
+    yield "survives", runs[0].ended, runs[0].why()
+    start, moved = (runs[1].state(k) or [0, 0] for k in ("start", "moved"))
+    yield "reference_usable", start[0] > 12 and abs(moved[1] - start[1]) > 1e-3, f"{start}, {moved}"
+    for label in ("start", "moved", "hessian"):
+        yield label, *close(runs[0].state(label), runs[1].state(label), 1e-9)
+    return runs[0]
+
+
+def metric_error_case(exe, metric):
+    """Without a general metric the method must say so, and nothing else."""
+    text = ("string\n" + metric + "\nquantity probe info_only method metric_edge_length global\n"
+            "vertices\n1 0.1 0.2 0\n2 0 0.2 0.3\nedges\n1 1 2\n")
+    with tempfile.TemporaryDirectory() as d:
+        (Path(d) / "m.fe").write_text(text)
+        r = evolver(exe, Path(d) / "m.fe", "")
+    yield "survives", r.ended, r.why()
+    yield "refused", "ERROR 1583" in r.out and "WARNING" not in r.out, r.out[:200]
+    return r
+
+
+def metric_four_dims_case(exe):
+    """metric_facet_area in four dimensions must move the surface like the built-in area."""
+    text = ("space_dimension 4\nmetric\n1 0 0 0\n0 1 0 0\n0 0 1+x^2 0\n0 0 0 1\n"
+            "quantity probe energy method metric_facet_area global\nvertices\n"
+            "1 0 0 0 0 fixed\n2 1 0 0 0.1 fixed\n3 1 1 0.2 0 fixed\n4 0 1 0 0 fixed\n"
+            "edges\n1 1 2\n2 2 3\n3 3 4\n4 4 1\nfaces\n1 1 2 3 4\n")
+    show = 'printf "@@ST {} %.17g %.17g\\n",probe.value,sum(vertex,x+2*y+3*z+4*x4)\n'.format
+    with tempfile.TemporaryDirectory() as d:
+        (Path(d) / "m.fe").write_text(text)
+        script = "r\nr\n{}m 0.01\nrecalc\n" + show("start") + "g 3\n" + show("moved")
+        r, ref = (evolver(exe, Path(d) / "m.fe", script.replace("{}", off))
+                  for off in ("set facet tension 0\n", "probe.modulus := 0\n"))
+    yield "survives", r.ended, r.why()
+    start, moved = (ref.state(k) or [0, 0] for k in ("start", "moved"))
+    yield "reference_usable", abs(moved[1] - start[1]) > 1e-4, f"{start}, {moved}"
+    yield "moved", *close((r.state("moved") or [0, 0])[1:], moved[1:], 1e-9)
+    return r
+
+
 STABILITY = {  # name: (model, commands that leave one vertex free to move)
     "fixed": (SAMPLES / "cube.fe", "r\nset vertex fixed where id != 5\n"),
     "constraint": (FIXTURES / "drop_constraint.fe", "r\nset vertex fixed where id != 1\n"),
@@ -1216,6 +1267,19 @@ def recovery_cases():
     for suffix, args in (("", ()), ("_threads", ("-p4",))):
         yield (f"recovery/instance_modulus{suffix}",
                lambda exe, a=args: instance_modulus_case(exe, a))
+    for space, model in (("string", "string\n"), ("film", "")):
+        for name, setup in (("linear", ""), ("quadratic", "quadratic\n"),
+                            ("lagrange", "lagrange 3\n"),
+                            ("converted", "convert_to_quantities\n")):
+            yield (f"recovery/metric_length_{space}_{name}",
+                   lambda exe, a=(model, setup): metric_length_case(exe, *a))
+        yield (f"recovery/metric_length_{space}_threads",
+               lambda exe, m=model: metric_length_case(exe, m, "", ("-p4",)))
+    yield "recovery/metric_area_four_dims", metric_four_dims_case
+    for name, metric in (("klein", "klein_metric"), ("conformal", "conformal_metric 1+x^2"),
+                         ("none", "")):
+        yield (f"recovery/metric_length_{name}",
+               lambda exe, m=metric: metric_error_case(exe, m))
     yield "recovery/twist_straight", twist_case
     yield "recovery/plane_sq_torsion", sq_torsion_plane_case
     for name in ("drop", "sheet"):
