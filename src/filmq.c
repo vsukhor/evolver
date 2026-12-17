@@ -47,6 +47,7 @@ void facet_force_q(facet_id f_id)
   REAL normal[MAXCOORD];
   int i,j,k,n;
   REAL norm,summer[2][MAXCOORD];
+  REAL ss,st,tt;
   facetedge_id fe_id;
   REAL density = get_facet_density(f_id);
   REAL area = 0.0;
@@ -88,10 +89,23 @@ void facet_force_q(facet_id f_id)
   for ( i = 0 ; i < gauss2D_num ; i++ )  /*  integration point number */
   { /* calculate tangents and normals */ 
     mat_mult(gpolypartial[i],x,tang,web.dimension,ctrl_num,SDIM);
-    cross_prod(tang[0],tang[1],normal);
-    norm = sqrt(SDIM_dot(normal,normal));
-    for ( n = 0 ; n < 2 ; n++ ) /* parameter number */
-      cross_prod(normal,tang[n],summer[n]);
+    if ( SDIM == 3 )
+    { cross_prod(tang[0],tang[1],normal);
+      norm = sqrt(SDIM_dot(normal,normal));
+      for ( n = 0 ; n < 2 ; n++ ) /* parameter number */
+        cross_prod(normal,tang[n],summer[n]);
+    }
+    else /* same without cross products, which are only for 3D */
+    { ss = SDIM_dot(tang[0],tang[0]);
+      st = SDIM_dot(tang[0],tang[1]);
+      tt = SDIM_dot(tang[1],tang[1]);
+      norm = ss*tt - st*st;
+      norm = norm > 0.0 ? sqrt(norm) : 0.0;
+      for ( j = 0 ; j < SDIM ; j++ )
+      { summer[0][j] = ss*tang[1][j] - st*tang[0][j];
+        summer[1][j] = st*tang[1][j] - tt*tang[0][j];
+      }
+    }
 
     area += density*gauss2Dwt[i]/2*norm;
     for ( k = 0 ; k < FACET_CTRL ; k++ )
@@ -101,7 +115,7 @@ void facet_force_q(facet_id f_id)
                - gpolypartial[i][0][k]*summer[1][j]);
 
     /* add gravitational force */
-    if ( web.gravflag && !(get_fattr(f_id) & NONCONTENT) )
+    if ( web.gravflag && (SDIM > 2) && !(get_fattr(f_id) & NONCONTENT) )
     { z = 0.0;
       for ( j = 0 ; j < FACET_CTRL ; j++ )
          z += gpoly[i][j]*x[j][2];
@@ -176,11 +190,18 @@ void facet_energy_q(
   {
     /* calculate tangents and normals */ 
     mat_mult(gpolypartial[i],x,tang,web.dimension,ctrl_num,SDIM);
-    cross_prod(tang[0],tang[1],normal);
-    norm = sqrt(SDIM_dot(normal,normal));
+    if ( SDIM == 3 )
+    { cross_prod(tang[0],tang[1],normal);
+      norm = sqrt(SDIM_dot(normal,normal));
+    }
+    else /* same without cross product, which is only for 3D */
+    { REAL st = SDIM_dot(tang[0],tang[1]);
+      norm = SDIM_dot(tang[0],tang[0])*SDIM_dot(tang[1],tang[1]) - st*st;
+      norm = norm > 0.0 ? sqrt(norm) : 0.0;
+    }
     energy += gauss2Dwt[i]*norm/2;
 
-    if ( web.gravflag && !(get_fattr(f_id) & NONCONTENT) )
+    if ( web.gravflag && (SDIM > 2) && !(get_fattr(f_id) & NONCONTENT) )
     { z = 0.0;
       for ( j = 0 ; j < FACET_CTRL ; j++ )
         z += gpoly[i][j]*x[j][2];

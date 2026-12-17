@@ -158,8 +158,10 @@ void edge_force_q(edge_id e_id)
         for ( j = 0 ; j < EDGE_CTRL ; j++ )
           z += gcombo[j][i]*x[j][1];
         for ( j = 0 ; j < EDGE_CTRL ; j++ )
-        { force[j][1] -= -gdensity*z*etang[i][0]*gcombo[j][i];
-          force[j][0] -= -0.5*gdensity*z*z*sdip[j][i];
+        { /* etang was normalized above */
+          force[j][1] -= -gdensity*z*gauss2wt[i]*norm[i]*etang[i][0]
+                                                           *gcombo[j][i];
+          force[j][0] -= -0.5*gdensity*z*z*ssimp[j][i];
         }
       }                  
     }
@@ -209,12 +211,11 @@ void edge_energy_q(edge_id e_id)
 
     /* calculate gravitational energy */
     if ( web.gravflag &&  (density != 0.0) && !(get_eattr(e_id) & NONCONTENT) )
-    { for ( i = 0 ; i < EDGE_INTERP ; i++ )
-      { z = 0.0;
-        for ( j = 0 ; j < EDGE_CTRL ; j++ )
+    { z = 0.0;
+      for ( j = 0 ; j < EDGE_CTRL ; j++ )
         z += gcombo[j][i]*x[j][1];
-        binary_tree_add(web.total_energy_addends,-0.5*density*z*z*etang[0]);
-      }                  
+      binary_tree_add(web.total_energy_addends,
+                              -0.5*density*z*z*gauss2wt[i]*etang[0]);
     }
   }
   set_edge_length(e_id,len);

@@ -758,6 +758,24 @@ def sq_torsion_plane_case(exe):
     return r
 
 
+def plane_quadratic_case(exe, fixture, args=()):
+    """The quadratic model and "lagrange 2" describe the same curved elements, so energies,
+    and forces as seen in the motion, must agree."""
+    def run(model):
+        # Bend the edges, so that their midpoints matter.
+        return evolver(exe, FIXTURES / fixture, f"r\n{model}\n"
+                       "foreach vertex vv do { vv.x += 0.04*sin(9*vv.x+5*vv.y); vv.y += 0.04*cos(7*vv.x-4*vv.y) }\n"
+                       'recalc\nprintf "@@ST start %.17g %.17g\\n",total_energy,total_area\n'
+                       'm 0.01\ng 5\nprintf "@@ST moved %.17g %.17g %.17g\\n",total_energy,total_area,'
+                       "sum(vertex,x^2+3*y^2+x*y)\n", args=args)
+    q, l = run("quadratic"), run("lagrange 2")
+    yield "survives", q.ended, q.why()
+    yield "reference_usable", l.state("moved") is not None and l.state("start")[1] > 1, l.why()
+    for label in ("start", "moved"):
+        yield label, *close(q.state(label), l.state(label), 1e-9)
+    return q
+
+
 STABILITY = {  # name: (model, commands that leave one vertex free to move)
     "fixed": (SAMPLES / "cube.fe", "r\nset vertex fixed where id != 5\n"),
     "constraint": (FIXTURES / "drop_constraint.fe", "r\nset vertex fixed where id != 1\n"),
@@ -829,6 +847,9 @@ def recovery_cases():
         yield f"recovery/plane_{method}", lambda exe, m=method: writhe_case(exe, m)
     yield "recovery/twist_straight", twist_case
     yield "recovery/plane_sq_torsion", sq_torsion_plane_case
+    for name in ("drop", "sheet"):
+        yield (f"recovery/plane_quadratic_{name}",
+               lambda exe, f=f"plane_{name}.fe": plane_quadratic_case(exe, f))
     for name in ("wire", "torus"):
         yield (f"recovery/sq_torsion_{name}",
                lambda exe, f=f"torsion_{name}.fe": sq_torsion_case(exe, f))
@@ -1019,6 +1040,9 @@ def threads_cases(counts, repeats):
         yield (f"threads/trap_{t[0]}",
                lambda exe, a=t: trapped_case(exe, *a, args=[f"-p{max(counts)}"]))
     yield "threads/twist_straight", lambda exe: twist_case(exe, ["-p4"])
+    for name in ("drop", "sheet"):
+        yield (f"threads/plane_quadratic_{name}",
+               lambda exe, f=f"plane_{name}.fe": plane_quadratic_case(exe, f, ["-p4"]))
     yield "threads/sq_torsion", lambda exe: sq_torsion_case(exe, "torsion_torus.fe", ["-p4"])
     yield ("threads/string_facet",
            lambda exe: string_facet_case(exe, "", args=[f"-p{max(counts)}"]))

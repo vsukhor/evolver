@@ -13,16 +13,6 @@ These were found by checking every quantity method in two ways: that its forces 
 slope of its energy, and that a surface has the same value on a torus as in ordinary space.
 None of them gives a message unless it says so.
 
-### Built-in energies in the plane are wrong in the quadratic model
-
-- **Surfaces in two dimensions:** the total area is wrong (1.03 instead of 2.01 on a test
-  sheet), and the forces are `nan`.
-- **Gravity in string models:** the energy is wrong (1.98 instead of 1.24 on a test curve)
-  and does not match the forces.
-
-**Workaround:** use `lagrange 2`, which is the same model and gives the right values, or
-`convert_to_quantities`.
-
 ### Forces do not match the energy
 
 `g` moves these in a wrong direction, even in the linear model:
@@ -130,6 +120,8 @@ models, where their forces are wrong or `nan`: `area_square`, `spherical_area`,
 | `longj` did not recalculate, so `total_energy` and other totals stayed out of date until the next `recalc` | `6ece24a` |
 | The squared gradient ignored fixed volumes and quantities, so it did not reach zero at equilibrium (4.82 instead of about 0 on the cube). `hessian_seek`, and `S` in `hessian_menu`, minimized the wrong quantity in this mode, and wrong body pressures were stored | `7536c78` |
 | The same remained where vertices can move along a boundary | `47c9cf8` |
+| In the quadratic model, surfaces in two dimensions had a wrong area (1.03 instead of 2.01 on a test sheet) and `nan` forces | "Fix quadratic model energies in the plane" |
+| In the quadratic model, strings with gravity had a wrong energy, total length and forces, as on `slidestr.fe` | "Fix quadratic model energies in the plane" |
 | `g` in squared gradient mode searched in the wrong direction, so the squared gradient could go up instead of down | `1fa26e8` |
 | `full_gravity_method` always gave 0, so it added no gravity to the energy. It now gives the same value as built-in gravity | `82c37e8` |
 | `stability_test` could print wrong ratios, with no message, on surfaces with fixed or constrained vertices (1.0 instead of 4.53 on `quadm.fe`) | `0ed54de` |
@@ -144,7 +136,9 @@ If you used `squared_gradient on`, or `G` in `hessian_menu`, on a surface with a
 volume or quantity, repeat those runs. The same goes for `approximate_curvature` with
 vertices that move along a boundary, for `full_gravity_method`, for `stability_test` on
 surfaces with fixed or constrained vertices, for `twist` on refined curves, and for
-`sq_torsion` on refined curves or on a torus.
+`sq_torsion` on refined curves or on a torus. It also goes for the quadratic model with
+surfaces in two dimensions, or with strings and gravity, unless you used
+`convert_to_quantities`.
 
 ### Threads (`-p`)
 
