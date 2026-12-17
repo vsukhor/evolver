@@ -2337,6 +2337,8 @@ def recovery_cases():
     yield "recovery/bi_surface_areas", bi_surface_area_case
     # curvature energies
     sq, eff, normal = (NAMED.format(m + "sq_mean_curvature") for m in ("", "eff_area_", "normal_"))
+    each = "define vertex attribute h_zero real\n"
+    own = {v: f" h_zero {0.2*v - 0.5:.2f}" for v in range(1, 5)}
     cases = {
         "eff_closed": (eff, "closed"), "eff_sheet": (eff, "sheet"), "eff_disk": (eff,),
         "normal_closed": (normal, "closed"), "normal_disk": (normal,),
@@ -2346,6 +2348,8 @@ def recovery_cases():
         "threads": (eff, "disk", None, "", ("-p3",)),
         **{f"built_in_{k}_{s}": (b, s) for k, b in BUILT_IN.items() for s in ("closed", "disk")},
         **{f"built_in_h_zero_{s}": (H_ZERO + BUILT_IN["plain"], s) for s in ("sheet", "branched")},
+        "own_h_zero": (each + sq, "closed", own), "own_h_zero_normal": (each + normal, "closed", own),
+        "own_h_zero_built_in": (each + BUILT_IN["normal"], "closed", own),
     }
     for name, a in cases.items():
         yield (f"recovery/curvature_forces_{name}",

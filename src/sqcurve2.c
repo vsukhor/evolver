@@ -857,7 +857,7 @@ REAL sqcurve_method_grad(struct qinfo *v_info)
         { h = 3*e1/denom1;
           switch ( h0_flag )
           { case H0_IN_GLOBAL: h -= h0_value; break;
-            case H0_IN_ATTR:   h -= *VREAL(headv,h0_attr); break;
+            case H0_IN_ATTR:   h -= *VREAL(tailv,h0_attr); break;
           }
           fudge11 = 4*h/denom1*vc1->area;
           fudge12 = fudge11*e1/denom1/2;
@@ -871,7 +871,7 @@ REAL sqcurve_method_grad(struct qinfo *v_info)
         { h = 3*e2/denom2;
           switch ( h0_flag )
           { case H0_IN_GLOBAL: h -= h0_value; break;
-            case H0_IN_ATTR:   h -= *VREAL(tailv,h0_attr); break;
+            case H0_IN_ATTR:   h -= *VREAL(headv,h0_attr); break;
           }
           fudge21 = 4*h/denom2*vc2->area;
           fudge22 = fudge21*e2/denom2/2;
