@@ -1308,8 +1308,8 @@ void facet_knot_energy_fix_init(
      ordvv = ordinal(vv_id);
      x = get_coord(v_id);
      y = get_coord(vv_id);
-     ti = get_vertex_area_star(v_id);
-     tj = get_vertex_area_star(vv_id);
+     ti = vertex_area_share(v_id);
+     tj = vertex_area_share(vv_id);
      for ( i = 0 ; i < SDIM ; i++ ) d[i] = x[i] - y[i];
      rr = SDIM_dot(d,d);
      val = pow(rr,power);  /* inverse power potential */
@@ -1323,7 +1323,7 @@ void facet_knot_energy_fix_init(
 *  function: facet_knot_energy_fix()
 *  
 *  purpose: calculates energy of one vertex due to potential
-*              with its neighbors. Charge at vertex is area of star.
+*              with its neighbors. Charge at vertex is its share of area.
 *
 *  input: info about vertex is in global qinfo structure.
 *
@@ -1332,7 +1332,7 @@ void facet_knot_energy_fix_init(
 REAL facet_knot_energy_fix(struct qinfo *v_info)
 { REAL ti,energy;
 
-  ti = get_vertex_area_star(v_info->id);
+  ti = vertex_area_share(v_info->id);
   energy = ti*fix_sums[ordinal(v_info->id)];
   return energy;
 } // end facet_knot_energy_fix()
@@ -1356,13 +1356,11 @@ REAL facet_knot_energy_fix_gradient(struct qinfo *v_info)
   REAL d[MAXCOORD]; /* difference vector between vertices */
   REAL rr,p;
   REAL power,halfpower;
-  REAL ti,tj;  /* length weights of vertices, ti for home vertex */
-  facetedge_id fe,start_fe,next_fe;
-  REAL sumi,sumj,sumjj,area;
-  REAL s11,s12,s22,side1[MAXCOORD],side2[MAXCOORD];
-  REAL da[MAXCOORD],sum[MAXCOORD];
+  REAL ti,tj;  /* area weights of vertices, ti for home vertex */
+  edge_id e_id,first_e;
+  REAL sum[MAXCOORD];
 
-  ti = get_vertex_area_star(v_info->id);
+  ti = vertex_area_share(v_info->id);
   power = globals(exponent_param)->value.real;
   halfpower = power/2;
   for ( i = 0 ; i < SDIM ; i++ ) 
@@ -1371,53 +1369,28 @@ REAL facet_knot_energy_fix_gradient(struct qinfo *v_info)
   /* distant change part */
   for ( i = 0 ; i < SDIM ; i++ ) sum[i] = 0.0;
   /* go around all neighbor vertices */
-  start_fe = get_vertex_fe(v_info->id);
-  if (valid_id(start_fe))
-    for ( fe = start_fe ; ; )
-    { 
-      REAL *y;
-      v_id = get_fe_headv(fe);
-      y = get_coord(v_id);
+  e_id = first_e = get_vertex_edge(v_info->id);
+  if ( valid_id(e_id) )
+  do
+  { REAL *y;
+    v_id = get_edge_headv(e_id);
+    y = get_coord(v_id);
 
-      tj = get_vertex_area_star(v_id);
-      for ( i = 0 ; i < SDIM ; i++ ) d[i] = x[i] - y[i];
-      rr = SDIM_dot(d,d);
-      if ( rr > 1e-12 ) /* don't do self */
-       { p = power*tj/rr/pow(rr,halfpower);  /* inverse power potential */
-         for ( i = 0 ; i < SDIM ; i++ ) 
-           sum[i] -= p*d[i];
-       }
-      next_fe = inverse_id(get_next_facet(get_prev_edge(fe)));
-      if ( next_fe == start_fe ) break;
-      fe = next_fe;
-    }
+    tj = vertex_area_share(v_id);
+    for ( i = 0 ; i < SDIM ; i++ ) d[i] = x[i] - y[i];
+    rr = SDIM_dot(d,d);
+    p = power*tj/rr/pow(rr,halfpower);  /* inverse power potential */
+    for ( i = 0 ; i < SDIM ; i++ ) 
+      sum[i] -= p*d[i];
+    e_id = get_next_tail_edge(e_id);
+  } while ( !equal_id(e_id,first_e) );
   for ( i = 0 ; i < SDIM ; i++ )
-      v_info->grad[0][i] += ti*sum[i];
+      v_info->grad[0][i] += 2*ti*sum[i];
  
-  /* area change part */
-  /* go around all neighbor vertices */
-  start_fe = get_vertex_fe(v_info->id);
-  sumi = fix_sums[ordinal(v_info->id)];
-  if (valid_id(start_fe))
-    for ( fe = start_fe ; ; )
-    { 
-      next_fe = inverse_id(get_next_facet(get_prev_edge(fe)));
-      get_edge_side(get_fe_edge(fe),side1);
-      get_edge_side(get_fe_edge(get_next_edge(fe)),side2);
-      s11 = SDIM_dot(side1,side1);
-      s12 = SDIM_dot(side1,side2);
-      s22 = SDIM_dot(side2,side2);
-      area = sqrt(s11*s22 - s12*s12);
-      for ( i = 0 ; i < SDIM ; i++ )
-         da[i] = (s12*side2[i] - s22*side1[i])/area/6;
-      sumj = fix_sums[ordinal(get_fe_headv(fe))];
-      sumjj = fix_sums[ordinal(get_fe_headv(next_fe))];
-      for ( i = 0 ; i < SDIM ; i++ )
-         v_info->grad[0][i] += sumj*da[i] + sumjj*da[i] + sumi*da[i];
-      if ( next_fe == start_fe ) break;
-      fe = next_fe;
-    }
-  return ti*sumi;
+  /* area change part; twice since each pair counts in both orders */
+  add_area_share_gradient(v_info->id,fix_sums,v_info->grad[0]);
+
+  return ti*fix_sums[ordinal(v_info->id)];
 } // end facet_knot_energy_fix_gradient()
 
 /**************************************************************************/

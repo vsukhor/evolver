@@ -1844,6 +1844,20 @@ def facet_knot_value_case(exe):
     return r
 
 
+def facet_knot_fix_case(exe):
+    """The correction for adjacent vertices must be the whole facet_knot_energy of a
+    tetrahedron, where all vertices are adjacent."""
+    with tempfile.TemporaryDirectory(prefix="evmodel_") as tmp:
+        model = Path(tmp) / "knot_surface.fe"
+        knot_surface_file(model, "closed", "quantity pr info_only method facet_knot_energy global\n"
+                          "quantity adjacent info_only method facet_knot_energy_fix global\n")
+        r = evolver(exe, model, 'printf "@@ST end %.17g %.17g\\n",pr.value,adjacent.value\n')
+    yield "survives", r.ended, r.why()
+    end = r.state("end") or [0, 1]
+    yield "same", *close(end[:1], end[1:], 1e-9)
+    return r
+
+
 TENSION_HESSIANS = {  # films without bodies, so that hessian does not convert them
     "free": """vertices
 1 0.1 0.2 0 fixed
@@ -2169,6 +2183,12 @@ def recovery_cases():
                lambda exe, a=(name.split("_")[0], *a): surface_forces_case(
                    exe, "facet_knot_energy", *a))
     yield "recovery/facet_knot_value", facet_knot_value_case
+    for name, a in {"closed": (), "sheet": (), "branched": (), "apart": (4,),
+                    "closed_threads": (3, ("-p3",))}.items():
+        yield (f"recovery/surface_forces_knot_fix_{name}",
+               lambda exe, a=(name.split("_")[0], *a): surface_forces_case(
+                   exe, "facet_knot_energy_fix", *a))
+    yield "recovery/facet_knot_fix", facet_knot_fix_case
     yield "recovery/simplex_converted", simplex_converted_case
     yield "recovery/simplex_converted_threads", lambda exe: simplex_converted_case(exe, ("-p3",))
     for metric in ("klein", "conformal"):
