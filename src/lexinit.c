@@ -2616,6 +2616,10 @@ void read_edges()
         }
        if ( web.modeltype == QUADRATIC )
        { head = vv[1]; tail = vv[0]; set_edge_midv(elist[k],vv[2]); }
+       else if ( (web.representation == SIMPLEX) && (numv > web.headvnum) )
+       { /* head is not last, and setting it must not change the list */
+         head = vv[web.headvnum]; tail = vv[0]; 
+       }
        else { head = vv[numv-1]; tail = vv[0]; }
        set_edge_headv(elist[k],head);
        set_edge_tailv(elist[k],tail);

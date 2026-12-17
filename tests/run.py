@@ -1381,6 +1381,44 @@ def simplex_klein_refused_case(exe):
     return r
 
 
+SIMPLEX_EDGES = """simplex_representation
+space_dimension 4
+surface_dimension 3
+{}vertices
+1 0 0.1 0 0.2
+2 1 0 0 0
+3 0 1 0.2 0.1
+4 0.1 0.2 1 0.3
+edges
+1 1 2 3
+2 1 4 2
+3 2 4 3
+4 1 3 4
+faces
+1 1 2 3 4
+"""
+
+
+def simplex_edges_case(exe):
+    """The edges of simplices must keep all their vertices when read, refined and dumped."""
+    with tempfile.TemporaryDirectory(prefix="evmodel_") as tmp:
+        model, dumps = Path(tmp) / "simplex_edges.fe", {}
+        model.write_text(SIMPLEX_EDGES.format(""))
+        names = {k: Path(tmp) / f"{k}.dmp" for k in ("read", "refined")}
+        r = evolver(exe, model, f'dump "{names["read"]}"\nr\ndump "{names["refined"]}"\n')
+        for name, path in names.items():
+            text = path.read_text() if path.exists() else ""
+            part = re.search(r"^edges *\n(.*?)^faces", text, re.M | re.S)
+            dumps[name] = [line.split()[1:4] for line in part[1].splitlines()
+                           if line.strip()] if part else []
+    yield "survives", r.ended, r.why()
+    yield ("read", dumps["read"] == ["1 2 3".split(), "1 4 2".split(), "2 4 3".split(),
+                                     "1 3 4".split()], f"{dumps['read']}")
+    yield ("refined", len(dumps["refined"]) == 16
+           and all(len(set(e)) == 3 for e in dumps["refined"]), f"{dumps['refined']}")
+    return r
+
+
 TENSION_HESSIANS = {  # films without bodies, so that hessian does not convert them
     "free": """vertices
 1 0.1 0.2 0 fixed
@@ -1653,6 +1691,7 @@ def recovery_cases():
         yield (f"recovery/simplex_metric_{name}",
                lambda exe, a=args: simplex_metric_case(exe, *a))
     yield "recovery/simplex_metric_klein_refused", simplex_klein_refused_case
+    yield "recovery/simplex_edges", simplex_edges_case
     yield "recovery/simplex_converted", simplex_converted_case
     yield "recovery/simplex_converted_threads", lambda exe: simplex_converted_case(exe, ("-p3",))
     for metric in ("klein", "conformal"):
