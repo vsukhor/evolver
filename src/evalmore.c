@@ -4927,6 +4927,7 @@ skip: ;
                                             "effective_area OFF.");
          outstring(old?" (was on)\n":" (was off)\n");
          if ( effective_area_flag ) web.area_norm_flag = 1;
+         sq_mean_curv_choose();
          if ( square_curvature_flag ) calc_energy();
          break;
 
@@ -4942,6 +4943,7 @@ skip: ;
          outstring(normal_curvature_flag ? "normal_curvature ON." :
                                             "normal_curvature OFF.");
          outstring(old?" (was on)\n":" (was off)\n");
+         sq_mean_curv_choose();
          if ( square_curvature_flag ) calc_energy();
          break;
 

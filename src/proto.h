@@ -737,6 +737,8 @@ void bad_function(void);
 void sqcurve_force_init(void);
 void sqcurve_energy_init(void);
 void sqcurve_need_normal(void);
+char *sq_mean_curv_method_name(void);
+void sq_mean_curv_choose(void);
 void sqcurve_energy (vertex_id*, REAL (*)[MAXCOORD]); 
 void sqcurve_force (vertex_id*,edge_id*,REAL(*)[MAXCOORD]); 
 void sqcurve_energy_end(void);

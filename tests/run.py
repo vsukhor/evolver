@@ -1919,6 +1919,43 @@ def plane_curvature_case(exe, form):
     return runs[0]
 
 
+def curvature_toggle_case(exe, toggle, how):
+    """normal_curvature and effective_area must change square_curvature the same way in named
+    quantities, after convert_to_quantities or with -q, as in the built-in calculation,
+    whether they are set in the datafile or by their commands."""
+    points = [(0, 0, 0), (1, 0, 0.2), (1.1, 1, 0), (0, 1, 0.1), (2, 0.1, -0.1), (2.1, 1.1, 0.3)]
+    text = ("square_curvature 1\nvertices\n"
+            + "".join(f"{i} {x} {y} {z}\n" for i, (x, y, z) in enumerate(points, 1))
+            + "edges\n1 1 2\n2 2 3\n3 3 4\n4 4 1\n5 2 5\n6 5 6\n7 6 3\n"
+            "faces\n1 1 2 3 4 tension 0\n2 5 6 7 -2 tension 0\n")
+    show = ('recalc\nprintf "@@ST end %.17g\\n",total_energy\nm 0\ng\n'
+            'foreach vertex vv do printf "@@F %.15g %.15g %.15g\\n",'
+            "vv.v_force[1],vv.v_force[2],vv.v_force[3]\n")
+    ways = {"plain": ("", "", ()), "builtin": ("", "", ()),
+            "converted": ("", "convert_to_quantities\n", ()), "q": ("", "", ("-q",))}
+    runs = {}
+    for name, (_, start, args) in ways.items():
+        head = "" if name == "plain" or how == "command" else toggle + "\n"
+        command = "" if name == "plain" or how == "keyword" else toggle + " on\n"
+        with tempfile.TemporaryDirectory(prefix="evmodel_") as tmp:
+            model = Path(tmp) / "sheet.fe"
+            model.write_text(head + text)
+            runs[name] = evolver(exe, model, start + command + show, args)
+    yield "survives", all(r.ended for r in runs.values()), "".join(r.why() for r in runs.values())
+    forces = {k: [float(x) for line in re.findall(r"@@F (.*)", r.out) for x in line.split()]
+              for k, r in runs.items()}
+    builtin = runs["builtin"].state("end")
+    yield "changes", diff(builtin, runs["plain"].state("end")) > 0.01, (
+        f"{builtin} with {toggle}, {runs['plain'].state('end')} without")
+    for name in ("converted", "q"):
+        yield f"{name}_energy", *close(runs[name].state("end"), builtin, 1e-9)
+        scale = max(map(abs, forces["builtin"]), default=1)
+        worst = max((abs(a - b) for a, b in zip(forces[name], forces["builtin"])), default=math.inf)
+        yield (f"{name}_forces", len(forces[name]) == len(forces["builtin"]) > 0
+               and worst <= 1e-9*scale, f"forces differ by {worst:.3g}")
+    return runs["q"]
+
+
 def knot_forces_case(exe, method, curve, power=2, args=(), points=KNOT_POINTS):
     """The forces of a knot energy must be the slope of the energy."""
     h = 1e-5
@@ -2710,6 +2747,10 @@ def recovery_cases():
             yield (f"recovery/knot_forces_{method[5:]}_{curve}",
                    lambda exe, a=(method, curve): knot_forces_case(exe, *a))
     yield "recovery/plane_curvature/string_effective_area", plane_string_effective_area_case
+    for toggle in ("effective_area", "normal_curvature"):
+        for how in ("keyword", "command"):
+            yield (f"recovery/curvature_toggle/{toggle}_{how}",
+                   lambda exe, a=(toggle, how): curvature_toggle_case(exe, *a))
     for form in PLANE_CURVATURE:
         yield (f"recovery/plane_curvature/{form}",
                lambda exe, form=form: plane_curvature_case(exe, form))

@@ -2453,7 +2453,7 @@ void convert_to_quantities()
      if ( web.representation ==  STRING )
         meth = new_method_instance("sqcurve_string",inst_name);
      else
-        meth = new_method_instance("sq_mean_curvature",inst_name);
+        meth = new_method_instance(sq_mean_curv_method_name(),inst_name);
      METH_INSTANCE(meth)->flags |= IMPLICIT_INSTANCE|DEFAULT_INSTANCE;
      attach_method_num(gq,meth);
      apply_method_num(NULLID,meth);

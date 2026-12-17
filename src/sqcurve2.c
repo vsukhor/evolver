@@ -207,6 +207,45 @@ void sqcurve_method_init(
   }
 } // end sqcurve_method_init()
 
+/***********************************************************************
+*
+*  Function: sq_mean_curv_method_name()
+*
+*  Purpose:  The method for built-in square_curvature in named quantities,
+*            as the normal_curvature and effective_area toggles ask, in
+*            the order the built-in calculation takes them.
+*/
+
+char *sq_mean_curv_method_name()
+{ if ( normal_curvature_flag ) return "normal_sq_mean_curvature";
+  if ( effective_area_flag ) return "eff_area_sq_mean_curvature";
+  return "sq_mean_curvature";
+} // end sq_mean_curv_method_name()
+
+/***********************************************************************
+*
+*  Function: sq_mean_curv_choose()
+*
+*  Purpose:  After normal_curvature or effective_area is toggled, give
+*            the instance made for square_curvature the method they ask.
+*/
+
+void sq_mean_curv_choose()
+{ int k,n;
+  struct gen_quant_method *gm;
+  char *name = sq_mean_curv_method_name();
+
+  if ( (sq_mean_curv_quantity_num < 0) || (web.representation != SOAPFILM) )
+    return;
+  k = find_method_instance("sq_mean_curvature_inst");
+  if ( k < 0 ) return;
+  for ( n = 0, gm = basic_gen_methods ; gm->name[0] != ' ' ; gm++, n++ )
+    if ( stricmp(gm->name,name) == 0 )
+    { METH_INSTANCE(k)->gen_method = n;
+      break;
+    }
+} // end sq_mean_curv_choose()
+
 /********************************************************************
 *
 *  Function: sqcurve_energy_precalc()
