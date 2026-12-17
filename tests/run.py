@@ -1914,6 +1914,12 @@ def bi_surface_area_case(exe):
 
 
 NAMED = "quantity pr energy method {} global\n"
+BUILT_IN = {  # the energies of the first lines of a datafile
+    "plain": "SQUARE_CURVATURE: 1\n",
+    "eff_area": "effective_area\nSQUARE_CURVATURE: 1\n",
+    "normal": "normal_curvature\nSQUARE_CURVATURE: 1\n",
+    "integral": "mean_curvature_integral: 1\n",
+}
 H_ZERO = "parameter h_zero = 0.3\n"
 
 
@@ -2338,6 +2344,8 @@ def recovery_cases():
         "h_zero_closed": (H_ZERO + sq, "closed"), "h_zero_sheet": (H_ZERO + sq, "sheet"),
         "h_zero_branched": (H_ZERO + sq, "branched"), "h_zero_normal": (H_ZERO + normal,),
         "threads": (eff, "disk", None, "", ("-p3",)),
+        **{f"built_in_{k}_{s}": (b, s) for k, b in BUILT_IN.items() for s in ("closed", "disk")},
+        **{f"built_in_h_zero_{s}": (H_ZERO + BUILT_IN["plain"], s) for s in ("sheet", "branched")},
     }
     for name, a in cases.items():
         yield (f"recovery/curvature_forces_{name}",

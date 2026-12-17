@@ -646,9 +646,9 @@ Possible assignments:
 
 <---------------------------- assume_oriented ----------------------------->
 
-Evolver toggle command. Tells squared mean curvature routines that they
-can assume the surface is locally consistently oriented. Significant only
-for extreme shapes.
+Evolver toggle command. Told squared mean curvature routines that they
+could assume the surface is locally consistently oriented. It no longer has
+any effect, since they always use the orientations that the facets have.
 
 
 <--------------------------------- atan2 ---------------------------------->
@@ -4403,10 +4403,8 @@ If the vertex is on one or several constraints, the F and N are projected
 to the constraints, essentially making the constraints act as mirror
 symmetry planes.
 
-WARNING: For some extreme shapes, Evolver may have problems detecting
-consistent local surface orientation. The assume_oriented toggle lets
-Evolver assume that the facets have been defined with consistent local
-orientation.
+The facets
+around a vertex must have consistent orientations.
 
 Element: vertex. 
 Parameters: none. 
@@ -9672,10 +9670,8 @@ It uses a linear combination of two formulas for the mean curvature:
 
 Here F is the force vector, i.e. the area gradient vector, and N is the 
 unit normal, defined by the volume gradient.  sq_mean_mix is a user variable
-that controls the combination; its default value is zero. WARNING: For some
-extreme shapes, Evolver may have problems detecting consistent local surface
-orientation. The assume_oriented toggle lets Evolver assume that the facets
-have been defined with consistent local orientation.
+that controls the combination; its default value is zero. The facets
+around a vertex must have consistent orientations.
 
 If the parameter or vertex attribute h_zero is defined, then the value per
 vertex is
@@ -10610,10 +10606,8 @@ gradient. Thus
 
   E = h^2A/3 = (3/4)(F dot F/N do t F)^2 A.
 
-This is still not perfect, but is a lot better. WARNING: For some extreme
-shapes, Evolver may have problems detecting consistent local surface
-orientation. The assume_oriented toggle lets Evolver assume that the facets
-have been defined with consistent local orientation.
+This is still not perfect, but is a lot better. The facets
+around a vertex must have consistent orientations.
 
 If the parameter or vertex attribute h_zero is defined, then the value per
 vertex is

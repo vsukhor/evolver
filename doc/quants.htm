@@ -1674,10 +1674,7 @@ mirror symmetry planes.  If a constraint should not be considered as
 a mirror plane, it should be given the attribute <code>nonwall</code> in
 its declaration in the datafile.
 <br>
-WARNING: For some extreme shapes, 
-Evolver may have problems detecting consistent local surface orientation.
-The assume_oriented toggle lets Evolver assume that the facets
-have been defined with consistent local orientation.
+The facets around a vertex must have consistent orientations.
 <br>
 <br>Element: vertex.
 <br>Parameters: none.
@@ -1704,10 +1701,7 @@ Thus
 
   E = h<sup>2</sup>A/3 = (3/4)(F&middot;F/N&middot;F)<sup>2</sup> A. </code></blockquote>
 This is still not perfect, but is a lot better.
-WARNING: For some extreme shapes, 
-Evolver may have problems detecting consistent local surface orientation.
-The assume_oriented toggle lets Evolver assume that the facets
-have been defined with consistent local orientation.
+The facets around a vertex must have consistent orientations.
 <br>
 If the parameter or vertex attribute <code>h_zero</code> is defined, 
 then the value per vertex is
@@ -1739,10 +1733,7 @@ where F is the force or area gradient at a vertex, N is the unit normal vector a
 determined by the volume gradient, and A is the area of the facets adjacent to the vertex.
 {\cf sq\_mean\_mix} is a user-defined variable that controls the combination; its 
 default version is 0.
-WARNING: For some extreme shapes, 
-Evolver may have problems detecting consistent local surface orientation.
-The assume_oriented toggle lets Evolver assume that the facets
-have been defined with consistent local orientation.
+The facets around a vertex must have consistent orientations.
 <br>
 If the parameter or vertex attribute <code>h_zero</code> is defined, 
 then the value per vertex is
