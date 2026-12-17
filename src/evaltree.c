@@ -4158,7 +4158,7 @@ REAL eval (
 
       case SET_DENSITY_NODE:
       { REAL density = *(stacktop--);
-         if ( density != 1.0 ) set_attr(q_id,DENSITY);
+         mark_density(q_id,density);
          switch ( node->op2.eltype )
             { case EDGE: set_edge_density(q_id,density); 
                          apply_edge_tension(q_id); break;

@@ -2283,6 +2283,23 @@ static int new_length_instance(char *inst_name)
 
 /****************************************************************************
 *
+* function: mark_density()
+*
+* purpose: Set the attribute that tells that an element has another density
+*          than the default, which is 1 except for edges in the soapfilm model
+*          and bodies.
+*/
+void mark_density(element_id id, REAL density)
+{ int type = id_type(id);
+  REAL normal = ((type == BODY) || 
+       ((type == EDGE) && (web.representation != STRING))) ? 0.0 : 1.0;
+
+  if ( density != normal ) 
+    set_attr(id,DENSITY);
+} // end mark_density()
+
+/****************************************************************************
+*
 * function: apply_edge_tension()
 *
 * purpose: With everything converted to quantities, make the energy of an edge 

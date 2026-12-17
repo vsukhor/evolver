@@ -1259,6 +1259,28 @@ def metric_tension_case(exe, head, setup):
     return r
 
 
+# Commands that change a tension or density, with the energy that they should lead to.
+FILM = "sum(facet,area*{})".format
+DENSITY_CHANGES = {
+    "edge_one": ("quantity_cube.fe", "set edge tension 1 where id < 4",
+                 FILM(1) + "+sum(edge where id<4,length)"),
+    "edge_assign_one": ("quantity_cube.fe", "edge[1].tension := 1", FILM(1) + "+edge[1].length"),
+    "edge_add_one": ("quantity_cube.fe", "edge[1].tension += 1", FILM(1) + "+edge[1].length"),
+    "facet_add_one": ("quantity_cube.fe", "facet[1].tension += 1", FILM(1) + "+facet[1].area"),
+}
+
+
+def density_change_case(exe, model, command, energy):
+    for convert in ("", "convert_to_quantities\n"):
+        r = evolver(exe, FIXTURES / model, "set body density 0\n" + convert + command
+                    + '\nrecalc\nprintf "@@ST end %.17g %.17g\\n",total_energy,' + energy + "\n")
+        name = "converted" if convert else "plain"
+        got = r.state("end") or [0, 1]
+        yield f"{name}_survives", r.ended, r.why()
+        yield name, *close(got[:1], got[1:], 1e-9)
+    return r
+
+
 STABILITY = {  # name: (model, commands that leave one vertex free to move)
     "fixed": (SAMPLES / "cube.fe", "r\nset vertex fixed where id != 5\n"),
     "constraint": (FIXTURES / "drop_constraint.fe", "r\nset vertex fixed where id != 1\n"),
@@ -1400,6 +1422,8 @@ def recovery_cases():
             "metric_quadratic": ("metric_loop.fe", "quadratic\n")}.items():
         yield (f"recovery/edge_tension_energy_{name}",
                lambda exe, a=args: edge_tension_energy_case(exe, *a))
+    for name, args in DENSITY_CHANGES.items():
+        yield f"recovery/density_{name}", lambda exe, a=args: density_change_case(exe, *a)
     yield "recovery/twist_straight", twist_case
     yield "recovery/plane_sq_torsion", sq_torsion_plane_case
     for name in ("drop", "sheet"):

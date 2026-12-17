@@ -1005,7 +1005,7 @@ void other_stuff(
    
           case SET_DENSITY_NODE:
           { REAL density = *(stacktop--);
-              if ( density != 1.0 ) set_attr(id,DENSITY);
+              mark_density(id,density);
               switch ( id_type(id) )
                  { case EDGE: set_edge_density(id,density); 
                        apply_edge_tension(id);
@@ -1522,7 +1522,6 @@ void other_stuff(
            case SET_DENSITY_NODE:
            { REAL density = *(stacktop--);
               REAL oldvalue = 0.0;
-              if ( density != 1.0 ) set_attr(id,DENSITY);
               switch ( id_type(id) )
                  { case EDGE: oldvalue = get_edge_density(id); break;
                    case FACET: oldvalue = get_facet_density(id); break;
@@ -1535,6 +1534,7 @@ void other_stuff(
                    case MULTASSIGN_OP: density *= oldvalue; break;
                    case DIVASSIGN_OP: density = oldvalue / density; break;
                  }
+              mark_density(id,density);
               switch ( id_type(id) )
                  { case EDGE: set_edge_density(id,density); 
                        apply_edge_tension(id);
