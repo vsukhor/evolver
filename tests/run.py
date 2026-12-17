@@ -961,6 +961,49 @@ def bad_forward_case(exe):
     return r
 
 
+BAD_LIMITS = {  # name: (kind, the rest of a definition of "bad", with an error in it)
+    "constraint_name": ("constraint", "formula: x^2 + nonsense"),
+    "constraint_syntax": ("constraint", "formula: x^^2"),
+    "constraint_no_formula": ("constraint", "x^2"),
+    "constraint_energy": ("constraint", "formula: x = 5 energy: e1: nonsense"),
+    "constraint_no_energy": ("constraint", "formula: x = 5 energy: nonsense"),
+    "constraint_content": ("constraint", "formula: x = 5 content: c1: x c2: nonsense"),
+    "constraint_global": ("constraint", "global formula: nonsense"),
+    "constraint_one_sided": ("constraint", "nonnegative formula: nonsense"),
+    "boundary_name": ("boundary", "parameters 1 x1: p1 x2: nonsense x3: 0"),
+    "boundary_gap": ("boundary", "parameters 1 x1: p1 x3: 0"),
+    "boundary_energy": ("boundary", "parameters 1 x1: p1 x2: 0 x3: 0 energy: e1: nonsense"),
+}
+GOOD_LIMITS = {"constraint": "formula: y = {}", "boundary": "parameters 1 x1: p1 x2: {} x3: 0"}
+
+
+def bad_limit_case(exe, kind, rest, name="bad"):
+    """A constraint or boundary whose definition has an error must not be defined at all. If
+    it was defined or declared before, it must stay as it was."""
+    show = 'printf "@@ST {} %.17g\\n",vertex[2].y\n'.format
+    bad = f"define {kind} {name} {rest}\n"
+    good = (f"define {kind} {name} " + GOOD_LIMITS[kind] + "\n").format
+    r = evolver(exe, FIXTURES / "quantity_string.fe",
+                mark("BAD") + bad + mark("BADEND")
+                + 'printf "@@ST high %d\\n",high_' + kind + "\n"
+                + mark("USE") + f"set vertex[2] {kind} {name}\nrecalc\n" + mark("USEEND")
+                + f"define {kind} {name};\n" + bad
+                + mark("GOOD") + good(3) + f"set vertex[2] {kind} {name}\nrecalc\n" + show("new")
+                + mark("GOODEND") + bad + "recalc\n" + show("kept")
+                + f"define {kind} {name};\nrecalc\n" + show("declared")
+                + mark("AGAIN") + good(4) + "recalc\n" + show("redefined") + "g\n" + mark("AGAINEND"))
+    yield "survives", r.ended, r.why()
+    yield "error_raised", "ERROR" in r.between("BAD", "BADEND"), "no error"
+    yield "not_defined", r.state("high") == [-1] and "ERROR" in r.between("USE", "USEEND"), \
+        f"highest {r.state('high')}, {r.between('USE', 'USEEND')}"
+    for part in ("GOOD", "AGAIN"):
+        yield f"{part.lower()}_accepted", "ERROR" not in r.between(part, part + "END"), \
+            r.between(part, part + "END")
+    for label, y in (("new", 3), ("kept", 3), ("declared", 3), ("redefined", 4)):
+        yield label, *close(r.state(label), [y], 1e-9)
+    return r
+
+
 def instance_modulus_case(exe, args=()):
     """A method instance with modulus 0 adds nothing to the energy."""
     show = 'recalc\nprintf "@@ST {} %.17g %.17g\\n",total_energy,{}*total_length\n'.format
@@ -1066,6 +1109,11 @@ def recovery_cases():
         yield (f"recovery/bad_definition_{name}",
                lambda exe, d=definition: bad_definition_case(exe, d))
     yield "recovery/bad_definition_forward", bad_forward_case
+    for name, args in BAD_LIMITS.items():
+        yield f"recovery/bad_{name}", lambda exe, a=args: bad_limit_case(exe, *a)
+    for kind, args in (("constraint", BAD_LIMITS["constraint_name"]),):
+        yield (f"recovery/bad_{kind}_numbered",
+               lambda exe, a=args: bad_limit_case(exe, *a, name="3"))
     for suffix, args in (("", ()), ("_threads", ("-p4",))):
         yield (f"recovery/instance_modulus{suffix}",
                lambda exe, a=args: instance_modulus_case(exe, a))

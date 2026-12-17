@@ -58,14 +58,6 @@ In the quadratic model it uses only x and y, though the manual allows any dimens
 
 **Workaround:** use it only in the plane.
 
-### A constraint or boundary defined with an error stays half defined
-
-After the error message, applying it to a vertex and using `recalc` crashes Evolver. This
-happens with `define constraint` if the formula contains an unknown name, for example, and
-with `define boundary`.
-
-**Workaround:** load the surface again before defining it correctly.
-
 ### Not checked, or not settled
 
 - `levine_energy` gave `nan` on a closed test surface. It is not in the manual, so it may
@@ -125,7 +117,8 @@ with `define boundary`.
 | After `convert_to_quantities`, or `lagrange 3` followed by `linear`, seven methods that use lengths of edges or areas of facets gave wrong values and forces, such as `uniform_knot_energy` (0 instead of 340.8 on a test curve), and four knot energy normalizers hung | `ffc0d89` |
 | After `convert_to_quantities`, `total_length` and `total_area` could be too large with those methods, or with any energy quantity when using `-p` | `ffc0d89` |
 | A `define` command with an error, such as an unknown name in an integrand, left a half-defined quantity or method instance. Using it crashed, later commands could print repeated values, and the name could not be defined again. Such a definition is now dropped as a whole | `fcfc9f1` |
-| Setting the `modulus` of a method instance to 0 left its last value in the total energy | "Count nothing for method instances with modulus 0" |
+| Setting the `modulus` of a method instance to 0 left its last value in the total energy | `d295a3a` |
+| A `define constraint` or `define boundary` with an error left it half defined, and using it then crashed. Such a definition is now dropped as a whole, and an older one of the same name is kept | "Drop constraint and boundary definitions that have errors" |
 | `g` in squared gradient mode searched in the wrong direction, so the squared gradient could go up instead of down | `1fa26e8` |
 | `full_gravity_method` always gave 0, so it added no gravity to the energy. It now gives the same value as built-in gravity | `82c37e8` |
 | `stability_test` could print wrong ratios, with no message, on surfaces with fixed or constrained vertices (1.0 instead of 4.53 on `quadm.fe`) | `0ed54de` |

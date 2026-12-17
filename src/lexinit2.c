@@ -393,7 +393,7 @@ int read_boundary()
   bdry = web.boundaries + bnum;
   
   // fix memory lead for addload
-  if ( bdry->coordf[0] )
+  if ( !definition_save_boundary(bnum) && bdry->coordf[0] )
   { 
     for ( i = 0 ; i < MAXCOORD ; i++ )
     { free_expr(bdry->coordf[i]);
@@ -704,7 +704,7 @@ int read_constraint()
 
   con = GETCONSTR(cnum);
   // fix memory leak for addload
-  if ( con->formula )
+  if ( !definition_save_constraint(cnum) && con->formula )
   { free_expr(con->formula);
     for ( i = 0 ; i < MAXCONCOMP ; i++ )
     { free_expr(con->convect[i]);
@@ -871,7 +871,8 @@ int read_constraint()
      default: done_flag = 1; break; 
     } /* end switch for integrands */
 
-  if ( everything_quantities_flag )
+  /* a command does this after checking for errors */
+  if ( everything_quantities_flag && (datafile_flag != PRETEND_DATAFILE) )
     convert_constraint_to_quantities(cnum);
   return cnum;
 } // end read_constraint()

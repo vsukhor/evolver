@@ -578,6 +578,8 @@ int new_quantity (char *,int);
 int new_quantity_alloc(void);
 void free_quantity(struct gen_quant *);
 void definition_start(void);
+int definition_save_constraint(int);
+int definition_save_boundary(int);
 void definition_error(void);
 int definition_end(void);
 void definition_abort(void);

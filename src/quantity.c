@@ -475,9 +475,10 @@ void free_quantity(struct gen_quant *q)
 
 /*************************************************************************
 *
-*  Undoing the definition of a quantity or method instance by a command, if
-*  there is an error in it. Otherwise what was already set up would stay, with
-*  missing or partly parsed integrands that crash when evaluated.
+*  Undoing the definition of a quantity, method instance, constraint or 
+*  boundary by a command, if there is an error in it. Otherwise what was 
+*  already set up would stay, with missing or partly parsed integrands that 
+*  crash when evaluated.
 *  Only the main thread parses commands.
 */
 
@@ -487,6 +488,16 @@ static struct {
   int quant;       /* quantity being defined, -1 if none yet */
   int new_quant;   /* whether it did not exist before */
   struct gen_quant old_quant;  /* as before, if it did */
+  int con;         /* constraint being defined, -1 if none yet */
+  struct constraint old_con;   /* as before; a command may redefine it */
+  int bdry;        /* boundary being defined, -1 if none yet */
+  struct boundary old_bdry;    /* as before; a command may redefine it */
+  /* to restore */
+  int global_count;
+  int con_global_count;
+  int constr_flag;
+  int convex_flag;
+  int one_sided;
 } definition;
 
 /*************************************************************************
@@ -499,7 +510,36 @@ void definition_start()
 { memset(&definition,0,sizeof(definition));
   definition.active = 1;
   definition.quant = -1;
+  definition.con = -1;
+  definition.bdry = -1;
+  definition.global_count = web.global_count;
+  definition.con_global_count = web.con_global_count;
+  definition.constr_flag = web.constr_flag;
+  definition.convex_flag = web.convex_flag;
+  definition.one_sided = one_sided_present;
 } // end definition_start()
+
+/*************************************************************************
+*
+*  function: definition_save_constraint(), definition_save_boundary()
+*
+*  purpose: Save what a command is about to define or redefine.
+*  return:  1 if saved, so the caller must not free its expressions,
+*           0 if not in a command.
+*/
+int definition_save_constraint(int cnum)
+{ if ( !definition.active ) return 0;
+  definition.con = cnum;
+  definition.old_con = *get_constraint(cnum);
+  return 1;
+} // end definition_save_constraint()
+
+int definition_save_boundary(int bnum)
+{ if ( !definition.active ) return 0;
+  definition.bdry = bnum;
+  definition.old_bdry = web.boundaries[bnum];
+  return 1;
+} // end definition_save_boundary()
 
 /*************************************************************************
 *
@@ -510,6 +550,125 @@ void definition_start()
 void definition_error()
 { definition.errors++;
 } // end definition_error()
+
+/*************************************************************************
+*
+*  function: definition_free_expr()
+*
+*  purpose: Free expression, perhaps one whose parsing was interrupted. In
+*           that case it has no root yet, and command() or kb_error() will 
+*           free its list.
+*/
+static void definition_free_expr(struct expnode *ex)
+{ if ( ex == NULL ) return;
+  if ( ex->start && !ex->root )
+    ex->start = NULL;
+  else
+    free_expr(ex);
+} // end definition_free_expr()
+
+/*************************************************************************
+*
+*  function: definition_free_constraint(), definition_free_boundary()
+*
+*  purpose: Free the expressions of a constraint or boundary. All its expnode
+*           structures are in one block.
+*/
+static void definition_free_constraint(struct constraint *con)
+{ int i;
+  if ( con->formula == NULL ) return;
+  definition_free_expr(con->formula);
+  for ( i = 0 ; i < MAXCONCOMP ; i++ )
+  { definition_free_expr(con->convect[i]);
+    definition_free_expr(con->envect[i]);
+  }
+  myfree((char*)con->formula);
+} // end definition_free_constraint()
+
+static void definition_free_boundary(struct boundary *bdry)
+{ int i;
+  if ( bdry->coordf[0] == NULL ) return;
+  for ( i = 0 ; i < MAXCOORD ; i++ )
+  { definition_free_expr(bdry->coordf[i]);
+    definition_free_expr(bdry->convect[i]);
+    definition_free_expr(bdry->envect[i]);
+  }
+  myfree((char*)bdry->coordf[0]);
+} // end definition_free_boundary()
+
+/*************************************************************************
+*
+*  function: definition_move_exprs()
+*
+*  purpose: After a constraint or boundary was redefined, put the new expnode
+*           structures in place of the old ones, which are empty by now. If
+*           everything has been converted to quantities, the method instances 
+*           for energy and content point to them.
+*/
+static void definition_move_exprs(
+  struct expnode *oldbase,  /* old block */
+  struct expnode *newbase,  /* new block, deallocated */
+  int count
+)
+{
+  memcpy((char*)oldbase,(char*)newbase,count*sizeof(struct expnode));
+  myfree((char*)newbase);
+} // end definition_move_exprs()
+
+/*************************************************************************
+*
+*  function: definition_redo_constraint(), definition_redo_boundary()
+*
+*  purpose: Finish the definition of a constraint or boundary which may have 
+*           been defined before. A mere declaration does not undefine it.
+*/
+static void definition_redo_constraint()
+{ struct constraint *con = get_constraint(definition.con);
+  struct constraint *old = &definition.old_con;
+  struct expnode *base = con->formula;
+  int i;
+
+  if ( old->formula == NULL ) return;
+  if ( base == NULL )
+  { *con = *old;
+    return;
+  }
+  free_expr(old->formula);
+  for ( i = 0 ; i < MAXCONCOMP ; i++ )
+  { free_expr(old->convect[i]);
+    free_expr(old->envect[i]);
+  }
+  definition_move_exprs(old->formula,base,1+2*MAXCONCOMP);
+  con->formula = old->formula;
+  for ( i = 0 ; i < MAXCONCOMP ; i++ )
+  { con->convect[i] = old->convect[i];
+    con->envect[i] = old->envect[i];
+  }
+} // end definition_redo_constraint()
+
+static void definition_redo_boundary()
+{ struct boundary *bdry = web.boundaries + definition.bdry;
+  struct boundary *old = &definition.old_bdry;
+  struct expnode *base = bdry->coordf[0];
+  int i;
+
+  if ( old->coordf[0] == NULL ) return;
+  if ( base == NULL )
+  { *bdry = *old;
+    return;
+  }
+  for ( i = 0 ; i < MAXCOORD ; i++ )
+  { free_expr(old->coordf[i]);
+    free_expr(old->convect[i]);
+    free_expr(old->envect[i]);
+  }
+  definition_move_exprs(old->coordf[0],base,SDIM+2*MAXCOORD);
+  for ( i = 0 ; i < MAXCOORD ; i++ )
+  { bdry->coordf[i] = old->coordf[i];
+    bdry->convect[i] = old->convect[i];
+    bdry->envect[i] = old->envect[i];
+  }
+} // end definition_redo_boundary()
 
 /*************************************************************************
 *
@@ -528,24 +687,13 @@ int definition_end()
   for ( k = LOW_INST ; k < meth_inst_count ; k++ )
     METH_INSTANCE(k)->flags2 &= 
           ~(METH_IN_DEFINITION|METH_WAS_FORWARD|METH_MADE_GLOBAL);
+  if ( definition.con >= 0 )
+    definition_redo_constraint();
+  if ( definition.bdry >= 0 )
+    definition_redo_boundary();
   definition.active = 0;
   return 1;
 } // end definition_end()
-
-/*************************************************************************
-*
-*  function: definition_free_expr()
-*
-*  purpose: Free expression, perhaps one whose parsing was interrupted. In
-*           that case it has no root yet, and command() or kb_error() will 
-*           free its list.
-*/
-static void definition_free_expr(struct expnode *ex)
-{ if ( ex->start && !ex->root )
-    ex->start = NULL;
-  else
-    free_expr(ex);
-} // end definition_free_expr()
 
 /*************************************************************************
 *
@@ -561,7 +709,37 @@ void definition_abort()
   definition.active = 0;
   datafile_flag = NOT_DATAFILE;  /* was pretending */
   reading_comp_quant_flag = 0;
+  boundary_expr_flag = 0;
   cur_quant = -1;
+
+  /* the names of constraints and boundaries are global variables */
+  if ( web.global_count > definition.global_count )
+    rewind_globals(definition.global_count);
+
+  if ( definition.con >= 0 )
+  { struct constraint *con = get_constraint(definition.con);
+    definition_free_constraint(con);
+    *con = definition.old_con;
+    if ( (con->attr & IN_USE) && !con->formula )
+      con->attr |= CON_FORWARD_DEF;  /* cleared before saving */
+    while ( (web.highcon >= 0) && 
+                     !(get_constraint(web.highcon)->attr & IN_USE) )
+      web.highcon--;
+    web.con_global_count = definition.con_global_count;
+    web.constr_flag = definition.constr_flag;
+    web.convex_flag = definition.convex_flag;
+    one_sided_present = definition.one_sided;
+  }
+
+  if ( definition.bdry >= 0 )
+  { struct boundary *bdry = web.boundaries + definition.bdry;
+    definition_free_boundary(bdry);
+    *bdry = definition.old_bdry;
+    while ( (web.highbdry >= 0) && 
+                     !(web.boundaries[web.highbdry].attr & IN_USE) )
+      web.highbdry--;
+    web.convex_flag = definition.convex_flag;
+  }
 
   for ( k = LOW_INST ; k < meth_inst_count ; k++ )
   { struct method_instance *mi = METH_INSTANCE(k);

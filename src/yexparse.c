@@ -3177,11 +3177,18 @@ void more_makenode(
 	     datafile_flag = PRETEND_DATAFILE; 
          old_verb_flag = verb_flag; verb_flag = 0; 
          old_list = list;
+         definition_start();
          retval = read_constraint(); 
          list = old_list;
          list[listtop].op1.con_id = retval;
 	     datafile_flag = NOT_DATAFILE;
          verb_flag = old_verb_flag;
+         if ( !definition_end() )
+            kb_error(6106,"Constraint not defined, because of the errors.\n",
+                COMMAND_ERROR);
+         if ( everything_quantities_flag && 
+                     !(get_constraint(retval)->attr & CON_FORWARD_DEF) )
+            convert_constraint_to_quantities(retval);
          if ( tok == ';' ) /* in case reentrant parser ate ';' */
             kb_unput(';');
        }
@@ -3195,11 +3202,15 @@ void more_makenode(
          /* Parse-time evaluation and construction of quantity */
 		 datafile_flag = PRETEND_DATAFILE; old_verb_flag = verb_flag; verb_flag = 0; 
          old_list = list;
+         definition_start();
          retval = read_boundary(); 
          list = old_list;
          list[listtop].op1.bdry_id = retval;
 		 datafile_flag = NOT_DATAFILE;
          verb_flag = old_verb_flag;
+         if ( !definition_end() )
+            kb_error(6107,"Boundary not defined, because of the errors.\n",
+                COMMAND_ERROR);
          if ( tok == ';' ) /* in case reentrant parser ate ';' */
             kb_unput(';');
        }
