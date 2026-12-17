@@ -213,6 +213,8 @@ struct v_curve_t { REAL area;     /* area around vertex */
                  REAL fpgradn[MAXCOORD]; /* force*normal and normal*normal */
                  REAL npgradn[MAXCOORD]; /* due to turning of constraints */
                  REAL vol;  /* allocated volume of vertex */
+                 REAL pos[MAXCOORD]; /* tangential part of position */
+                 REAL volgrad[MAXCOORD]; /* gradient of vol */
                  int sign;    /* positive if H outward */
                  REAL term;  /* for squared integrands */
                };
@@ -222,8 +224,6 @@ extern struct v_curve_t *v_curve;
 struct e_curve_t { REAL deriv[2][MAXCOORD]; /* dA_head/dv_tail */
                  REAL aderiv[2][MAXCOORD]; /* extra alloc area derivs */
                  REAL deriv2[MAXCOORD][MAXCOORD];
-                 REAL volderiv[2][MAXCOORD];
-                    /* [0] is deriv of head vol wrt tail */
                  REAL arm[2][MAXCOORD]; /* for derivatives of normals: */
                     /* [0] of head wrt tail, [1] of tail wrt head */
                };

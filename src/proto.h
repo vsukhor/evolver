@@ -742,6 +742,7 @@ void sqcurve_energy_end(void);
 void sqcurve_force_end(void);
 void normal_variation(REAL*,REAL*,REAL*);
 void project_curvature(vertex_id);
+void vertex_volume(vertex_id);
 void top_dump (FILE *);
 void bottom_dump (FILE *);
 void vertex_dump (vertex_id,FILE *);

@@ -2383,6 +2383,10 @@ def recovery_cases():
         **{f"ellipsoid_{k}": (ELLIPSOID + m, "disk", two_on)
            for k, m in {"plain": sq, "eff": eff, "normal": normal, "h_zero": H_ZERO + sq,
                         **{f"built_in_{k}": b for k, b in BUILT_IN.items()}}.items()},
+        **{f"self_similar_{k}": (*a, "self_similar on\nself_sim_coeff := 0.7\n")
+           for k, a in {"closed": (sq, "closed", None), "disk": (sq, "disk", None),
+                        "built_in": (BUILT_IN["plain"], "disk", None),
+                        "ellipsoid": (ELLIPSOID + sq, "disk", two_on)}.items()},
     }
     for name, a in cases.items():
         yield (f"recovery/curvature_forces_{name}",

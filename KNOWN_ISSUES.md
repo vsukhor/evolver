@@ -153,7 +153,8 @@ In the quadratic model it uses only x and y, though the manual allows any dimens
 | The forces of `mean_curvature_integral` at the top of a datafile left out many edges if a vertex was exactly flat | `c7aff8d` |
 | The forces of `mean_curvature_integral` at the top of a datafile were wrong with `normal_curvature` | `cdee289` |
 | With `h_zero`, the built-in curvature energy was not projected to constraints as the manual says and as the named method does, and its forces did not match it. **Its values are now slightly different**, but only for vertices on constraints | `b798e00` |
-| The forces of all curvature energies were wrong at vertices on curved constraints | "Match curvature forces on curved constraints" |
+| The forces of all curvature energies were wrong at vertices on curved constraints | `d6b93eb` |
+| The forces of all curvature energies were wrong with `self_similar` | "Match curvature forces with self_similar" |
 | `g` in squared gradient mode searched in the wrong direction, so the squared gradient could go up instead of down | `1fa26e8` |
 | `full_gravity_method` always gave 0, so it added no gravity to the energy. It now gives the same value as built-in gravity | `82c37e8` |
 | `stability_test` could print wrong ratios, with no message, on surfaces with fixed or constrained vertices (1.0 instead of 4.53 on `quadm.fe`) | `0ed54de` |

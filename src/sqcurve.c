@@ -274,16 +274,6 @@ void sqcurve_force(
         ec[i]->deriv[1][j] += force[i1][j];
       }
     }
-    if ( self_similar_flag )
-    { REAL cp[MAXCOORD];
-      int ii;
-      cross_prod(get_coord(get_edge_tailv(e_id[i])),
-                            get_coord(get_edge_headv(e_id[i])), cp);
-      ii =  inverted(e_id[i1]) ? 0 : 1;
-      for ( j = 0 ; j < SDIM ; j++ ) ec[i1]->volderiv[ii][j] += cp[j];
-      ii =  inverted(e_id[i2]) ? 1 : 0;
-      for ( j = 0 ; j < SDIM ; j++ ) ec[i2]->volderiv[ii][j] += cp[j];
-    }
   } 
   
   if ( effective_area_flag || normal_curvature_flag || div_normal_curvature_flag
@@ -583,8 +573,8 @@ void sqcurve_force_end()
     }
 
     if ( h0_flag  && !normal_curvature_flag)
-    { REAL net,sim;
-      REAL fd[MAXCOORD],simd[MAXCOORD];
+    { REAL net;
+      REAL fd[MAXCOORD];
       REAL aread[MAXCOORD];
       vc->norm = SDIM_dot(vc->normal,vc->normal);
       vc->f = SDIM_dot(vc->force,vc->normal);
@@ -602,13 +592,10 @@ void sqcurve_force_end()
       }
       vc->term = h - h0_val;
       if ( self_similar_flag )
-      { vc->vol = SDIM_dot(get_coord(v_id),vc->normal);
-        sim = selfsim_coeff*vc->vol/area;
-        vc->term -= sim/area;
+      { vertex_volume(v_id);
+        vc->term -= selfsim_coeff*vc->vol;
         for ( i = 0 ; i < SDIM  ;i++ )
-           { simd[i] = selfsim_coeff*vc->normal[i];
-              force[i] -= modulus*2*vc->term* (- simd[i])*a;
-           }
+          force[i] -= modulus*2*vc->term*(-selfsim_coeff*vc->volgrad[i])*a;
       }
       for ( i = 0  ; i < SDIM ; i++ )
       { net = 2*vc->term*fd[i]*a + vc->term*vc->term*ad[i];
@@ -632,7 +619,7 @@ void sqcurve_force_end()
      REAL cross1[MAXCOORD],cross2[MAXCOORD];
      REAL denom1=0.0,denom2=0.0;
      REAL part1,part2;   /* of area */
-     REAL aw[MAXCOORD],vw[MAXCOORD];
+     REAL aw[MAXCOORD],vw[MAXCOORD],nx[MAXCOORD];
 
      
      if ( (vc1->area == 0.0) || (vc2->area == 0.0) ) continue;
@@ -734,6 +721,8 @@ void sqcurve_force_end()
            {REAL fd[MAXCOORD],ad[MAXCOORD],net;
              normal_variation(ec->arm[1],vc1->force,aw);
              normal_variation(ec->arm[1],vc1->normal,vw);
+             if ( self_similar_flag )
+               normal_variation(ec->arm[1],vc1->pos,nx);
              for ( i = 0 ; i < SDIM ; i++ )
              { fd[i] = (SDIM_dot(vc1->normal,ec->deriv2[i])/vc1->norm
                            + aw[i]/vc1->norm - vc1->f*2*vw[i]/vc1->norm/vc1->norm)*3;
@@ -746,7 +735,7 @@ void sqcurve_force_end()
                net = 2*vc1->term*fd[i]*a 
                        + vc1->term*vc1->term*(ad[i]+ec->aderiv[1][i]/3);
                if ( self_similar_flag )
-                 net += 2*vc1->term*(-selfsim_coeff*ec->volderiv[1][i])*a;
+                 net += 2*vc1->term*(-selfsim_coeff*nx[i])*a;
                force2[i] -= modulus*net;
              }
            }
@@ -799,6 +788,8 @@ void sqcurve_force_end()
             {REAL fd[MAXCOORD],ad[MAXCOORD],net;
              normal_variation(ec->arm[0],vc2->force,aw);
              normal_variation(ec->arm[0],vc2->normal,vw);
+             if ( self_similar_flag )
+               normal_variation(ec->arm[0],vc2->pos,nx);
              for ( i = 0 ; i < SDIM ; i++ )
              { for ( j = 0, fd[i] = 0.0 ; j < SDIM ; j++ )
                   fd[i] += vc2->normal[j]*ec->deriv2[j][i];
@@ -813,7 +804,7 @@ void sqcurve_force_end()
                net = 2*vc2->term*fd[i]*a 
                        + vc2->term*vc2->term*(ad[i]+ec->aderiv[0][i]/3);
                if ( self_similar_flag )
-                 net += 2*vc2->term*(-selfsim_coeff*ec->volderiv[0][i])*a;
+                 net += 2*vc2->term*(-selfsim_coeff*nx[i])*a;
                force1[i] -= modulus*net;
              }
            }

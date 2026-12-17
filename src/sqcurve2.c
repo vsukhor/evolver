@@ -194,6 +194,10 @@ void sqcurve_method_init(
          { case H0_IN_GLOBAL: vc->term = vc->h - h0_value; break;
            case H0_IN_ATTR:   vc->term = vc->h - *VREAL(vv_id,h0_attr); break;
          }
+         if ( self_similar_flag )
+         { vertex_volume(vv_id);
+           vc->term -= selfsim_coeff*vc->vol;
+         }
        }
      }
      sqcurve_grad_init_timestamp = global_timestamp; 
@@ -393,16 +397,6 @@ void sqcurve_grad_precalc(
         ec[i]->deriv[1][j] += force[i1][j];
       }
     }
-    if ( self_similar_flag )
-    { REAL cp[MAXCOORD];
-      int ii;
-      cross_prod(get_coord(get_edge_tailv(e_id[i])),
-                       get_coord(get_edge_headv(e_id[i])), cp);
-      ii =  inverted(e_id[i1]) ? 0 : 1;
-      for ( j = 0 ; j < SDIM ; j++ ) ec[i1]->volderiv[ii][j] += cp[j];
-      ii =  inverted(e_id[i2]) ? 1 : 0;
-      for ( j = 0 ; j < SDIM ; j++ ) ec[i2]->volderiv[ii][j] += cp[j];
-    }
   } 
   
   /* accumulate normal vector at each vertex */
@@ -515,7 +509,8 @@ void project_curvature(vertex_id v_id)
   struct constraint *con[MAXCONHIT];
   int i,j,oncount = 0;
   REAL perp[MAXCOORD];
-  REAL cf[MAXCOORD],cn[MAXCOORD]; /* coefficients of normal parts */
+  REAL *x = get_coord(v_id);
+  REAL cf[MAXCOORD],cn[MAXCOORD],cx[MAXCOORD]; /* of normal parts */
   REAL dummy;
   MAT2D(a,MAXCOORD,MAXCOORD);
   MAT2D(grad,MAXCOORD,MAXCOORD);
@@ -524,6 +519,8 @@ void project_curvature(vertex_id v_id)
   for ( j = 1 ; j <= (int)conmap[0] ; j++ )
     if ( (conmap[j] & CON_HIT_BIT) && (oncount < web.sdim) )
       con[oncount++] = get_constraint(conmap[j]);
+  for ( j = 0 ; j < SDIM ; j++ )
+    vc->pos[j] = x[j];
   if ( oncount == 0 ) return;
 
   for ( j = 0 ; j < oncount ; j++ )
@@ -534,6 +531,10 @@ void project_curvature(vertex_id v_id)
       a[i][j] = SDIM_dot(grad[i],grad[j]);
   normal_part(oncount,a,grad,vc->force,cf);
   normal_part(oncount,a,grad,vc->normal,cn);
+  normal_part(oncount,a,grad,x,cx);
+  for ( i = 0 ; i < oncount ; i++ )
+    for ( j = 0 ; j < SDIM ; j++ )
+      vc->pos[j] -= cx[i]*grad[i][j];
 
   constr_proj(TANGPROJ,oncount,con,get_coord(v_id),vc->force,perp,NULL,
                 NO_DETECT,v_id);
@@ -547,7 +548,31 @@ void project_curvature(vertex_id v_id)
   project_variation(oncount,seconds,cf,vc->force,cf,vc->force,vc->fpgradf);
   project_variation(oncount,seconds,cf,vc->force,cn,vc->normal,vc->fpgradn);
   project_variation(oncount,seconds,cn,vc->normal,cn,vc->normal,vc->npgradn);
+  project_variation(oncount,seconds,cx,vc->pos,cn,vc->normal,vc->volgrad);
 } // end project_curvature()
+
+/***********************************************************************
+*
+*  Function: vertex_volume()
+*
+*  Purpose: Find the volume of a vertex for self-similar motion and its
+*           gradient. Call after projecting to constraints.
+*/
+
+void vertex_volume(vertex_id v_id)
+{ struct v_curve_t *vc = v_curve + loc_ordinal(v_id);
+  REAL *x = get_coord(v_id);
+  REAL nx[MAXCOORD];
+  int i;
+
+  if ( !(get_vattr(v_id) & CONSTRAINT) || sqcurve_ignore_constr )
+    for ( i = 0 ; i < SDIM ; i++ )
+      vc->pos[i] = x[i];
+  vc->vol = SDIM_dot(x,vc->normal);
+  normal_variation(vc->rim,vc->pos,nx);
+  for ( i = 0 ; i < SDIM ; i++ )
+    vc->volgrad[i] += vc->normal[i] + nx[i];
+} // end vertex_volume()
 
 /***********************************************************************
 *
@@ -849,8 +874,8 @@ REAL sqcurve_method_grad(struct qinfo *v_info)
 
   if ( h0_flag  && !(mi->gen_method==normal_sq_mean_curvature_mi) )
     {
-      REAL net,sim;
-      REAL fd[MAXCOORD],simd[MAXCOORD];
+      REAL net;
+      REAL fd[MAXCOORD];
       REAL aread[MAXCOORD];
       normal_variation(vc->rim,vc->force,nf);
       normal_variation(vc->rim,vc->normal,nn);
@@ -864,14 +889,8 @@ REAL sqcurve_method_grad(struct qinfo *v_info)
         else ad[i] = aread[i];
       }
       if ( self_similar_flag )
-      { vc->vol = SDIM_dot(get_coord(v_id),vc->normal);
-        sim = selfsim_coeff*vc->vol/area;
-        vc->term -= sim/area;
         for ( i = 0 ; i < SDIM  ;i++ )
-        { simd[i] = selfsim_coeff*vc->normal[i];
-          grad[i] += 2*vc->term* (- simd[i])*a;
-        }
-      }
+          grad[i] += 2*vc->term*(-selfsim_coeff*vc->volgrad[i])*a;
       for ( i = 0  ; i < SDIM ; i++ )
       { net = 2*vc->term*fd[i]*a + vc->term*vc->term*ad[i];
         grad[i] += net;
@@ -895,7 +914,7 @@ neighbors: /* forces due to curvature at neighbors */
     REAL cross1[MAXCOORD],cross2[MAXCOORD];
     REAL denom1=0.0,denom2=0.0;
     REAL part1,part2;   /* of area */
-    REAL aw[MAXCOORD],vw[MAXCOORD];
+    REAL aw[MAXCOORD],vw[MAXCOORD],nx[MAXCOORD];
   
     if ( inverted(eee_id) ) e_id = inverse_id(eee_id);
     else e_id = eee_id;
@@ -985,6 +1004,8 @@ neighbors: /* forces due to curvature at neighbors */
           { REAL fd[MAXCOORD],net;
             normal_variation(ec->arm[1],vc1->force,aw);
             normal_variation(ec->arm[1],vc1->normal,vw);
+            if ( self_similar_flag )
+              normal_variation(ec->arm[1],vc1->pos,nx);
             for ( i = 0 ; i < SDIM ; i++ )
             { fd[i] = (SDIM_dot(vc1->normal,ec->deriv2[i])/vc1->norm
                 + aw[i]/vc1->norm - vc1->f*2*vw[i]/vc1->norm/vc1->norm)*3;
@@ -997,7 +1018,7 @@ neighbors: /* forces due to curvature at neighbors */
               net = 2*vc1->term*fd[i]*a 
                       + vc1->term*vc1->term*(ad[i]+ec->aderiv[1][i]/3);
               if ( self_similar_flag )
-                net += 2*vc1->term*(-selfsim_coeff*ec->volderiv[1][i])*a;
+                net += 2*vc1->term*(-selfsim_coeff*nx[i])*a;
               grad[i] += net;
             }
           }
@@ -1041,6 +1062,8 @@ neighbors: /* forces due to curvature at neighbors */
           { REAL fd[MAXCOORD],net;
             normal_variation(ec->arm[0],vc2->force,aw);
             normal_variation(ec->arm[0],vc2->normal,vw);
+            if ( self_similar_flag )
+              normal_variation(ec->arm[0],vc2->pos,nx);
             for ( i = 0 ; i < SDIM ; i++ )
             { for ( j = 0, fd[i] = 0.0 ; j < SDIM ; j++ )
                  fd[i] += vc2->normal[j]*ec->deriv2[j][i];
@@ -1055,7 +1078,7 @@ neighbors: /* forces due to curvature at neighbors */
               net = 2*vc2->term*fd[i]*a 
                       + vc2->term*vc2->term*(ad[i]+ec->aderiv[0][i]/3);
               if ( self_similar_flag )
-                net += 2*vc2->term*(-selfsim_coeff*ec->volderiv[0][i])*a;
+                net += 2*vc2->term*(-selfsim_coeff*nx[i])*a;
               grad[i] += net;
             }
           }
