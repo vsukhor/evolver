@@ -2073,6 +2073,11 @@ def recovery_cases():
         yield (f"recovery/knot_forces_uniform_{name}",
                lambda exe, a=a: knot_forces_case(exe, "uniform_knot_energy", "closed", *a))
     yield "recovery/knot_circle", knot_circle_case
+    for method, curves in (("knot_thickness_p", ("closed", "link", "open")),
+                           ("knot_thickness_p2", ("closed", "link"))):
+        for curve in curves:
+            yield (f"recovery/knot_forces_{method[5:]}_{curve}",
+                   lambda exe, a=(method, curve): knot_forces_case(exe, *a))
     yield "recovery/simplex_converted", simplex_converted_case
     yield "recovery/simplex_converted_threads", lambda exe: simplex_converted_case(exe, ("-p3",))
     for metric in ("klein", "conformal"):
