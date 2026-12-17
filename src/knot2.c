@@ -65,6 +65,8 @@ REAL proj_knot_energy(struct qinfo *e_info)
       p = pow(rr ,-power/2);
       b1 = 1 - re1*re1/rr/LL1;
       b2 = 1 - re2*re2/rr/LL2;
+      if ( b1 < 0.0 ) b1 = 0.0;  /* can be rounding error */
+      if ( b2 < 0.0 ) b2 = 0.0;
       c1 = pow(b1,power/2);
       c2 = pow(b2,power/2);
       energy += L1*L2*p*(c1 + c2);

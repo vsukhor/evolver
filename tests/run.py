@@ -2241,6 +2241,9 @@ def recovery_cases():
         yield (f"recovery/knot_forces_proj_aimed_{power}",
                lambda exe, p=power: knot_forces_case(exe, "proj_knot_energy", "closed", p, (),
                                                      KNOT_AIMED))
+    yield ("recovery/knot_forces_proj_aimed_3",
+           lambda exe: knot_forces_case(exe, "proj_knot_energy", "closed", 3, (), KNOT_AIMED))
+    yield "recovery/proj_knot_value_aimed", lambda exe: proj_knot_value_case(exe, KNOT_AIMED, 3)
     for name, a in {"closed": (), "sheet": (), "branched": (), "apart": (4,),
                     "closed_threads": (3, ("-p3",))}.items():
         yield (f"recovery/surface_forces_facet_knot_{name}",
