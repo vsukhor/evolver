@@ -17,8 +17,6 @@ None of them gives a message unless it says so.
 
 `g` moves these in a wrong direction, even in the linear model:
 
-- `uniform_knot_energy`. The energy counts each vertex's length twice as large as the
-  forces assume.
 - `facet_knot_energy`, `facet_knot_energy_fix`, `bi_surface`, `proj_knot_energy`,
   `knot_thickness_p`, `knot_thickness_p2`
 - `sq_mean_curvature`, `eff_area_sq_mean_curvature` and `normal_sq_mean_curvature` on
@@ -100,7 +98,7 @@ In the quadratic model it uses only x and y, though the manual allows any dimens
 | In the quadratic model, strings with gravity had a wrong energy, total length and forces, as on `slidestr.fe` | `f48b7d3` |
 | 41 methods meant only for the linear model, including most knot energies, also ran in the quadratic and Lagrange models, where they gave wrong values, wrong or `nan` forces, or hung. They are now refused there with ERROR 6102 | `9817333` |
 | With an energy that works only in the linear model, such as `hooke_energy`, `linear` after `lagrange 3` stopped halfway, and every later command failed | `9817333` |
-| After `convert_to_quantities`, or `lagrange 3` followed by `linear`, seven methods that use lengths of edges or areas of facets gave wrong values and forces, such as `uniform_knot_energy` (0 instead of 340.8 on a test curve), and four knot energy normalizers hung | `ffc0d89` |
+| After `convert_to_quantities`, or `lagrange 3` followed by `linear`, seven methods that use lengths of edges or areas of facets gave wrong values and forces, such as `uniform_knot_energy` (0 on a test curve), and four knot energy normalizers hung | `ffc0d89` |
 | After `convert_to_quantities`, `total_length` and `total_area` could be too large with those methods, or with any energy quantity when using `-p` | `ffc0d89` |
 | A `define` command with an error, such as an unknown name in an integrand, left a half-defined quantity or method instance. Using it crashed, later commands could print repeated values, and the name could not be defined again. Such a definition is now dropped as a whole | `fcfc9f1` |
 | Setting the `modulus` of a method instance to 0 left its last value in the total energy | `d295a3a` |
@@ -134,7 +132,8 @@ In the quadratic model it uses only x and y, though the manual allows any dimens
 | In the Lagrange simplex model, `hessian`, `hessian_seek` and `eigenprobe` crashed while `hessian_normal` was on, as it is by default | `423f528` |
 | `quadratic` crashed in the simplex model, or gave a wrong energy. Simplices have no quadratic form. It is now refused with ERROR 6113 | `90df6e2` |
 | Converting a simplex surface to the Lagrange model left the new points between fixed vertices free, so a fixed boundary moved away, with no message | `e0dd05a` |
-| The same conversion left the new points off the constraints of the vertices around them | "Keep constraints of Lagrange simplices" |
+| The same conversion left the new points off the constraints of the vertices around them | `01ed724` |
+| `uniform_knot_energy`, also used by the keyword `insulating_knot_energy`, was 4 times too large, because it gave each vertex the whole length of its edges instead of half. Its forces did not match it. **Its values are now 4 times smaller than before** | "Match uniform_knot_energy and its forces" |
 | `g` in squared gradient mode searched in the wrong direction, so the squared gradient could go up instead of down | `1fa26e8` |
 | `full_gravity_method` always gave 0, so it added no gravity to the energy. It now gives the same value as built-in gravity | `82c37e8` |
 | `stability_test` could print wrong ratios, with no message, on surfaces with fixed or constrained vertices (1.0 instead of 4.53 on `quadm.fe`) | `0ed54de` |

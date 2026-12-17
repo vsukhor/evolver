@@ -1700,6 +1700,65 @@ def simplex_constraint_case(exe, order):
     return r
 
 
+KNOT_CURVES = {  # edges between the same six points
+    "closed": "1 2, 2 3, 3 4, 4 5, 5 6, 6 1",
+    "link": "1 2, 2 3, 3 1, 4 5, 5 6, 6 4",
+    "open": "1 2, 2 3, 3 4, 4 5, 5 6",
+    "branched": "1 2, 2 3, 3 4, 4 5, 5 1, 1 6, 6 3",
+}
+
+
+def knot_forces_case(exe, method, curve, power=2, args=()):
+    """The forces of a knot energy must be the slope of the energy."""
+    h = 1e-5
+    script = ("set edge tension 0\nrecalc\nm 0\ng\n"
+              'foreach vertex vv do printf "@@F %.12g %.12g %.12g\\n",vv.v_force[1],'
+              "vv.v_force[2],vv.v_force[3]\n")
+    for v in range(1, 7):
+        for c in "xyz":
+            script += (f"old := vertex[{v}].{c}\nvertex[{v}].{c} := old+{h}\nrecalc\n"
+                       f"up := total_energy\nvertex[{v}].{c} := old-{h}\nrecalc\n"
+                       f'printf "@@N %.12g\\n",(total_energy-up)/2/{h}\n'
+                       f"vertex[{v}].{c} := old\n")
+    with tempfile.TemporaryDirectory(prefix="evmodel_") as tmp:
+        model = Path(tmp) / "knot.fe"
+        model.write_text(
+            f"string\nspace_dimension 3\nparameter knot_power {power}\n"
+            f"quantity pr energy method {method} global\nvertices\n"
+            "1 0.1 0 0\n2 1 0.2 0.1\n3 1.3 1.1 -0.2\n4 0.4 1.6 0.3\n5 -0.7 1.2 0.5\n"
+            "6 -0.9 0.3 -0.3\nedges\n"
+            + "".join(f"{i + 1} {e}\n" for i, e in enumerate(KNOT_CURVES[curve].split(","))))
+        r = evolver(exe, model, script, args)
+    yield "survives", r.ended, r.why()
+    forces = [float(x) for line in re.findall(r"@@F (.*)", r.out) for x in line.split()]
+    slopes = [float(x) for x in re.findall(r"@@N (.*)", r.out)]
+    yield "usable", len(forces) == len(slopes) == 18 and max(map(abs, slopes)) > 0.1, f"{slopes}"
+    worst = max((abs(a - b) for a, b in zip(forces, slopes)), default=math.inf)
+    yield "forces", worst < 1e-6, f"a force differs from the slope of the energy by {worst:.3g}"
+    return r
+
+
+def knot_circle_case(exe):
+    """For a round circle, the energy less the singular part that uniform_knot_normalizer2
+    calculates tends to 4, the energy of a circle found by Freedman, He and Wang."""
+    off = []
+    for n in (40, 160):
+        points = [(math.cos(2*math.pi*i/n), math.sin(2*math.pi*i/n)) for i in range(n)]
+        with tempfile.TemporaryDirectory(prefix="evmodel_") as tmp:
+            model = Path(tmp) / "circle.fe"
+            model.write_text(
+                "string\nspace_dimension 3\nquantity pr info_only method uniform_knot_energy "
+                "global\nquantity norm info_only method uniform_knot_normalizer2 global\nvertices\n"
+                + "".join(f"{i + 1} {x:.15f} {y:.15f} 0\n" for i, (x, y) in enumerate(points))
+                + "edges\n" + "".join(f"{i + 1} {i + 1} {(i + 1) % n + 1}\n" for i in range(n)))
+            r = evolver(exe, model, 'printf "@@ST end %.17g\\n",pr.value-norm.value\n')
+        yield f"survives_{n}", r.ended, r.why()
+        off.append(abs((r.state("end") or [math.inf])[0] - 4))
+    yield "near", off[1] < 0.12, f"off by {off}"
+    yield "converges", off[1] < 0.3*off[0], f"off by {off}"
+    return r
+
+
 TENSION_HESSIANS = {  # films without bodies, so that hessian does not convert them
     "free": """vertices
 1 0.1 0.2 0 fixed
@@ -2007,6 +2066,13 @@ def recovery_cases():
     for order in (2, 3):
         yield (f"recovery/simplex_constraint_{order}",
                lambda exe, n=order: simplex_constraint_case(exe, n))
+    for curve in KNOT_CURVES:
+        yield (f"recovery/knot_forces_uniform_{curve}",
+               lambda exe, c=curve: knot_forces_case(exe, "uniform_knot_energy", c))
+    for name, a in {"cubed": (3,), "threads": (2, ("-p3",))}.items():
+        yield (f"recovery/knot_forces_uniform_{name}",
+               lambda exe, a=a: knot_forces_case(exe, "uniform_knot_energy", "closed", *a))
+    yield "recovery/knot_circle", knot_circle_case
     yield "recovery/simplex_converted", simplex_converted_case
     yield "recovery/simplex_converted_threads", lambda exe: simplex_converted_case(exe, ("-p3",))
     for metric in ("klein", "conformal"):

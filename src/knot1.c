@@ -84,6 +84,18 @@ void knot_power_init(
 
 /**************************************************************
 *
+*  function: vertex_half_length()
+*
+*  purpose: length of curve belonging to a vertex, which is half of the 
+*           edges next to it. get_vertex_length_star() has all of them.
+*/
+
+static REAL vertex_half_length(vertex_id v_id)
+{ return get_vertex_length_star(v_id)/2;
+} // end vertex_half_length()
+
+/**************************************************************
+*
 *  function: radp(a, b, c)
 *
 *  purpose: calculates radius of circle through three points,
@@ -861,7 +873,7 @@ struct method_instance *mi
   FOR_ALL_EDGES(e_id)
   {
      calc_edge(e_id);
-  } /* each vertex_star is now half the total length of incident edges */
+  }
 } // end uniform_knot_energy_init()
 
 /**************************************************************
@@ -869,7 +881,8 @@ struct method_instance *mi
 *  function: uniform_knot_energy()
 *  
 *  purpose: calculates energy of one vertex due to potential
-*              with all others. Charge at vertex is length of star.
+*              with all others. Charge at vertex is half the length of 
+*              star, so total charge is the length of the curve.
 *
 *  input: info about vertex is in global qinfo structure.
 *
@@ -885,14 +898,14 @@ REAL uniform_knot_energy(struct qinfo *v_info)
   REAL ti;  /* length weights of vertices, ti for home vertex */
   REAL p;
 
-  ti = get_vertex_length_star(v_info->id);
+  ti = vertex_half_length(v_info->id);
   FOR_ALL_VERTICES(v_id)
   { REAL *y = get_coord(v_id);
     if ( v_id <= v_info->id ) continue; /* each pair once */
       for ( i = 0 ; i < SDIM ; i++ ) d[i] = x[i] - y[i];
     rr = SDIM_dot(d,d);
     ke_pow(rr,p);
-    energy += ti*get_vertex_length_star(v_id)/p;
+    energy += ti*vertex_half_length(v_id)/p;
   }
   return 2*energy; /* since each pair once */
 } // end uniform_knot_energy()
@@ -900,82 +913,83 @@ REAL uniform_knot_energy(struct qinfo *v_info)
 
 /**************************************************************
 *
+*  function: uniform_potential()
+*  
+*  purpose: calculates potential at a vertex due to uniform charge
+*              on all others, optionally with gradient.
+*/
+
+static REAL uniform_potential(
+  vertex_id v_id,
+  REAL *grad  /* for return; NULL if not wanted */
+)
+{ REAL *x = get_coord(v_id);
+  vertex_id w_id;
+  REAL sum = 0.0;
+  int i;
+
+  if ( grad ) 
+    for ( i = 0 ; i < SDIM ; i++ ) grad[i] = 0.0;
+  FOR_ALL_VERTICES(w_id)
+  { REAL *y = get_coord(w_id);
+    REAL d[MAXCOORD]; /* difference vector between vertices */
+    REAL rr,p,term;
+
+    if ( equal_id(v_id,w_id) ) continue;
+    for ( i = 0 ; i < SDIM ; i++ ) d[i] = x[i] - y[i];
+    rr = SDIM_dot(d,d);
+    ke_pow(rr,p);
+    term = vertex_half_length(w_id)/p;
+    sum += term;
+    if ( grad )
+      for ( i = 0 ; i < SDIM ; i++ ) grad[i] -= 2*ke_power*term*d[i]/rr;
+  }
+  return sum;
+} // end uniform_potential()
+
+/**************************************************************
+*
 *  function: uniform_knot_energy_gradient()
 *  
 *  purpose: calculates energy of one vertex due to potential
-*              with all others.
+*              with all others. Any number of edges per vertex.
 *
 *  input: info about vertex is in global qinfo structure.
 *
 */
 
 REAL uniform_knot_energy_gradient(struct qinfo *v_info)
-{ REAL *x = get_coord(v_info->id);
-  REAL energy = 0.0;  /* for this vertex */
-  vertex_id v_id;
-  int i;
-  REAL d[MAXCOORD]; /* difference vector between vertices */
-  REAL rr,p;
-  REAL ti,tj;  /* length weights of vertices, ti for home vertex */
-  edge_id e_id;
-  REAL left[MAXCOORD],right[MAXCOORD]; /* edge vectors */
-  REAL sum,sumleft,sumright;
-  REAL *xleft,*xright;
-  REAL leftmag,rightmag;
+{ int i;
+  REAL ti = vertex_half_length(v_info->id); 
+  REAL sum; /* potential at home vertex */
+  REAL grad[MAXCOORD];
+  edge_id e_id,first_e;
 
+  sum = uniform_potential(v_info->id,grad);
+
+  /* change of distances; twice since each pair counts in both orders */
   for ( i = 0 ; i < SDIM ; i++ ) 
-      v_info->grad[0][i] = 0.0; /* initialize gradient */
-  ti = get_vertex_length_star(v_info->id);
-  e_id = get_vertex_edge(v_info->id);
-  xright = get_coord(get_edge_headv(e_id));
-  e_id = get_next_tail_edge(e_id);  /* assuming exactly two edges per vertex */
-  xleft = get_coord(get_edge_headv(e_id));
-  sum = sumleft = sumright = 0.0;
-  FOR_ALL_VERTICES(v_id)
-  { REAL *y = get_coord(v_id);
-    REAL fact;
+    v_info->grad[0][i] = 2*ti*grad[i];
 
-    tj = get_vertex_length_star(v_id);
+  /* change of lengths, which are shared equally by the ends of an edge */
+  e_id = first_e = get_vertex_edge(v_info->id);
+  if ( valid_id(e_id) )
+  do
+  { REAL side[MAXCOORD];  /* edge vector away from home vertex */
+    REAL len;
+    vertex_id w_id = get_edge_headv(e_id);
 
-    for ( i = 0 ; i < SDIM ; i++ ) d[i] = x[i] - y[i];
-    rr = SDIM_dot(d,d);
-    if (v_id != v_info->id)
-    {
-      ke_pow(rr,p);
-      fact = ti*tj/p;
-      energy += fact;
-      fact *= 4*ke_power/rr;
-      for ( i = 0 ; i < SDIM ; i++ ) 
-        v_info->grad[0][i] -= fact*d[i];
-      sum += tj/p;
+    get_edge_side(e_id,side);
+    len = sqrt(SDIM_dot(side,side));
+    if ( (len > 0.0) && !equal_id(w_id,v_info->id) )
+    { REAL fact = (sum + uniform_potential(w_id,NULL))/len;
+      for ( i = 0 ; i < SDIM ; i++ )
+        v_info->grad[0][i] -= fact*side[i];
     }
+    e_id = get_next_tail_edge(e_id);
+  } while ( !equal_id(e_id,first_e) );
 
-    for ( i = 0 ; i < SDIM ; i++ ) d[i] = xleft[i] - y[i];
-    rr = SDIM_dot(d,d);
-    if ( rr > 1e-18) /* don't do self */
-     { 
-       ke_pow(rr,p);
-       sumleft += tj/p;
-     }
-
-    for ( i = 0 ; i < SDIM ; i++ ) d[i] = xright[i] - y[i];
-    rr = SDIM_dot(d,d);
-    if ( rr > 1e-18) /* don't do self */
-     {
-       ke_pow(rr,p);
-       sumright += tj/p;
-     }
-  }
-  for ( i = 0 ; i < SDIM ; i++ )
-  { left[i] = x[i] - xleft[i];
-    right[i] = x[i] - xright[i];
-  }
-  leftmag = sqrt(SDIM_dot(left,left));
-  rightmag = sqrt(SDIM_dot(right,right));
-  for ( i = 0 ; i < SDIM ; i++ )
-      v_info->grad[0][i] += ((left[i]/leftmag + right[i]/rightmag)*sum
-                     + left[i]/leftmag*sumleft + right[i]/rightmag*sumright);
-  return energy;
+  return ti*sum;
 } // end uniform_knot_energy_gradient()
 
 /******************************************************************
