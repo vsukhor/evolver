@@ -8425,8 +8425,8 @@ Example datafile declaration:
 
 Named method. Description: calculates global radius of curvature at one
 vertex v, as the minimum radius of circle containing the vertex and the
-neighbor vertices of any non-adjacent vertex. Because of "min", this has no
-gradient, so should be used in info_only quantities. 
+neighbor vertices of any non-adjacent vertex. 
+Because of "min", this has no gradient, so should be used in info_only quantities. 
 
 Element: vertex.
 Parameters: none. 
@@ -8477,9 +8477,9 @@ Example datafile declaration:
 
 Named method. Description: Calculates the global radius of curvature at
 one vertex v, as Lp integral of r(v,w1,w2) over all vertices w. Here w1 and
-w2 are the two neighbors of vertex w. Includes factors of length at v and
-w. This has not been extended to allow open arcs (valence 1 vertices). This
-method does have a gradient. The power p is taken from the global variable
+w2 are neighbors of vertex w. If w has more than two neighbors, all pairs of
+them are used; if it has only one, none. Includes factors of length at v and
+w. This method does have a gradient. The power p is taken from the global variable
 knot_power. 
 
 Element: vertex. 

@@ -1747,6 +1747,38 @@ def knot_forces_case(exe, method, curve, power=2, args=(), points=KNOT_POINTS):
     return r
 
 
+def knot_pairs_value_case(exe, curve):
+    """knot_thickness_p2 against its formula, calculated here. It uses the circles through a
+    vertex and each pair of neighbors of another vertex."""
+    edges = [[int(v) - 1 for v in e.split()] for e in KNOT_CURVES[curve].split(",")]
+    with tempfile.TemporaryDirectory(prefix="evmodel_") as tmp:
+        model = Path(tmp) / "knot.fe"
+        model.write_text(
+            "string\nspace_dimension 3\nparameter knot_power 3\n"
+            "quantity pr info_only method knot_thickness_p2 global\n"
+            "vertices\n"
+            + "".join(f"{i} {x} {y} {z}\n" for i, (x, y, z) in enumerate(KNOT_POINTS, 1))
+            + "edges\n" + "".join(f"{i} {a + 1} {b + 1}\n" for i, (a, b) in enumerate(edges, 1)))
+        r = evolver(exe, model, 'printf "@@ST end %.17g\\n",pr.value\n')
+
+    def radius(*corners):
+        a, b, c = (math.dist(KNOT_POINTS[i], KNOT_POINTS[j])
+                   for i, j in itertools.combinations(corners, 2))
+        s = (a + b + c)/2
+        return a*b*c/4/math.sqrt(s*(s - a)*(s - b)*(s - c))
+
+    near = [[sum(e) - v for e in edges if v in e] for v in range(6)]
+    length = [sum(math.dist(KNOT_POINTS[v], KNOT_POINTS[w]) for w in near[v])/2 for v in range(6)]
+    total = 0
+    for v in range(6):
+        radii = [(radius(v, *pair), w) for w in range(6)
+                 for pair in itertools.combinations(near[w], 2) if v not in pair]
+        total += length[v]*sum(length[w]/q**3 for q, w in radii if w != v)
+    yield "survives", r.ended, r.why()
+    yield "p2", *close(r.state("end"), [total], 1e-9)
+    return r
+
+
 def proj_knot_value_case(exe, points, power):
     """proj_knot_energy against its formula, calculated here. Evolver counts each ordered pair
     of edges twice."""
@@ -2319,12 +2351,13 @@ def recovery_cases():
         yield (f"recovery/knot_forces_uniform_{name}",
                lambda exe, a=a: knot_forces_case(exe, "uniform_knot_energy", "closed", *a))
     yield "recovery/knot_circle", knot_circle_case
-    for method, curves in (("knot_thickness_0", tuple(KNOT_CURVES)),
-                           ("knot_thickness_p", tuple(KNOT_CURVES)),
-                           ("knot_thickness_p2", ("closed", "link"))):
-        for curve in curves:
+    for method in ("knot_thickness_0", "knot_thickness_p", "knot_thickness_p2"):
+        for curve in KNOT_CURVES:
             yield (f"recovery/knot_forces_{method[5:]}_{curve}",
                    lambda exe, a=(method, curve): knot_forces_case(exe, *a))
+    for curve in KNOT_CURVES:
+        yield (f"recovery/knot_pairs_value_{curve}",
+               lambda exe, curve=curve: knot_pairs_value_case(exe, curve))
     for name, a in {"closed": ("closed",), "link": ("link",), "open": ("open",),
                     "branched": ("branched",), "cubed": ("closed", 3), "fourth": ("closed", 4),
                     "threads": ("closed", 2, ("-p3",))}.items():

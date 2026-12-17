@@ -361,12 +361,46 @@ REAL knot_local_thickness(struct qinfo *v_info)
 
 /**************************************************************
 *
+*  function: neighbor_pairs()
+*  
+*  purpose: sum of rp(v,w1,w2) over the pairs w1,w2 of neighbors of w,
+*           where v is neither w nor in the pair.
+*/
+
+static REAL neighbor_pairs(
+  vertex_id w_id,
+  vertex_id v_id
+)
+{ edge_id first_id = get_vertex_edge(w_id);
+  edge_id e1_id,e2_id;
+  REAL sum = 0.0;
+
+  if ( w_id == v_id || !valid_id(first_id) ) return 0.0;
+  for ( e1_id = first_id ; ; e1_id = e2_id )
+  { vertex_id w1_id = get_edge_headv(e1_id);
+    e2_id = get_next_tail_edge(e1_id);
+    if ( equal_id(e2_id,first_id) ) break;
+    if ( w1_id != v_id )
+    { edge_id e_id;
+      for ( e_id = e2_id ; !equal_id(e_id,first_id) ;
+                              e_id = get_next_tail_edge(e_id) )
+      { vertex_id w2_id = get_edge_headv(e_id);
+        if ( w2_id == v_id || w2_id == w1_id ) continue;
+        sum += radp(get_coord(v_id),get_coord(w1_id),get_coord(w2_id));
+      }
+    }
+  }
+  return sum;
+} // end neighbor_pairs()
+
+/**************************************************************
+*
 *  function: knot_thickness_p2()
 *  
 *  purpose: calculates global radius of curvature at one vertex v,
 *      as Lp integral of  r(v,w1,w2).  Includes factors of length at v and w.
-*      Here w1 and w2 are the two neighbors of vertex w.
-*      This has not been extended to allow open arcs (valence 1 verts).
+*      Here w1 and w2 are neighbors of vertex w. If there are more than
+*      two, it has all pairs of them. If there is one, it has none.
 *
 *  input: info about vertex is in qinfo structure.
 *
@@ -379,22 +413,11 @@ REAL knot_thickness_p2(struct qinfo *v_info)
 { return knot_thickness_id2(v_info->id); }
 
 REAL knot_thickness_id2(vertex_id v_id)
-{ REAL *a = get_coord(v_id), *b, *c;
+{ vertex_id w_id;
   REAL thick = 0.0;  /* for this vertex */
-  vertex_id w_id,w1_id,w2_id;  /* vertex and neighbors to create triple */
-  edge_id e_id;  /* temp edge */
 
   FOR_ALL_VERTICES(w_id)
-  {
-    if (w_id==v_id) continue;  /* don't include local thickness at v */
-    e_id = get_vertex_edge(w_id);
-    if ((w1_id = get_edge_headv(e_id))==v_id) continue;
-    b = get_coord(w1_id);
-    e_id = get_next_tail_edge(e_id);  /* assuming two edges per vertex */
-    if ((w2_id = get_edge_headv(e_id))==v_id) continue;
-    c = get_coord(w2_id);
-    thick += radp(a,b,c) * vertex_half_length(w_id);
-  }
+    thick += neighbor_pairs(w_id,v_id) * vertex_half_length(w_id);
   return thick * vertex_half_length(v_id);
 } // end knot_thickness_id2()
 
@@ -405,7 +428,7 @@ REAL knot_thickness_id2(vertex_id v_id)
 *  
 *  purpose: calculates gradient of global radius of curvature at one vertex v,
 *      as Lp integral of  r(v,w1,w2).  Includes factors of length at v and w.
-*      Here w1 and w2 are the two neighbors of vertex w.
+*      Here w1 and w2 are neighbors of vertex w, as in knot_thickness_p2.
 *
 *  input: info about vertex is in qinfo structure.
 *
@@ -413,89 +436,82 @@ REAL knot_thickness_id2(vertex_id v_id)
 
 REAL knot_thickness_p2_gradient(struct qinfo *v_info)
 { vertex_id v_id = v_info->id;
-  REAL *a = get_coord(v_id), *b, *c, *d, *bb, *cc;
-  REAL temp[MAXCOORD], e1[MAXCOORD], e2[MAXCOORD];
-  REAL l1, l2, lv1, lv2, lv;
+  REAL *a = get_coord(v_id), *c;
+  REAL temp[MAXCOORD], side[MAXCOORD];
+  REAL len, lv, l1;
   REAL thick = 0.0;  /* for this vertex */
-  vertex_id v1_id,v2_id, w_id,w1_id,w2_id, v11_id,v22_id;  /* neighbors */
-  edge_id e_id, e1_id, e2_id;  /* temp edges */
+  REAL dlv;  /* derivative of total energy by l(v) */
+  vertex_id v1_id,v2_id, w_id;  /* neighbors */
+  edge_id first_id, e_id, e1_id, e2_id, back_id;
   int i;
 
-  e1_id = get_vertex_edge(v_id);
-  v1_id=get_edge_headv(e1_id); lv1 = vertex_half_length(v1_id);
-  get_edge_side(e1_id,e1); l1 = get_edge_length(e1_id);
-  e2_id = get_next_tail_edge(e1_id); /* assuming two edges per vertex */
-  v2_id=get_edge_headv(e2_id); lv2 = vertex_half_length(v2_id);
-   /* v1 and v2 are two nbrs of v  and lv1,lv2 are their star lengths */
-  get_edge_side(e2_id,e2); l2 = get_edge_length(e2_id);
-    /* e1, e2 are edge vectors out of v; l1, l2 are their lengths */
-  for ( i = 0 ; i < SDIM ; i++ )
-  {
-    e1[i] /= 2*l1; e2[i] /= 2*l2; /* now they're half unit vectors */
-    temp[i] = 0;
-  }
-  lv = vertex_half_length(v_id); /* should be half of l1+l2 */
+  first_id = get_vertex_edge(v_id);
+  if ( !valid_id(first_id) ) return 0.0; /* has no length */
+  lv = vertex_half_length(v_id);
 
+  /* v itself, with pairs of neighbors of all w */
+  for ( i = 0 ; i < SDIM ; i++ ) temp[i] = 0.0;
   FOR_ALL_VERTICES(w_id)
-  {
-    if (w_id == v_id) continue;
-    e_id = get_vertex_edge(w_id);
-    if ((w1_id = get_edge_headv(e_id))==v_id) continue;
-    e_id = get_next_tail_edge(e_id);  /* assuming two edges per vertex */
-    if ((w2_id = get_edge_headv(e_id))==v_id) continue;
-    thick += dradp(a,get_coord(w1_id),get_coord(w2_id),
-                 temp, vertex_half_length(w_id));
+  { edge_id w_first = get_vertex_edge(w_id);
+    REAL lw;
+
+    if ( w_id == v_id || !valid_id(w_first) ) continue;
+    lw = vertex_half_length(w_id);
+    for ( e1_id = w_first ; ; e1_id = e2_id )
+    { v1_id = get_edge_headv(e1_id);
+      e2_id = get_next_tail_edge(e1_id);
+      if ( equal_id(e2_id,w_first) ) break;
+      if ( v1_id == v_id ) continue;
+      for ( e_id = e2_id ; !equal_id(e_id,w_first) ;
+                              e_id = get_next_tail_edge(e_id) )
+      { v2_id = get_edge_headv(e_id);
+        if ( v2_id == v_id || v2_id == v1_id ) continue;
+        thick += dradp(a,get_coord(v1_id),get_coord(v2_id),temp,lw);
+      }
+    }
   }     /* now temp is sum_w l(w)*d_v(rp(v,w1,w2)) */
   for ( i = 0 ; i < SDIM ; i++ )
-    v_info->grad[0][i] += (temp[i]*lv - thick*(e1[i]+e2[i]));
-    /* so far we should have the gradient of knot_thickness_p2(v_info) */
-    /* which is: d_v(l(v))*thick + l(v)*temp */
-  thick *= lv;  /* this is the energy at v, to be returned */
+    v_info->grad[0][i] += temp[i]*lv;
 
-    /* Now we must compute derivative due to v of all other terms,
-    first just its effect on length for energy of neighbors, then
-    when v is playing the role of w (affects only length) or w1 or w2 */
-  for ( i = 0 ; i < SDIM ; i++ )
-    v_info->grad[0][i] -= (  knot_thickness_id2(v1_id)*e1[i]/lv1
-               + knot_thickness_id2(v2_id)*e2[i]/lv2 );
-    /* this is effect of v on l(v1) and l(v2) in energy at v1 and v2 */
-
-  b = get_coord(v1_id); c = get_coord(v2_id);  /* will need these nbrs */
-  e_id = get_next_head_edge(e1_id); /* move out beyond v1 */
-  bb = get_coord(v11_id=get_edge_tailv(e_id)); /* coords of next vertex */
-  e_id = get_next_head_edge(e2_id); /* move out beyond v2 */
-  cc = get_coord(v22_id=get_edge_tailv(e_id)); /* coords of next vertex */
-
+  /* v in the place of w, where only its length matters */
+  dlv = thick;
   FOR_ALL_VERTICES(w_id)
-  { /* here w is playing the role of v, and v that of w (or w1 or w2) */
-    REAL t,lw;
-    if (w_id == v_id) continue; /* not allowed in any of the three */
-    d = get_coord(w_id); lw = vertex_half_length(w_id);
+    dlv += neighbor_pairs(v_id,w_id) * vertex_half_length(w_id);
 
-    if (w_id != v1_id && w_id != v2_id)
-    {
-      t = radp(d,b,c) * lw;
-      for ( i = 0 ; i < SDIM ; i++ )
-        v_info->grad[0][i] -= t * (e1[i]+e2[i]); /* v as w affects len only */
+  /* neighbors of v */
+  e1_id = first_id;
+  do
+  { REAL dl1; /* derivative of total energy by l(v1) */
+
+    v1_id = get_edge_headv(e1_id);
+    l1 = vertex_half_length(v1_id);
+    dl1 = knot_thickness_id2(v1_id)/l1;
+    FOR_ALL_VERTICES(w_id)
+      dl1 += neighbor_pairs(v1_id,w_id) * vertex_half_length(w_id);
+
+    /* v as neighbor of v1, in pairs with other neighbors of v1 */
+    back_id = inverse_id(e1_id);
+    for ( e2_id = get_next_tail_edge(back_id) ; !equal_id(e2_id,back_id) ;
+                               e2_id = get_next_tail_edge(e2_id) )
+    { v2_id = get_edge_headv(e2_id);
+      if ( v2_id == v_id ) continue;
+      c = get_coord(v2_id);
+      FOR_ALL_VERTICES(w_id)
+      { if ( w_id == v_id || w_id == v1_id || w_id == v2_id ) continue;
+        dradp(a,c,get_coord(w_id),v_info->grad[0],
+                        l1*vertex_half_length(w_id));
+      }
     }
 
-    /* now, when v1=b is w, v=a is w1, and v11=bb is w2 */
-    if (w_id != v1_id && w_id != v11_id)
-    {
-      t = dradp(a,bb,d, v_info->grad[0], lv1*lw) / lv1; /* effect on radp() */
-      for ( i = 0 ; i < SDIM ; i++ )
-        v_info->grad[0][i] -= t*e1[i]; /* finally, effects on l(v1) */
-    }
+    /* length of the edge, half in l(v) and half in l(v1) */
+    get_edge_side(e1_id,side);
+    len = get_edge_length(e1_id);
+    for ( i = 0 ; i < SDIM ; i++ )
+      v_info->grad[0][i] -= (dlv + dl1)/2*side[i]/len; /* points away from v */
+    e1_id = get_next_tail_edge(e1_id);
+  } while ( !equal_id(e1_id,first_id) );
 
-    /* now, when v2=c is w, v=a is w2, and cc is w1 */
-    if (w_id != v2_id && w_id != v22_id)
-    {
-      t = dradp( a,cc,d, v_info->grad[0], lv2*lw ) / vertex_half_length(v2_id);
-      for ( i = 0 ; i < SDIM ; i++ )
-        v_info->grad[0][i] -= t*e2[i];
-    }
-  }
-  return thick * vertex_half_length(v_id);
+  return thick*lv;
 } // end knot_thickness_p2_gradient()
 
 

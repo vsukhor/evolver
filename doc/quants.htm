@@ -2575,9 +2575,9 @@ Description: purpose: calculates global radius of curvature at one vertex v,
 <a href="#quantity-top">Named method.</a>
 Description: Calculates the global radius of curvature at one vertex v,
    as Lp integral of  r(v,w1,w2) over all vertices w.
-   Here w1 and w2 are the two neighbors of vertex w.
+   Here w1 and w2 are neighbors of vertex w. If w has more than two
+   neighbors, all pairs of them are used; if it has only one, none.
   Includes factors of length at v and w.
-   This has not been extended to allow open arcs (valence 1 vertices).
  This method does have a gradient.
  The power p is taken from the global variable knot_power.
 <br>Element: vertex.

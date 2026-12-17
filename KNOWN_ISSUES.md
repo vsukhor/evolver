@@ -13,15 +13,6 @@ These were found by checking every quantity method in two ways: that its forces 
 slope of its energy, and that a surface has the same value on a torus as in ordinary space.
 None of them gives a message unless it says so.
 
-### Forces do not match the energy
-
-`g` moves these in a wrong direction, even in the linear model:
-
-- `knot_thickness_p2` on curves with branches or vertices without edges. It also does not work for curves with open ends, where its energy
-  can be `nan`.
-
-**Workaround:** use the energy only as `info_only`.
-
 ### Wrong values on a torus where the surface crosses the edge of the cell
 
 - `ddd_gamma_sq` (41 instead of 194 on a test curve)
@@ -157,7 +148,8 @@ In the quadratic model it uses only x and y, though the manual allows any dimens
 | The forces of all curvature energies were wrong at vertices on curved constraints | `d6b93eb` |
 | The forces of all curvature energies were wrong with `self_similar` | `c11fd77` |
 | The forces of `knot_thickness_0` did not match its energy at branches of a curve or if there was a vertex without edges, because they assumed one or two edges at each vertex | `bb3fe25` |
-| `knot_thickness_p` had the same fault | "Match knot_thickness_p forces at branches" |
+| `knot_thickness_p` had the same fault | `011d449` |
+| `knot_thickness_p2` had the same fault, was `nan` for curves with open ends, and used only two of the edges at a branch. It now uses all pairs of edges, and nothing at an open end. **Its values are now different** for curves with branches | "Let knot_thickness_p2 have open ends and branches" |
 | `g` in squared gradient mode searched in the wrong direction, so the squared gradient could go up instead of down | `1fa26e8` |
 | `full_gravity_method` always gave 0, so it added no gravity to the energy. It now gives the same value as built-in gravity | `82c37e8` |
 | `stability_test` could print wrong ratios, with no message, on surfaces with fixed or constrained vertices (1.0 instead of 4.53 on `quadm.fe`) | `0ed54de` |
