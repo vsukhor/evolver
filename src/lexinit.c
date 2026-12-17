@@ -1685,6 +1685,11 @@ define_exit:
              break;
      }
              
+  if ( klein_metric_flag && (web.representation == SIMPLEX) && (web.dimension != 2) )
+    kb_error(6109,
+      "With klein_metric, the simplex model can only do surfaces of dimension 2.\n",
+       DATAFILE_ERROR);
+
   if ( parse_errors ) return;
 
   datafile_flag = 1;  /* got zeroed by pop_commandfd; need to read x1 */

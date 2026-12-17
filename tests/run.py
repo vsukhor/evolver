@@ -1369,6 +1369,18 @@ def simplex_metric_case(exe, metric, text=SIMPLEX_PAIR, dimension=3, args=()):
     return runs["plain"]
 
 
+def simplex_klein_refused_case(exe):
+    """Areas in a Klein metric are only known for triangles."""
+    with tempfile.TemporaryDirectory(prefix="evmodel_") as tmp:
+        model = Path(tmp) / "simplex_klein.fe"
+        model.write_text("simplex_representation\nspace_dimension 4\nsurface_dimension 3\n"
+                         "klein_metric\n" + SIMPLEX_PAIR)
+        r = evolver(exe, model, "")
+    yield "survives", r.ended, r.why()
+    yield "refused", "ERROR 6109" in r.out, r.out[:200]
+    return r
+
+
 TENSION_HESSIANS = {  # films without bodies, so that hessian does not convert them
     "free": """vertices
 1 0.1 0.2 0 fixed
@@ -1640,6 +1652,7 @@ def recovery_cases():
             "klein": ("klein_metric\n", SIMPLEX_FOLD, 2)}.items():
         yield (f"recovery/simplex_metric_{name}",
                lambda exe, a=args: simplex_metric_case(exe, *a))
+    yield "recovery/simplex_metric_klein_refused", simplex_klein_refused_case
     yield "recovery/simplex_converted", simplex_converted_case
     yield "recovery/simplex_converted_threads", lambda exe: simplex_converted_case(exe, ("-p3",))
     for metric in ("klein", "conformal"):
