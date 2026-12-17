@@ -27,6 +27,20 @@ None of them gives a message unless it says so.
 **Workaround:** for mean curvature, use the `star_...` methods. For the others, use the
 energy only as `info_only`.
 
+### `hessian` ignores the tension of edges in soap films
+
+In the linear model, `hessian` moves the surface as if its edges had no tension. The energy it
+prints is right, and so is `g`.
+
+**Workaround:** do `convert_to_quantities` first.
+
+### The simplex model ignores a metric
+
+With `simplex_representation`, a `metric` or `conformal_metric` has no effect in the linear
+model until the surface is converted.
+
+**Workaround:** do `convert_to_quantities` first.
+
 ### No lengths after converting with a conformal or Klein metric
 
 After `convert_to_quantities`, `total_length` and the `length` of every edge are 0. With a
@@ -133,7 +147,8 @@ In the quadratic model it uses only x and y, though the manual allows any dimens
 | In soap films, the tension of edges was left out of the energy after `convert_to_quantities` | `a0d6250` |
 | In soap films, setting the tension of an edge to 1 was ignored, and so was adding 1 to the tension of an edge or facet | `c091543` |
 | `unset` did not bring back the default tension of edges in strings, nor of edges and facets after `convert_to_quantities` | `2cd09fe` |
-| In soap films, edges with a tension added string gravity to the energy when a body had a density | "Leave string gravity out of film edges" |
+| In soap films, edges with a tension added string gravity to the energy when a body had a density | `315958a` |
+| In the simplex model, quantities on facets were 0 in the linear model, so the energy was lost after `convert_to_quantities` | "Set up the vertices of simplices for quantities" |
 | `g` in squared gradient mode searched in the wrong direction, so the squared gradient could go up instead of down | `1fa26e8` |
 | `full_gravity_method` always gave 0, so it added no gravity to the energy. It now gives the same value as built-in gravity | `82c37e8` |
 | `stability_test` could print wrong ratios, with no message, on surfaces with fixed or constrained vertices (1.0 instead of 4.53 on `quadm.fe`) | `0ed54de` |

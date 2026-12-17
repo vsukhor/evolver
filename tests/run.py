@@ -1259,6 +1259,38 @@ def metric_tension_case(exe, head, setup):
     return r
 
 
+SIMPLEX_PAIR = """vertices
+1 0 0 0 0 fixed
+2 1 0 0 0 fixed
+3 0 1 0 0.1 fixed
+4 0 0 1 0.2
+5 -1 0.2 0.1 0.3 fixed
+faces
+1 1 2 3 4
+2 1 3 5 4
+"""
+
+
+def simplex_converted_case(exe, args=()):
+    """Converting a simplex surface to named quantities must not change it."""
+    show = ('recalc\nprintf "@@ST {} %.17g %.17g %.17g\\n",total_energy,total_area,'
+            "sum(facet,area)\n").format
+    head = "simplex_representation\nspace_dimension 4\nsurface_dimension 3\n"
+    runs = {}
+    for name, convert in (("plain", ""), ("converted", "convert_to_quantities\n")):
+        with tempfile.TemporaryDirectory(prefix="evmodel_") as tmp:
+            model = Path(tmp) / "simplex_pair.fe"
+            model.write_text(head + SIMPLEX_PAIR)
+            r = runs[name] = evolver(exe, model, convert + "set facet tension 2 where id == 2\n"
+                                     + show("start") + "m 0.05\ng 3\n" + show("moved")
+                                     + "hessian\n" + show("hessian"), args)
+        yield f"{name}_survives", r.ended, r.why()
+        yield f"{name}_counted", min(r.state("start") or [0]) > 0.1, f"{r.state('start')}"
+    for step in ("start", "moved", "hessian"):
+        yield step, *close(runs["converted"].state(step), runs["plain"].state(step), 1e-9)
+    return runs["converted"]
+
+
 # Commands that change a tension or density, with the energy that they should lead to.
 FILM = "sum(facet,area*{})".format
 DENSITY_CHANGES = {
@@ -1427,6 +1459,8 @@ def recovery_cases():
                               ("threads", "", ("-p4",))):
         yield (f"recovery/edge_tension_{name}",
                lambda exe, a=(setup, args): edge_tension_case(exe, *a))
+    yield "recovery/simplex_converted", simplex_converted_case
+    yield "recovery/simplex_converted_threads", lambda exe: simplex_converted_case(exe, ("-p3",))
     for metric, text in EDGE_METRICS.items():
         for rep, head in (("film", ""), ("string", "string\nspace_dimension 3\n")):
             for how, setup in (("plain", ""), ("converted", "convert_to_quantities\n")):

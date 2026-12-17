@@ -4243,8 +4243,11 @@ void q_facet_setup(
   if ( web.representation == SIMPLEX )
   { vertex_id *vv = get_facet_vertices(f_info->id);
     for ( i = 0 ; i <= web.dimension ; i++ )
-    { f_info->v[i] = vv[i];
+    { REAL *x = get_coord(vv[i]);
+      f_info->v[i] = vv[i];
       f_info->x[i] = f_info->xx[i];
+      for ( j = 0 ; j < SDIM ; j++ )
+        f_info->x[i][j] = x[j];
     }
   }
   else
