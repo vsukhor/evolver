@@ -114,13 +114,14 @@ def energy(label):
     return f'printf "@@ST {label} %.17g\\n",total_energy\n'
 
 
-def evolver(exe, model, script, args=(), timeout=60):
+def evolver(exe, model, script, args=(), timeout=60, path=None):
+    """path overrides EVOLVERPATH."""
     with tempfile.TemporaryDirectory(prefix="evtest_") as tmp:
         # crystal.fe asks for octa.wlf but the file ships as OCTA.WLF.
         if (SAMPLES / "OCTA.WLF").exists():
             shutil.copy(SAMPLES / "OCTA.WLF", Path(tmp) / "octa.wlf")
         shutil.copy(model, tmp)
-        env = dict(os.environ, EVOLVERPATH=str(SAMPLES),
+        env = dict(os.environ, EVOLVERPATH=path or str(SAMPLES),
                    ASAN_OPTIONS="detect_leaks=0:halt_on_error=0",
                    TSAN_OPTIONS="halt_on_error=0")
         text = script + mark("END") + "q\nq\n"
@@ -331,6 +332,15 @@ def recovery_cases():
         yield f"recovery/context_{name}", lambda exe, s=script: context_case(exe, s)
 
 
+def help_case(exe):
+    """Look up help the way users do, with doc/ on EVOLVERPATH."""
+    r = evolver(exe, FIXTURES / "trap_cube.fe", 'help hessian\nhelp "gravity"\nhelp "nosuchword"\n',
+                path=str(ROOT / "doc"))
+    yield "survives", r.ended, r.why()
+    yield "found", "Possibly related entries" in r.out, "help printed nothing useful"
+    return r
+
+
 def asan_cases():
     """The recovery cases again, for memory errors only: the numbers were already judged."""
     def memory_only(case, exe):
@@ -344,6 +354,7 @@ def asan_cases():
             return stop.value
     for cid, case in recovery_cases():
         yield "asan/" + cid.partition("/")[2], lambda exe, c=case: memory_only(c, exe)
+    yield "asan/help", help_case
 
 
 # ---------------------------------------------------------------- threads suite

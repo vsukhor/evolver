@@ -533,7 +533,6 @@ int new_text_help(
        outstring(msg);
      }
   }
-  fclose(fd);
   return 1;
 } // end new_text_help()
 
