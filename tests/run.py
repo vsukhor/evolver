@@ -292,6 +292,43 @@ def menu_undo_case(exe):
     return r
 
 
+SQUARE_GRAD = {  # name: commands that evaluate the squared gradient, after "r", "g 5"
+    "recalc": "squared_gradient on\nrecalc\n",
+    "gradient": "squared_gradient on\ng 2\n",
+    "hessian": "squared_gradient on\nhessian\n",
+    "hessian_seek": "squared_gradient on\nhessian_seek\n",
+    "linear_metric": "linear_metric on\nsquared_gradient on\nrecalc\nhessian\nhessian_seek\n",
+    "normal_off": "hessian_normal off\nlinear_metric on\nsquared_gradient on\nrecalc\n",
+    "menu": "hessian_menu\n1\n2\n3\nG\nS\nq\nrecalc\n",
+    # A vertex that is free in all directions has no projection matrix.
+    "free_vertex": "set vertex no_hessian_normal where id==9\n"
+                   "hessian_menu\n1\n2\n3\nG\nS\nq\nrecalc\n",
+    # An error in the menu's subshell drops the metric but keeps the Hessian.
+    "after_error": "linear_metric on\nhessian_menu\n1\n=\nprint log(-1)\n"
+                   "squared_gradient on\nrecalc\nq\nq\nrecalc\n",
+}
+
+
+# after_error causes 1425 itself. g cannot yet handle a fixed volume in this mode: 3004.
+SQUARE_GRAD_ERRORS = {"after_error": ["ERROR 1425"], "gradient": ["ERROR 3004"]}
+
+
+def square_grad_case(exe, name, script):
+    """Squared-gradient mode must work with no Hessian at hand, and switch off cleanly."""
+    r = evolver(exe, SAMPLES / "cube.fe",
+                "r\ng 5\n" + script + state("on")
+                + "squared_gradient off\nrecalc\n" + state("off") + "recalc\n" + state("again"))
+    yield "survives", r.ended, r.why()
+    on, off = r.state("on"), r.state("off")
+    active = on and off and 1e-6 < abs(on[0] - off[0]) < 1e6    # false for nan
+    yield "mode_active", bool(active), f"energy {on and on[0]} with the mode on, {off and off[0]} off"
+    errors = re.findall(r"ERROR \d+", r.out)
+    expected = SQUARE_GRAD_ERRORS.get(name, [])
+    yield "only_expected_errors", errors == expected, f"{errors}, expected {expected}"
+    yield "energy_consistent", *same_energy(off, r.state("again"))
+    return r
+
+
 def long_jiggle_case(exe):
     """longj must leave the energy up to date, and cancelling it must change nothing."""
     r = evolver(exe, FIXTURES / "trap_cube.fe",
@@ -347,6 +384,8 @@ def recovery_cases():
     yield "recovery/hessian_menu_subshell", subshell_case
     yield "recovery/hessian_menu_undo", menu_undo_case
     yield "recovery/long_jiggle_normal", long_jiggle_case
+    for name, script in SQUARE_GRAD.items():
+        yield f"recovery/square_grad_{name}", lambda exe, a=(name, script): square_grad_case(exe, *a)
     for name, script in CONTEXTS.items():
         yield f"recovery/context_{name}", lambda exe, s=script: context_case(exe, s)
 

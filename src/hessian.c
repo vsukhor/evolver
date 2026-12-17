@@ -410,20 +410,21 @@ REAL square_grad()
   vgrad_end();
   sum = 0.0;
   FOR_ALL_VERTICES(v_id)
-  { REAL star;
+  { REAL star = 1.0;
+     /* Also called by calc_energy() when there is no Hessian; then use
+        the whole force, without metric. */
+     struct hess_verlist *v = vhead ? get_vertex_vhead(v_id) : NULL;
+
      f = get_force(v_id);
-     if ( hessian_linear_metric_flag )
-        star = Met.apinv[get_vertex_vhead(v_id)->rownum];
-     else star = 1.0;
-     if ( hessian_normal_flag )
-     { struct hess_verlist *v;              /* current  vertex */
-        REAL r[MAXCOORD];
+     if ( hessian_linear_metric_flag && v && Met.apinv && (v->freedom > 0) )
+        star = Met.apinv[v->rownum];
+     if ( hessian_normal_flag && v && (v->proj || (v->freedom <= 0)) )
+     { REAL r[MAXCOORD];
         REAL *rr = r;
-        v = get_vertex_vhead(v_id);
         vec_mat_mul(f,v->proj,rr,SDIM,v->freedom);
         sum += dot(r,r,v->freedom)*star;
      }
-     else sum += SDIM_dot(f,f)*star;
+     else sum += SDIM_dot(f,f)*star;  /* no proj means all directions free */
   }
   for ( i = 0 ; i < optparamcount ; i++ )
      sum += optparam[i].grad*optparam[i].grad;
