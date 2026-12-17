@@ -603,16 +603,27 @@ static void definition_free_boundary(struct boundary *bdry)
 *  purpose: After a constraint or boundary was redefined, put the new expnode
 *           structures in place of the old ones, which are empty by now. If
 *           everything has been converted to quantities, the method instances 
-*           for energy and content point to them.
+*           for energy and content point to them. An instance whose integrand 
+*           is gone is turned off by its modulus.
 */
 static void definition_move_exprs(
   struct expnode *oldbase,  /* old block */
   struct expnode *newbase,  /* new block, deallocated */
   int count
 )
-{
+{ int k;
+
   memcpy((char*)oldbase,(char*)newbase,count*sizeof(struct expnode));
   myfree((char*)newbase);
+  for ( k = LOW_INST ; k < meth_inst_count ; k++ )
+  { struct method_instance *mi = METH_INSTANCE(k);
+    if ( (mi->flags & Q_DELETED) || !mi->expr[0] ) continue;
+    if ( (mi->expr[0] < oldbase) || (mi->expr[0] >= oldbase+count) ) continue;
+    if ( mi->expr[0]->start == NULL )
+      mi->modulus = 0.0;
+    else if ( mi->modulus == 0.0 )
+      mi->modulus = 1.0;
+  }
 } // end definition_move_exprs()
 
 /*************************************************************************
@@ -644,6 +655,8 @@ static void definition_redo_constraint()
   { con->convect[i] = old->convect[i];
     con->envect[i] = old->envect[i];
   }
+  con->energy_method = old->energy_method;
+  con->attr |= old->attr & USURPED_BY_QUANTITY;
 } // end definition_redo_constraint()
 
 static void definition_redo_boundary()
@@ -668,6 +681,8 @@ static void definition_redo_boundary()
     bdry->convect[i] = old->convect[i];
     bdry->envect[i] = old->envect[i];
   }
+  bdry->energy_method = old->energy_method;
+  bdry->attr |= old->attr & USURPED_BY_QUANTITY;
 } // end definition_redo_boundary()
 
 /*************************************************************************

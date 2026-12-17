@@ -1004,6 +1004,33 @@ def bad_limit_case(exe, kind, rest, name="bad"):
     return r
 
 
+def redefined_energy_case(exe, kind, convert):
+    """The energy must follow a new definition, also after converting to named quantities."""
+    first = {"constraint": "formula: z = {}", "boundary": "parameters 1 x1: p1 x2: p1 x3: {}"}[kind]
+    script = f"define {kind} bad " + first.format(2) + " energy: e1: x+1\n"
+    script += f"set vertex[7] {kind} bad\nset vertex[8] {kind} bad\n" + convert
+    sides = {"first": "vertex[7].x+vertex[8].x+2", "second": "3*vertex[7].x+3*vertex[8].x+10",
+             "none": "0"}
+    for label, energy in (("first", None), ("failed", " energy: e1: nonsense"),
+                          ("second", " energy: e1: 3*x+5"), ("none", ""),
+                          ("third", " energy: e1: x+1")):
+        if energy is not None:
+            script += f"define {kind} bad " + first.format(3) + energy + "\n"
+        side = sides[{"failed": "first", "third": "first"}.get(label, label)]
+        script += (mark("R" + label) + "recalc\n" + mark("R" + label + "END")
+                   + f'printf "@@ST {label} %.17g %.17g\\n",total_energy-total_length,{side}\n')
+    r = evolver(exe, FIXTURES / "quantity_string.fe",
+                script + mark("GO") + "m 1e-4\ng 3\n" + mark("GOEND"))
+    yield "survives", r.ended, r.why()
+    for label in ("first", "failed", "second", "none", "third"):
+        out = r.between("R" + label, "R" + label + "END")
+        yield f"{label}_quiet", "ERROR" not in out and "WARNING" not in out, out
+        got = r.state(label) or [0, 1]
+        yield label, *close(got[:1], got[1:], 1e-9)
+    yield "evolves", "ERROR" not in r.between("GO", "GOEND"), r.between("GO", "GOEND")
+    return r
+
+
 def instance_modulus_case(exe, args=()):
     """A method instance with modulus 0 adds nothing to the energy."""
     show = 'recalc\nprintf "@@ST {} %.17g %.17g\\n",total_energy,{}*total_length\n'.format
@@ -1114,6 +1141,10 @@ def recovery_cases():
     for kind, args in (("constraint", BAD_LIMITS["constraint_name"]),):
         yield (f"recovery/bad_{kind}_numbered",
                lambda exe, a=args: bad_limit_case(exe, *a, name="3"))
+    for kind in ("constraint",):
+        for suffix, convert in (("", ""), ("_converted", "convert_to_quantities\n")):
+            yield (f"recovery/redefined_{kind}{suffix}",
+                   lambda exe, a=(kind, convert): redefined_energy_case(exe, *a))
     for suffix, args in (("", ()), ("_threads", ("-p4",))):
         yield (f"recovery/instance_modulus{suffix}",
                lambda exe, a=args: instance_modulus_case(exe, a))

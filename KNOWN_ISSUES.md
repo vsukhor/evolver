@@ -118,7 +118,8 @@ In the quadratic model it uses only x and y, though the manual allows any dimens
 | After `convert_to_quantities`, `total_length` and `total_area` could be too large with those methods, or with any energy quantity when using `-p` | `ffc0d89` |
 | A `define` command with an error, such as an unknown name in an integrand, left a half-defined quantity or method instance. Using it crashed, later commands could print repeated values, and the name could not be defined again. Such a definition is now dropped as a whole | `fcfc9f1` |
 | Setting the `modulus` of a method instance to 0 left its last value in the total energy | `d295a3a` |
-| A `define constraint` or `define boundary` with an error left it half defined, and using it then crashed. Such a definition is now dropped as a whole, and an older one of the same name is kept | "Drop constraint and boundary definitions that have errors" |
+| A `define constraint` or `define boundary` with an error left it half defined, and using it then crashed. Such a definition is now dropped as a whole, and an older one of the same name is kept | `8cb0dd1` |
+| After `convert_to_quantities`, redefining a constraint without the energy it had gave WARNING 1253 at every evaluation | "Turn off the removed energy of a redefined constraint" |
 | `g` in squared gradient mode searched in the wrong direction, so the squared gradient could go up instead of down | `1fa26e8` |
 | `full_gravity_method` always gave 0, so it added no gravity to the energy. It now gives the same value as built-in gravity | `82c37e8` |
 | `stability_test` could print wrong ratios, with no message, on surfaces with fixed or constrained vertices (1.0 instead of 4.53 on `quadm.fe`) | `0ed54de` |

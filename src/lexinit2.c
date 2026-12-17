@@ -2065,6 +2065,7 @@ void convert_constraint_to_quantities( int i /* number of constraint */)
     edge_id e_id;
     struct constraint *con = get_constraint(i);
     if ( !(con->attr & CON_ENERGY) ) return;
+    if ( con->attr & USURPED_BY_QUANTITY ) return; /* redefined */
     if ( con->attr & NAMED_THING )
     { sprintf(qname,"constraint_%s_energy",con->name);
       sprintf(inst_name,"constraint_%s_energy_inst",con->name);
