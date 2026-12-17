@@ -1716,6 +1716,114 @@ KNOT_CURVES = {  # edges between the same six points
 }
 
 
+def arc_plane(dim):
+    """Two orthonormal vectors that span a plane tilted against every axis."""
+    if dim == 2:
+        return (1, 0), (0, 1)
+    u = [0.6, 0.48, 0.64, 0.0][:dim]
+    v = [-0.48, 0.8, -0.0, 0.36][:dim]
+    v = [b - sum(p*q for p, q in zip(u, v))*a for a, b in zip(u, v)]
+    n = math.hypot(*u), math.hypot(*v)
+    return [a/n[0] for a in u], [b/n[1] for b in v]
+
+
+def arc_file(path, dim, points, head=""):
+    path.write_text(
+        f'string\nspace_dimension {dim}\nlength_method_name "circular_arc_length"\n{head}vertices\n'
+        + "".join(f"{i} {' '.join(f'{c:.17g}' for c in p)}{' spring' if head else ''}\n"
+                  for i, p in enumerate(points, 1))
+        + "edges\n" + "".join(f"{i} {i} {i % len(points) + 1}\n" for i in range(1, len(points) + 1)))
+
+
+def circular_arc_circle_case(exe, dim):
+    """The unit circle made of six circular arcs must have length 2 pi in any plane, also with
+    the midpoints off the middle of their arcs, and the midpoints must move to the middle."""
+    e1, e2 = arc_plane(dim)
+    at = lambda a: [math.cos(a)*p + math.sin(a)*q for p, q in zip(e1, e2)]
+    coords = ("x", "y", "z", "x4")[:dim]
+    dot = lambda e: "+".join(f"{c!r}*vv.{x}" for c, x in zip(e, coords))
+    # Evolver cuts long input lines, so statements go on separate lines.
+    script = ("M 2\nforeach vertex vv where mid_edge do {\n"
+              f"  phi := atan2({dot(e2)},\n    {dot(e1)}) + 0.2;\n"
+              + "".join(f"  vv.{c} := {p!r}*cos(phi) + {q!r}*sin(phi);\n"
+                        for c, p, q in zip(coords, e1, e2)) + "}\n")
+    script += ('recalc\nrecalc\nprintf "@@ST end %.17g\\n",total_length\n'
+               "foreach vertex vv where mid_edge do {\n"
+               "  tt := vv.edge[1].vertex[1].id;\n  hh := vv.edge[1].vertex[2].id;\n"
+               '  printf "@@ST mid %.17g %.17g\\n",\n'
+               + "+".join(f"(vv.{c}-vertex[tt].{c})^2" for c in coords) + ",\n"
+               + "+".join(f"(vv.{c}-vertex[hh].{c})^2" for c in coords) + "\n}\n")
+    with tempfile.TemporaryDirectory(prefix="evmodel_") as tmp:
+        model = Path(tmp) / "arc.fe"
+        arc_file(model, dim, [at(2*math.pi*i/6) for i in range(6)])
+        r = evolver(exe, model, script)
+    yield "survives", r.ended, r.why()
+    yield "length", *close(r.state("end"), [2*math.pi], 1e-12)
+    mids = [[float(x) for x in m.split()] for m in re.findall(r"@@ST mid (.*)", r.out)]
+    worst = max((abs(a - b) for a, b in mids), default=math.inf)
+    yield "middle", len(mids) == 6 and worst < 1e-12, f"{len(mids)} midpoints, off by {worst:.3g}"
+    return r
+
+
+def circular_arc_forces_case(exe, dim):
+    """The forces of circular_arc_length must be the slope of its energy on a curve that is
+    not in a plane. Evaluating the energy moves the midpoints to the middle of their arcs, so
+    all coordinates are put back before each step."""
+    h = 1e-5
+    points = [(1, 0, 0.3, 0.2), (0.5, 0.9, -0.2, 0.1), (-0.6, 0.8, 0.4, -0.3),
+              (-1.1, -0.1, -0.3, 0.2), (-0.4, -0.9, 0.2, 0.1), (0.6, -0.8, -0.1, -0.2)]
+    coords = ("x", "y", "z", "x4")[:dim]
+    script = ("M 2\nforeach vertex vv where mid_edge do { vv.x += 0.07*sin(3*vv.id); "
+              "vv.y += 0.05*cos(2*vv.id)" + ("; vv.z += 0.06*sin(5*vv.id)" if dim > 2 else "")
+              + " }\nrecalc\ndefine sv real[20][4]\n"
+              "procedure rest() { foreach vertex vv do {\n"
+              + "".join(f"  vv.{c} := sv[vv.id][{k + 1}];\n" for k, c in enumerate(coords)) + "} }\n"
+              "foreach vertex vv do {\n"
+              + "".join(f"  sv[vv.id][{k + 1}] := vv.{c};\n" for k, c in enumerate(coords)) + "}\n"
+              "m 0\ng\nrest()\nforeach vertex vv do printf \"@@F" + " %.12g"*dim + "\\n\",\n"
+              + ",".join(f"vv.v_force[{k + 1}]" for k in range(dim)) + "\n")
+    for v in range(1, 13):
+        for c in coords:
+            script += (f"rest()\nvertex[{v}].{c} += {h}\nrecalc\nup := total_energy\n"
+                       f"rest()\nvertex[{v}].{c} -= {h}\nrecalc\n"
+                       f'printf "@@N %.12g\\n",(total_energy-up)/2/{h}\n')
+    with tempfile.TemporaryDirectory(prefix="evmodel_") as tmp:
+        model = Path(tmp) / "arc.fe"
+        arc_file(model, dim, [p[:dim] for p in points])
+        r = evolver(exe, model, script)
+    yield "survives", r.ended, r.why()
+    forces = [float(x) for line in re.findall(r"@@F (.*)", r.out) for x in line.split()]
+    slopes = [float(x) for x in re.findall(r"@@N (.*)", r.out)]
+    yield "usable", len(forces) == len(slopes) == 12*dim and max(map(abs, slopes)) > 0.1, f"{slopes}"
+    worst = max((abs(a - b) for a, b in zip(forces, slopes)), default=math.inf)
+    yield "forces", worst < 1e-7, f"a force differs from the slope of the energy by {worst:.3g}"
+    return r
+
+
+def circular_arc_turned_case(exe):
+    """A curve in the plane, with a spring that pulls its vertices toward the unit circle,
+    must go through the same energies under g and hessian when it is turned into a tilted
+    plane in space. That checks the hessian of circular_arc_length too."""
+    points = [(1.1, 0), (0.5, 0.9), (-0.6, 0.8), (-1.1, -0.1), (-0.4, -0.9), (0.6, -0.8)]
+    script = ('M 2\nrecalc\nprintf "@@ST start %.15g\\n",total_energy\ng 3\n'
+              'printf "@@ST g %.15g\\n",total_energy\n'
+              + "".join(f'hessian\nprintf "@@ST h{i} %.15g\\n",total_energy\n' for i in range(3)))
+    runs = []
+    for dim in (2, 3):
+        e1, e2 = arc_plane(dim)
+        r2 = "x^2+y^2" + "+z^2"*(dim == 3)
+        with tempfile.TemporaryDirectory(prefix="evmodel_") as tmp:
+            model = Path(tmp) / "arc.fe"
+            arc_file(model, dim, [[a*p + b*q for p, q in zip(e1, e2)] for a, b in points],
+                     "quantity spring energy method vertex_scalar_integral\n"
+                     f"scalar_integrand: 3*({r2}-1)^2\n")
+            runs.append(evolver(exe, model, script))
+    yield "survives", all(r.ended for r in runs), runs[0].why() + runs[1].why()
+    for step in ("start", "g", "h0", "h1", "h2"):
+        yield step, *close(runs[1].state(step), runs[0].state(step), 1e-10)
+    return runs[1]
+
+
 def knot_forces_case(exe, method, curve, power=2, args=(), points=KNOT_POINTS):
     """The forces of a knot energy must be the slope of the energy."""
     h = 1e-5
@@ -2506,6 +2614,14 @@ def recovery_cases():
         for curve in KNOT_CURVES:
             yield (f"recovery/knot_forces_{method[5:]}_{curve}",
                    lambda exe, a=(method, curve): knot_forces_case(exe, *a))
+    for dim in (3, 4):
+        yield (f"recovery/circular_arc/circle_{dim}d",
+               lambda exe, dim=dim: circular_arc_circle_case(exe, dim))
+        yield (f"recovery/circular_arc/forces_{dim}d",
+               lambda exe, dim=dim: circular_arc_forces_case(exe, dim))
+    yield "recovery/circular_arc/circle_2d", lambda exe: circular_arc_circle_case(exe, 2)
+    yield "recovery/circular_arc/forces_2d", lambda exe: circular_arc_forces_case(exe, 2)
+    yield "recovery/circular_arc/turned", circular_arc_turned_case
     for curve in KNOT_CURVES:
         yield (f"recovery/knot_pairs_value_{curve}",
                lambda exe, curve=curve: knot_pairs_value_case(exe, curve))

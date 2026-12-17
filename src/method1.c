@@ -2431,7 +2431,8 @@ Usable with quadratic model.  Uses arclength formula
   L = ||v1 - v0||*asin(sinth)/sinth
 
 where sinth is the sin of the exterior angle between
-the short chords, found with cross product.
+the short chords, found with cross product.  That is in the
+plane; other dimensions use circular_arc_nd().
 
   At request of Wacharin Wichiramala, 12-24-99.
 
@@ -2449,6 +2450,7 @@ REAL caf(REAL);
 REAL cafp(REAL);
 REAL cafpp(REAL);
 REAL circular_arc_area_all( struct qinfo *, int );
+static REAL circular_arc_nd( struct qinfo *, int, REAL *, int * );
 
 /*********************************************************************
 *
@@ -2754,6 +2756,25 @@ REAL circular_arc_length_value(struct qinfo *e_info)
   if ( mi->flags & USE_DENSITY )
       density = get_edge_density(e_info->id);
 
+  if ( SDIM != 2 )
+  { REAL mid[MAXCOORD];
+    int curved;
+    int j;
+
+    value = circular_arc_nd(e_info,METHOD_VALUE,mid,&curved);
+    if ( value == 0.0 ) return 0.0;
+    if ( curved )
+    { vertex_id v_id = e_info->v[1];
+      /* fix up midpoint to center of arc */
+      for ( j = 0 ; j < SDIM ; j++ )
+        e_info->x[1][j] = mid[j];
+      if (get_vattr(v_id) & BOUNDARY )
+        b_extrapolate(get_boundary(v_id),get_coord(v_id),e_info->x[1],
+           get_coord(v_id),get_param(v_id), get_param(v_id),v_id);
+    }
+  }
+  else
+  {
   dx1 = e_info->x[1][0] - e_info->x[0][0];
   dy1 = e_info->x[1][1] - e_info->x[0][1];
   dx2 = e_info->x[2][0] - e_info->x[1][0];
@@ -2776,6 +2797,7 @@ REAL circular_arc_length_value(struct qinfo *e_info)
       b_extrapolate(get_boundary(v_id),get_coord(v_id),e_info->x[1],
          get_coord(v_id),get_param(v_id), get_param(v_id),v_id);
     }
+  }
   }
 
   if ( mi->flags & DEFAULT_INSTANCE )
@@ -2812,6 +2834,152 @@ REAL cirfpp(REAL th)
 
 /*********************************************************************
 *
+* function: circular_arc_nd()
+*
+* purpose:  length of the arc through tail x[0], midpoint x[1] and
+*           head x[2] of an edge, in a space of any dimension, with
+*           its gradient and hessian if mode asks for them.  Density
+*           is left to the caller.
+*
+*  With a = x[1]-x[0] and b = x[2]-x[1], the angle th between a and b
+*  is half the angle of the arc, so the length is |a+b|*g(t), where
+*  t = cos(th) = a.b/|a||b| and g(t) = th/sin(th).  Near a straight
+*  edge, g and its derivatives come from the series
+*  g = sum c_k u^k, u = 1-t, c_0 = 1, c_k = c_(k-1)*k/(2k+1),
+*  which follows from u(2-u)g' + (1-u)g = 1.
+*
+*  If mid is not NULL, it gets the middle of the arc, and *curved
+*  says whether the arc is curved; otherwise mid is not set.
+*/
+
+static REAL circular_arc_nd(
+  struct qinfo *e_info,
+  int mode,
+  REAL *mid,
+  int *curved
+)
+{ REAL a[MAXCOORD],b[MAXCOORD],w[MAXCOORD];
+  REAL ta[MAXCOORD],tb[MAXCOORD]; /* gradients of t */
+  REAL A,B,K,c,s2,th,t,u,r,g,gp,gpp;
+  static const int D[3][2] = {{-1,0},{1,-1},{0,1}}; /* d(a,b)/dx[i] */
+  int i,ii,j,jj,k,al,be;
+
+  if ( curved ) *curved = 0;
+  if ( mode != METHOD_VALUE )
+    for ( i = 0 ; i < 3 ; i++ )
+      for ( j = 0 ; j < SDIM ; j++ )
+      { e_info->grad[i][j] = 0.0;
+        if ( mode == METHOD_HESSIAN )
+          for ( ii = 0 ; ii < 3 ; ii++ )
+            for ( jj = 0 ; jj < SDIM ; jj++ )
+              e_info->hess[i][ii][j][jj] = 0.0;
+      }
+
+  for ( j = 0 ; j < SDIM ; j++ )
+  { a[j] = e_info->x[1][j] - e_info->x[0][j];
+    b[j] = e_info->x[2][j] - e_info->x[1][j];
+    w[j] = a[j] + b[j];
+  }
+  A = SDIM_dot(a,a); B = SDIM_dot(b,b); K = SDIM_dot(a,b);
+  c = sqrt(SDIM_dot(w,w));
+  if ( c == 0.0 ) return 0.0;
+
+  if ( A == 0.0 || B == 0.0 )
+  { /* midpoint at an end; take the edge as straight */
+    th = t = u = r = 0.0;
+    g = 1.0; gp = gpp = 0.0;
+    for ( j = 0 ; j < SDIM ; j++ ) ta[j] = tb[j] = 0.0;
+  }
+  else
+  { /* sin(th)^2 |a|^2 |b|^2, without cancellation */
+    for ( s2 = 0.0, j = 0 ; j < SDIM ; j++ )
+      for ( jj = j+1 ; jj < SDIM ; jj++ )
+        s2 += (a[j]*b[jj]-a[jj]*b[j])*(a[j]*b[jj]-a[jj]*b[j]);
+    th = atan2(sqrt(s2),K);
+    if ( mode == METHOD_VALUE && s2 == 0.0 && K < 0.0 )
+      return c;  /* midpoint beyond an end; as in the plane */
+    r = 1/sqrt(A*B);
+    t = K*r;
+    u = 2*sin(th/2)*sin(th/2);
+    if ( u < 0.25 )
+    { REAL ck = 1.0/3, p = 1.0;  /* c_k, and u^(k-2) */
+      g = 1.0 + u/3; gp = 1.0/3; gpp = 0.0;  /* gp, gpp in u here */
+      for ( k = 2 ; k < 40 ; k++ )
+      { ck *= k/(2.0*k+1);
+        gpp += k*(k-1)*ck*p;
+        p *= u;
+        gp += k*ck*p;
+        g += ck*p*u;
+      }
+      gp = -gp;  /* dg/dt = -dg/du */
+    }
+    else
+    { g = th/sin(th);
+      gp = (t*g - 1)/(1 - t*t);
+      gpp = (g + 3*t*gp)/(1 - t*t);
+    }
+    for ( j = 0 ; j < SDIM ; j++ )
+    { ta[j] = r*b[j] - t*a[j]/A;
+      tb[j] = r*a[j] - t*b[j]/B;
+    }
+  }
+
+  if ( mid && curved && th > 0.0 )
+  { /* middle of arc: off the middle of the chord, toward x[1] */
+    REAL q[MAXCOORD],qw,qn;
+    for ( j = 0 ; j < SDIM ; j++ ) q[j] = a[j] - w[j]/2;
+    qw = SDIM_dot(q,w)/c/c;
+    for ( j = 0 ; j < SDIM ; j++ ) q[j] -= qw*w[j];
+    qn = sqrt(SDIM_dot(q,q));
+    if ( qn > 0.0 )
+    { *curved = 1;
+      for ( j = 0 ; j < SDIM ; j++ )
+        mid[j] = e_info->x[0][j] + w[j]/2 + c/2*tan(th/2)*q[j]/qn;
+    }
+  }
+
+  if ( mode == METHOD_VALUE ) return c*g;
+
+  for ( al = 0 ; al < 2 ; al++ )
+  { REAL *tal = al ? tb : ta;
+    for ( j = 0 ; j < SDIM ; j++ )
+    { REAL G = g*w[j]/c + c*gp*tal[j];
+      for ( i = 0 ; i < 3 ; i++ )
+        e_info->grad[i][j] += D[i][al]*G;
+    }
+  }
+  if ( mode == METHOD_GRADIENT ) return c*g;
+
+  for ( al = 0 ; al < 2 ; al++ )
+   for ( be = 0 ; be < 2 ; be++ )
+   { REAL *tal = al ? tb : ta;
+     REAL *tbe = be ? tb : ta;
+     for ( j = 0 ; j < SDIM ; j++ )
+      for ( jj = 0 ; jj < SDIM ; jj++ )
+      { REAL d = (j == jj) ? 1.0 : 0.0;
+        REAL Ht,H;
+        if ( gp == 0.0 ) Ht = 0.0;
+        else if ( al == 0 && be == 0 )
+          Ht = -r*(b[j]*a[jj] + a[j]*b[jj])/A - t*d/A + 3*t*a[j]*a[jj]/A/A;
+        else if ( al == 1 && be == 1 )
+          Ht = -r*(a[j]*b[jj] + b[j]*a[jj])/B - t*d/B + 3*t*b[j]*b[jj]/B/B;
+        else if ( al == 0 )
+          Ht = r*d - r*b[j]*b[jj]/B - r*a[j]*a[jj]/A + t*a[j]*b[jj]/A/B;
+        else
+          Ht = r*d - r*b[jj]*b[j]/B - r*a[jj]*a[j]/A + t*a[jj]*b[j]/A/B;
+        H = g*(d - w[j]*w[jj]/c/c)/c
+          + gp*(w[j]/c*tbe[jj] + tal[j]*w[jj]/c)
+          + c*gpp*tal[j]*tbe[jj] + c*gp*Ht;
+        for ( i = 0 ; i < 3 ; i++ )
+          for ( ii = 0 ; ii < 3 ; ii++ )
+            e_info->hess[i][ii][j][jj] += D[i][al]*D[ii][be]*H;
+      }
+   }
+  return c*g;
+} // end circular_arc_nd()
+
+/*********************************************************************
+*
 * function: circular_arc_length_all()
 *
 * purpose:  method value, gradient and hessian
@@ -2843,6 +3011,22 @@ REAL circular_arc_length_all(
 
   if ( mi->flags & USE_DENSITY )
       density = get_edge_density(e_info->id);
+
+  if ( SDIM != 2 )
+  { value = circular_arc_nd(e_info,mode,NULL,NULL);
+    if ( (mode == METHOD_VALUE) && (mi->flags & DEFAULT_INSTANCE) )
+      add_total_area(value);
+    if ( mode != METHOD_VALUE )
+      for ( i = 0 ; i < 3 ; i++ )
+        for ( j = 0 ; j < SDIM ; j++ )
+        { e_info->grad[i][j] *= density;
+          if ( mode == METHOD_HESSIAN )
+            for ( ii = 0 ; ii < 3 ; ii++ )
+              for ( jj = 0 ; jj < SDIM ; jj++ )
+                e_info->hess[i][ii][j][jj] *= density;
+        }
+    return density*value;
+  }
 
   dx1 = e_info->x[1][0] - e_info->x[0][0];
   dy1 = e_info->x[1][1] - e_info->x[0][1];
