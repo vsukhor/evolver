@@ -961,6 +961,21 @@ def bad_forward_case(exe):
     return r
 
 
+def instance_modulus_case(exe, args=()):
+    """A method instance with modulus 0 adds nothing to the energy."""
+    show = 'recalc\nprintf "@@ST {} %.17g %.17g\\n",total_energy,{}*total_length\n'.format
+    r = evolver(exe, FIXTURES / "quantity_string.fe",
+                "define method_instance mm method edge_length global\n"
+                "define quantity mq energy method mm\n" + show("on", 2)
+                + "mm.modulus := 0\n" + show("off", 1) + "mm.modulus := 1\n" + show("again", 2),
+                args=args)
+    yield "survives", r.ended, r.why()
+    for label in ("on", "off", "again"):
+        got = r.state(label) or [0, 1]
+        yield label, *close(got[:1], got[1:], 1e-9)
+    return r
+
+
 STABILITY = {  # name: (model, commands that leave one vertex free to move)
     "fixed": (SAMPLES / "cube.fe", "r\nset vertex fixed where id != 5\n"),
     "constraint": (FIXTURES / "drop_constraint.fe", "r\nset vertex fixed where id != 1\n"),
@@ -1051,6 +1066,9 @@ def recovery_cases():
         yield (f"recovery/bad_definition_{name}",
                lambda exe, d=definition: bad_definition_case(exe, d))
     yield "recovery/bad_definition_forward", bad_forward_case
+    for suffix, args in (("", ()), ("_threads", ("-p4",))):
+        yield (f"recovery/instance_modulus{suffix}",
+               lambda exe, a=args: instance_modulus_case(exe, a))
     yield "recovery/twist_straight", twist_case
     yield "recovery/plane_sq_torsion", sq_torsion_plane_case
     for name in ("drop", "sheet"):

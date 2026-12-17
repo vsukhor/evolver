@@ -1897,6 +1897,8 @@ REAL calc_quants(int mode  /* energy, constraint, and/or info flag bits */)
     if ( mi->flags & Q_DELETED ) continue;
     if ( mi->flags & Q_DOTHIS )
       mi->value = mi->modulus*mi->newvalue;
+    else if ( mi->modulus == 0.0 )  /* was not evaluated */
+      mi->value = mi->abstotal = 0.0;
   }
 
   /* combine methods to quantities */
