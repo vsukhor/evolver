@@ -1700,6 +1700,8 @@ def simplex_constraint_case(exe, order):
     return r
 
 
+KNOT_POINTS = ((0.1, 0, 0), (1, 0.2, 0.1), (1.3, 1.1, -0.2), (0.4, 1.6, 0.3), (-0.7, 1.2, 0.5),
+               (-0.9, 0.3, -0.3))
 KNOT_CURVES = {  # edges between the same six points
     "closed": "1 2, 2 3, 3 4, 4 5, 5 6, 6 1",
     "link": "1 2, 2 3, 3 1, 4 5, 5 6, 6 4",
@@ -1708,7 +1710,7 @@ KNOT_CURVES = {  # edges between the same six points
 }
 
 
-def knot_forces_case(exe, method, curve, power=2, args=()):
+def knot_forces_case(exe, method, curve, power=2, args=(), points=KNOT_POINTS):
     """The forces of a knot energy must be the slope of the energy."""
     h = 1e-5
     script = ("set edge tension 0\nrecalc\nm 0\ng\n"
@@ -1725,16 +1727,45 @@ def knot_forces_case(exe, method, curve, power=2, args=()):
         model.write_text(
             f"string\nspace_dimension 3\nparameter knot_power {power}\n"
             f"quantity pr energy method {method} global\nvertices\n"
-            "1 0.1 0 0\n2 1 0.2 0.1\n3 1.3 1.1 -0.2\n4 0.4 1.6 0.3\n5 -0.7 1.2 0.5\n"
-            "6 -0.9 0.3 -0.3\nedges\n"
+            + "".join(f"{i} {x} {y} {z}\n" for i, (x, y, z) in enumerate(points, 1)) + "edges\n"
             + "".join(f"{i + 1} {e}\n" for i, e in enumerate(KNOT_CURVES[curve].split(","))))
         r = evolver(exe, model, script, args)
     yield "survives", r.ended, r.why()
-    forces = [float(x) for line in re.findall(r"@@F (.*)", r.out) for x in line.split()]
-    slopes = [float(x) for x in re.findall(r"@@N (.*)", r.out)]
+    out = r.out.replace("(NaN)", "nan")
+    forces = [float(x) for line in re.findall(r"@@F (.*)", out) for x in line.split()]
+    slopes = [float(x) for x in re.findall(r"@@N (.*)", out)]
     yield "usable", len(forces) == len(slopes) == 18 and max(map(abs, slopes)) > 0.1, f"{slopes}"
     worst = max((abs(a - b) for a, b in zip(forces, slopes)), default=math.inf)
-    yield "forces", worst < 1e-6, f"a force differs from the slope of the energy by {worst:.3g}"
+    yield "forces", worst < 1e-6 and all(map(math.isfinite, slopes)), (
+        f"a force differs from the slope of the energy by {worst:.3g}; {slopes}")
+    return r
+
+
+def proj_knot_value_case(exe, points, power):
+    """proj_knot_energy against its formula, calculated here. Evolver counts each ordered pair
+    of edges twice."""
+    edges = [(a, (a + 1) % 6) for a in range(6)]
+    with tempfile.TemporaryDirectory(prefix="evmodel_") as tmp:
+        model = Path(tmp) / "knot.fe"
+        model.write_text(
+            f"string\nspace_dimension 3\nparameter knot_power {power}\n"
+            "quantity pr info_only method proj_knot_energy global\nvertices\n"
+            + "".join(f"{i} {x} {y} {z}\n" for i, (x, y, z) in enumerate(points, 1)) + "edges\n"
+            + "".join(f"{i} {a + 1} {b + 1}\n" for i, (a, b) in enumerate(edges, 1)))
+        r = evolver(exe, model, 'printf "@@ST end %.17g\\n",pr.value\n')
+    middle = [[(p + q)/2 for p, q in zip(points[a], points[b])] for a, b in edges]
+    side = [[q - p for p, q in zip(points[a], points[b])] for a, b in edges]
+    length = [math.hypot(*s) for s in side]
+    total = 0
+    for i in range(6):
+        for j in range(6):
+            if i != j:
+                away = [q - p for p, q in zip(middle[i], middle[j])]
+                far = math.hypot(*away)
+                sine = sum(p*q for p, q in zip(away, side[i]))/far/length[i]
+                total += 2*length[i]*length[j]*max(1 - sine**2, 0)**(power/2)/far**power
+    yield "survives", r.ended, r.why()
+    yield "value", *close(r.state("end"), [total], 1e-9)
     return r
 
 
@@ -2196,6 +2227,12 @@ def recovery_cases():
         for curve in curves:
             yield (f"recovery/knot_forces_{method[5:]}_{curve}",
                    lambda exe, a=(method, curve): knot_forces_case(exe, *a))
+    for name, a in {"closed": ("closed",), "link": ("link",), "open": ("open",),
+                    "branched": ("branched",), "cubed": ("closed", 3), "fourth": ("closed", 4),
+                    "threads": ("closed", 2, ("-p3",))}.items():
+        yield (f"recovery/knot_forces_proj_{name}",
+               lambda exe, a=a: knot_forces_case(exe, "proj_knot_energy", *a))
+    yield "recovery/proj_knot_value", lambda exe: proj_knot_value_case(exe, KNOT_POINTS, 3)
     for name, a in {"closed": (), "sheet": (), "branched": (), "apart": (4,),
                     "closed_threads": (3, ("-p3",))}.items():
         yield (f"recovery/surface_forces_facet_knot_{name}",

@@ -98,7 +98,7 @@ REAL proj_knot_energy_gradient(struct qinfo *e_info)
   int i,j;
 
   power = globals(exponent_param)->value.real;
-  poww = power/2;
+  poww = power/2 - 1;  /* for derivative of cosine to the power */
   for ( i = 0 ; i < 2 ; i++ )
      for ( j = 0 ; j < SDIM ; j++ ) e_info->grad[i][j] = 0.0;
   x1 = get_coord(get_edge_tailv(e1));

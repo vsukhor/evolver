@@ -17,7 +17,6 @@ None of them gives a message unless it says so.
 
 `g` moves these in a wrong direction, even in the linear model:
 
-- `proj_knot_energy`
 - `knot_thickness_p` and `knot_thickness_p2` on curves with branches or vertices without
   edges. `knot_thickness_p2` also does not work for curves with open ends, where its energy
   can be `nan`.
@@ -140,7 +139,8 @@ In the quadratic model it uses only x and y, though the manual allows any dimens
 | `facet_knot_energy` weighted one vertex of each pair by the length of its edges instead of the area of its facets, and the other by all of that area instead of a third, so its value was wrong. Its forces did not match it, and were also wrong at borders and branches of the surface. **Its values are now different** | `20b9718` |
 | `facet_knot_energy_fix` used whole instead of a third of the areas, and its forces did not match it. **Its values are now 9 times smaller than before** | `cbdd5a2` |
 | `bi_surface` had the same fault. **Its values are now 9 times smaller than before.** In four or more dimensions, its forces were also wrong in all but the first three coordinates | `2330f95` |
-| The manual said that `knot_power` sets the power of `facet_knot_energy` and `facet_knot_energy_fix`. It is `surface_knot_power`, with default 4 | "Name the power of facet knot energies in the manual" |
+| The manual said that `knot_power` sets the power of `facet_knot_energy` and `facet_knot_energy_fix`. It is `surface_knot_power`, with default 4 | `be5c9bc` |
+| The forces of `proj_knot_energy` did not match its energy, because of a wrong exponent. Its energy was right | "Use the right exponent in the forces of proj_knot_energy" |
 | `g` in squared gradient mode searched in the wrong direction, so the squared gradient could go up instead of down | `1fa26e8` |
 | `full_gravity_method` always gave 0, so it added no gravity to the energy. It now gives the same value as built-in gravity | `82c37e8` |
 | `stability_test` could print wrong ratios, with no message, on surfaces with fixed or constrained vertices (1.0 instead of 4.53 on `quadm.fe`) | `0ed54de` |
