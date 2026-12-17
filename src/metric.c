@@ -456,6 +456,73 @@ void simplex_force_metric(
   return;
 } // end simplex_force_metric()
 
+/**********************************************************************
+*
+*  function: film_edge_metric()
+*
+*  purpose:  Length of an edge of a soap film with a metric, in the linear
+*            model. The simplex functions above can't do these, since in films
+*            their integration tables are for facets.
+*            If forces is not NULL, adds the forces at the endpoints due to
+*            a tension of the given density.
+*/
+
+REAL film_edge_metric(
+  edge_id e_id,
+  REAL **pt,      /* endpoints, unwrapped */
+  REAL density,   /* tension, for forces */
+  REAL **forces   /* for the two endpoints, or NULL */
+)
+{ int i,j,k,n;
+  REAL side[MAXCOORD];
+  REAL gpt[MAXCOORD];
+  REAL g[MAXCOORD][MAXCOORD];
+  REAL dg[MAXCOORD][MAXCOORD][MAXCOORD];
+  REAL length = 0.0;
+
+  for ( i = 0 ; i < SDIM ; i++ )
+    side[i] = pt[1][i] - pt[0][i];
+
+  for ( k = 0 ; k < gauss1D_num ; k++ )
+  { REAL u = gauss1Dpt[k];
+    REAL sq = 0.0;     /* square of length of side by the metric here */
+    REAL gside[MAXCOORD];    /* half the derivative of sq by side */
+    REAL dsq[MAXCOORD];      /* derivative of sq by the point */
+    REAL factor;
+
+    for ( i = 0 ; i < SDIM ; i++ )
+    { gpt[i] = (1-u)*pt[0][i] + u*pt[1][i];
+      gside[i] = dsq[i] = 0.0;
+    }
+    for ( i = 0 ; i < SDIM ; i++ )
+      for ( j = 0 ; j < SDIM ; j++ )
+      { struct expnode *expr = web.conformal_flag ? &web.metric[0][0]
+                                                  : &web.metric[i][j];
+        if ( web.conformal_flag && (i != j) ) continue;
+        if ( forces )
+          eval_all(expr,gpt,SDIM,&g[i][j],dg[i][j],e_id);
+        else g[i][j] = eval(expr,gpt,e_id,NULL);
+        gside[i] += g[i][j]*side[j];
+        if ( forces )
+          for ( n = 0 ; n < SDIM ; n++ )
+            dsq[n] += side[i]*dg[i][j][n]*side[j];
+      }
+    sq = SDIM_dot(side,gside);
+    if ( sq < 0.0 )
+      kb_error(2170,"Metric not positive definite.\n",RECOVERABLE);
+    if ( sq == 0.0 ) continue;
+    length += gauss1Dwt[k]*sqrt(sq);
+    if ( !forces ) continue;
+
+    factor = density*gauss1Dwt[k]/sqrt(sq);
+    for ( n = 0 ; n < SDIM ; n++ )
+    { forces[0][n] -= factor*(-gside[n] + (1-u)*dsq[n]/2);
+      forces[1][n] -= factor*( gside[n] + u*dsq[n]/2);
+    }
+  }
+  return length;
+} // end film_edge_metric()
+
 /*********************************************************************
 *
 *  function: metric_form_to_vector()

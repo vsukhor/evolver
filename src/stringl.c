@@ -47,7 +47,8 @@ void edge_energy_l(edge_id e_id)
   { if ( klein_metric_flag )
        energy = klein_length(x[0],x[1]);
     else
-       energy = simplex_energy_metric(v,x);
+       energy = (web.representation == STRING) ? simplex_energy_metric(v,x)
+                   : film_edge_metric(e_id,x,0.0,NULL);
   }
   else
   { /* calculate length energy */
@@ -125,10 +126,12 @@ void edge_force_l(edge_id e_id)
     { len = klein_length(x[0],x[1]);
       klein_length_grad(x[0],x[1],forces[0],forces[1]);
     }
-    else
+    else if ( web.representation == STRING )
     { len = simplex_energy_metric(v,x);
       simplex_force_metric(v,x,density,forceptr);
     }
+    else  /* the integration tables of simplices are for facets */
+      len = film_edge_metric(e_id,x,density,forceptr);
   }
   else len = sqrt(SDIM_dot(side,side));
 

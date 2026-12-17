@@ -72,6 +72,7 @@ void print_profiling(void);
 void reset_profiling(void);
 void convert_constraint_to_quantities(int);
 void convert_boundary_to_quantities(int);
+REAL film_edge_metric(edge_id,REAL**,REAL,REAL**);
 void apply_boundary_content_methods(element_id);
 int create_body_boundary_content_method(body_id,int);
 int create_body_constraint_content_method(body_id,int);

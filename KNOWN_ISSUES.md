@@ -29,12 +29,8 @@ energy only as `info_only`.
 
 ### Tension of edges in soap films
 
-- With a `metric` or `conformal_metric`, setting the tension of an edge to anything but 1
-  crashes Evolver in the linear model, or leaves the tension out in the quadratic model.
-- After `convert_to_quantities` the tension is left out, also without a metric (energy 4.53
-  instead of 11.93 on a test surface with tension 0.5).
-
-Strings are not affected.
+After `convert_to_quantities` the tension is left out (energy 4.53 instead of 11.93 on a test
+surface with tension 0.5). Strings are not affected.
 
 **Workaround:** use a quantity for the energy of the edges, with the method `edge_length`,
 or `metric_edge_length` with a `metric`.
@@ -139,7 +135,8 @@ In the quadratic model it uses only x and y, though the manual allows any dimens
 | `metric_edge_length` used stale edge vectors, so its value was 0 or wrong, and its forces were wrong, in every model. In the linear model `g` crashed. It now also works on the edges of soap films | `c89c434` |
 | `metric_facet_area` crashed in four or more dimensions as soon as forces were needed | `c89c434` |
 | With a `metric`, `total_length` and the length of every edge were 0 after `convert_to_quantities` and in the quadratic and Lagrange models, which also changed the steps of `g` | `1f12c93` |
-| After converting, a quantity with the method `metric_facet_area` doubled `total_area` | "Count areas once with metric_facet_area" |
+| After converting, a quantity with the method `metric_facet_area` doubled `total_area` | `b078829` |
+| With a `metric` or `conformal_metric`, edges with a tension crashed Evolver in soap films in the linear model | "Fix crash of film edges with tension in a metric" |
 | `g` in squared gradient mode searched in the wrong direction, so the squared gradient could go up instead of down | `1fa26e8` |
 | `full_gravity_method` always gave 0, so it added no gravity to the energy. It now gives the same value as built-in gravity | `82c37e8` |
 | `stability_test` could print wrong ratios, with no message, on surfaces with fixed or constrained vertices (1.0 instead of 4.53 on `quadm.fe`) | `0ed54de` |

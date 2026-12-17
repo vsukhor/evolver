@@ -1175,6 +1175,50 @@ def metric_totals_case(exe, model, method):
     return r
 
 
+# Curve for edges with tension in a metric, inside the Klein disk.
+METRIC_EDGES = """vertices
+1 0.1 0.2 0
+2 -0.3 0.4 0.1
+3 -0.2 -0.3 0
+4 0.4 -0.1 0.2
+edges
+1 1 2
+2 2 3
+3 3 4
+4 4 1
+5 1 3
+faces
+1 1 2 -5
+2 5 3 4
+"""
+EDGE_METRICS = {
+    "conformal": "conformal_metric 1+x^2+y\n",
+    "full": "metric\n1+x^2 x*y 0\nx*y 2+y^2 0.1*z\n0 0.1*z 1+z^2\n",
+}
+
+
+def metric_tension_case(exe, head, setup):
+    """With a metric and only edges that count, the energy must be proportional to the
+    tension, and the force at a vertex must be the derivative of the energy."""
+    energy = 'recalc\nprintf "@@ST {} %.17g\\n",total_energy\n'.format
+    with tempfile.TemporaryDirectory(prefix="evmodel_") as tmp:
+        model = Path(tmp) / "metric_edges.fe"
+        model.write_text(head + METRIC_EDGES)
+        r = evolver(exe, model,
+                    "metric_conversion off\nset facet tension 0\n" + setup
+                    + "set edge tension 0.5\n" + energy("half") + "set edge tension 2\n"
+                    + energy("two") + "m 1e-6\nx0 := vertex[1].x\ng\n"
+                    'printf "@@ST force %.17g\\n",(vertex[1].x-x0)*1e6\n'
+                    "vertex[1].x := x0 + 1e-5\n" + energy("up")
+                    + "vertex[1].x := x0 - 1e-5\n" + energy("down"))
+    got = {k: (r.state(k) or [float("nan")])[0] for k in ("half", "two", "force", "up", "down")}
+    yield "survives", r.ended, r.why()
+    yield "counted", got["two"] > 1, f"energy {got['two']}"
+    yield "energy", *close([4*got["half"]], [got["two"]], 1e-9)
+    yield "force", *close([got["force"]], [(got["down"] - got["up"])/2e-5], 1e-4)
+    return r
+
+
 STABILITY = {  # name: (model, commands that leave one vertex free to move)
     "fixed": (SAMPLES / "cube.fe", "r\nset vertex fixed where id != 5\n"),
     "constraint": (FIXTURES / "drop_constraint.fe", "r\nset vertex fixed where id != 1\n"),
@@ -1300,6 +1344,13 @@ def recovery_cases():
                          ("none", "")):
         yield (f"recovery/metric_length_{name}",
                lambda exe, m=metric: metric_error_case(exe, m))
+    for metric, text in EDGE_METRICS.items():
+        for rep, head in (("film", ""), ("string", "string\nspace_dimension 3\n")):
+            for how, setup in (("plain", ""), ("converted", "convert_to_quantities\n")):
+                if rep == "film" and setup:
+                    continue  # converting leaves the tension out
+                yield (f"recovery/metric_tension_{metric}_{rep}_{how}",
+                       lambda exe, a=(head + text, setup): metric_tension_case(exe, *a))
     yield "recovery/twist_straight", twist_case
     yield "recovery/plane_sq_torsion", sq_torsion_plane_case
     for name in ("drop", "sheet"):
