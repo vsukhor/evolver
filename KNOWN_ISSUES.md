@@ -109,7 +109,7 @@ found that way are fixed. No other faults are known now.
 | In soap films in the linear model, `hessian` and related commands ignored the tension of edges, so they moved the surface to a wrong place, with no message | `cacdaf8` |
 | The linear simplex model ignored a `metric`, `conformal_metric` or `klein_metric` until the surface was converted, with no message | `f651a20` |
 | With a `klein_metric`, the simplex model gave wrong areas for surfaces of more than two dimensions after converting. This is now refused with ERROR 6109 | `c5a4163` |
-| The simplex model with a torus or another symmetry group, which the manual rules out, was accepted. Facets that cross the edge of the cell were measured as if there were no torus (0.36 instead of 1 for a flat sheet), and `lagrange` crashed. This is now refused with ERROR 6121 | Refuse the simplex model with a torus or symmetry group |
+| The simplex model with a torus or another symmetry group, which the manual rules out, was accepted. Facets that cross the edge of the cell were measured as if there were no torus (0.36 instead of 1 for a flat sheet), and `lagrange` crashed. This is now refused with ERROR 6121 | `6e703a8` |
 | In the simplex model, edges of more than two vertices lost their second vertex when the datafile was read, and were refined and dumped that way | `b9dd8a9` |
 | Simplex models with edges could not be converted to the Lagrange model. ERROR 1369 left them half converted | `88b4ea6` |
 | `edge_k_vector_integral` used the code for faces, so it crashed in models without faces, and elsewhere its values and forces were wrong. It had a Hessian only in the Lagrange model | `d14acb7` |
