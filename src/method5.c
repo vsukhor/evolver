@@ -1433,12 +1433,8 @@ void bouzidi_init(
   struct method_instance *mi
 )
 { 
-  if ( web.representation != SOAPFILM )
-     kb_error(4580,"bouzidi method: model is not SOAPFILM.\n",RECOVERABLE);
-  if ( web.modeltype != LINEAR )
-     kb_error(4581,"bouzidi method: model is not LINEAR.\n",RECOVERABLE);
-
-
+  /* the functions below are only a framework */
+  kb_error(6120,"Method bouzidi is not implemented.\n",RECOVERABLE);
 } // end bouzidi_init()
 
 /***********************************************************************

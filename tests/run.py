@@ -1644,6 +1644,15 @@ def inertia_restored_case(exe):
     return r
 
 
+def bouzidi_refused_case(exe):
+    """bouzidi was only a framework that gave 1 for every facet, which must be said."""
+    r = evolver(exe, SAMPLES / "cube.fe", "recalc\n",
+                prepend="quantity qq info_only method bouzidi global\n")
+    yield "survives", r.ended or "ERROR 6120" in r.out, r.why()
+    yield "refused", "ERROR 6120" in r.out, r.out[-300:]
+    return r
+
+
 SIMPLEX_EDGES = """simplex_representation
 space_dimension 4
 surface_dimension 3
@@ -3051,6 +3060,7 @@ def recovery_cases():
                     "threads": ("", ("-p3",))}.items():
         yield f"recovery/inertia/bubble_{name}", lambda exe, a=a: inertia_bubble_case(exe, *a)
     yield "recovery/inertia/restored", inertia_restored_case
+    yield "recovery/bouzidi_refused", bouzidi_refused_case
     for name, args in (("builtin", ()), ("builtin_q", ("-q",))):
         yield (f"recovery/simplex_square_curvature_{name}",
                lambda exe, a=args: simplex_square_curvature_case(exe, a))

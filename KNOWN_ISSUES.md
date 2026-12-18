@@ -20,8 +20,6 @@ None of them gives a message unless it says so.
 
 ### Other methods
 
-- **`bouzidi` is not implemented**: its value is 1 for every facet and its force is 0. The
-  manual does not say so.
 - **The manual is inexact for some methods whose code is right.** For `gap_energy` it gives
   a simplified formula. For `relaxed_elastic1` and `relaxed_elastic2` it does not describe
   which parts of the energy each one keeps. For `simplex_vector_integral` on simplices of
@@ -188,6 +186,7 @@ None of them gives a message unless it says so.
 | In the simplex model, the forces of `facet_knot_energy`, `facet_knot_energy_fix` and `bi_surface` left out the change of areas, and those of `facet_knot_energy_fix` also the change of distances, so they did not match the energy | "Fix forces of the area-weighted pair methods for simplices" |
 | In the simplex model, the same methods gave each vertex a third of its facets in every dimension, so values for surfaces of three dimensions were 16/9 times too large. **Their values are now different** for surfaces of other than two dimensions | "Share simplex facets among all their vertices" |
 | `ackerman` gave no inertia: declared before the other energies it did nothing, and declared after them nothing moved. Now forces become accelerations wherever it is declared, also with constraints, fixed volumes and `-p`, and velocities are restored if a step fails | "Give vertices inertia with ackerman" |
+| `bouzidi`, which is not in the manual, was only a framework that gave 1 for every facet and no force. It is now refused with ERROR 6120 | "Refuse the unimplemented bouzidi method" |
 
 If you used `squared_gradient on`, or `G` in `hessian_menu`, on a surface with a fixed
 volume or quantity, repeat those runs. The same goes for `approximate_curvature` with
