@@ -80,6 +80,8 @@ window.
 
 ## Building
 
+### With CMake
+
 You need CMake 3.21 or later and:
 
 - **Linux:** gcc, and the development files of OpenGL, GLU and GLUT (on Ubuntu, `freeglut3-dev`,
