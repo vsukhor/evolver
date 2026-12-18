@@ -134,7 +134,7 @@ None of them gives a message unless it says so.
 | In the simplex model, raising the Lagrange order, as with `lagrange 3` after `lagrange 2`, crashed. Any change of the order also kept the lock that the graphics window waits for | `5fbfc06` |
 | In the Lagrange simplex model, `hessian`, `hessian_seek` and `eigenprobe` crashed while `hessian_normal` was on, as it is by default | `423f528` |
 | `quadratic` crashed in the simplex model, or gave a wrong energy. Simplices have no quadratic form. It is now refused with ERROR 6113 | `90df6e2` |
-| In the simplex model, `sq_mean_curv_cyl`, `sq_gaussian_curv_cyl`, `levine_energy`, `star_gauss_curvature`, `sq_gauss_curvature`, the `star_*sq_mean_curvature` methods, `stokes2d` and the `sqcurve*_string` methods gave 0, since they need facet-edges. They are now refused with ERROR 6118 | "Refuse methods that need facet-edges in the simplex model" |
+| In the simplex model, `sq_mean_curv_cyl`, `sq_gaussian_curv_cyl`, `levine_energy`, `star_gauss_curvature`, `sq_gauss_curvature`, the `star_*sq_mean_curvature` methods, `stokes2d` and the `sqcurve*_string` methods gave 0, since they need facet-edges. They are now refused with ERROR 6118 | `9ae563a` |
 | Converting a simplex surface to the Lagrange model left the new points between fixed vertices free, so a fixed boundary moved away, with no message | `e0dd05a` |
 | The same conversion left the new points off the constraints of the vertices around them | `01ed724` |
 | `uniform_knot_energy`, also used by the keyword `insulating_knot_energy`, was 4 times too large, because it gave each vertex the whole length of its edges instead of half. Its forces did not match it. **Its values are now 4 times smaller than before** | `bb5a456` |
@@ -207,8 +207,8 @@ All fixed in `be8e2c4`.
 | `approximate_curvature` on any surface with a fixed volume or quantity | `02643f2` |
 | `approximate_curvature` on string models with constraints | `02643f2` |
 | `approximate_curvature` on simplex models; now refused with ERROR 6100 | `02643f2` |
-| In the simplex model, `gauss_curvature_integral`, the `sq_mean_curvature` methods, `sphere_knot_energy`, `curvature_function`, `mean_curvature_integral`, `string_gravity`, `knot_local_thickness` and `curvature_binormal` crashed, and `dihedral_hooke` hung. Simplices have no facet-edges. These and the methods below are now refused with ERROR 6118 | "Refuse methods that need facet-edges in the simplex model" |
-| `square_curvature` in a simplex datafile, without `-q`; now refused with ERROR 6119 | "Refuse methods that need facet-edges in the simplex model" |
+| In the simplex model, `gauss_curvature_integral`, the `sq_mean_curvature` methods, `sphere_knot_energy`, `curvature_function`, `mean_curvature_integral`, `string_gravity`, `knot_local_thickness` and `curvature_binormal` crashed, and `dihedral_hooke` hung. Simplices have no facet-edges. These and the methods below are now refused with ERROR 6118 | `9ae563a` |
+| `square_curvature` in a simplex datafile, without `-q`; now refused with ERROR 6119 | `9ae563a` |
 | `facet_area` and other facet methods in a string model with faces; now refused with ERROR 5996. They cannot work there, because such a face has no surface | `5271499` |
 | `g` in squared gradient mode stopped with ERROR 3004 if a volume or quantity was fixed. With `runge_kutta on` or optimizing parameters it could crash | `1fa26e8` |
 | `full_gravity_method` without `convert_to_quantities`; it failed in some runs only | `82c37e8` |
