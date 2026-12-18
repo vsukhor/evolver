@@ -71,18 +71,28 @@ for this reason.
 
 ### Building and testing
 
-- A CMake build, which works with current gcc.
+- A CMake build for Linux, macOS and Windows.
 - Regression tests in [tests/](tests/README.md), also run with memory and thread checkers.
 
-Only Linux has been tested. The Windows version of the threading code has not been built since it
-was changed.
+The full tests run only on Linux. GitHub Actions also builds the macOS and Windows versions and
+gives them a short check, [tests/smoke.py](tests/smoke.py), which does not open the graphics
+window.
 
 ## Building
 
-You need CMake 3.21 or later, gcc, and the development files of OpenGL, GLU and GLUT (freeglut).
+You need CMake 3.21 or later and:
+
+- **Linux:** gcc, and the development files of OpenGL, GLU and GLUT (on Ubuntu, `freeglut3-dev`,
+  `libgl-dev` and `libglu1-mesa-dev`).
+- **macOS:** the Xcode command line tools. OpenGL and GLUT come with the system.
+- **Windows:** Visual C++, and freeglut from [vcpkg](https://vcpkg.io)
+  (`vcpkg install freeglut:x64-windows`). Give the first command below
+  `-DCMAKE_TOOLCHAIN_FILE=` with the path of `scripts/buildsystems/vcpkg.cmake` in vcpkg.
+
+Then:
 
     cmake -S . -B build
-    cmake --build build
+    cmake --build build --config Release
 
 The program is `bin/evolver`. To try it from this directory:
 

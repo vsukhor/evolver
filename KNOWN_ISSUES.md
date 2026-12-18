@@ -32,8 +32,8 @@ found that way are fixed. No other faults are known now.
 - **With `-p`, results can differ from a serial run in the last digits**, because the
   threads add numbers in a different order. Steps that amplify rounding error, such as
   `hessian` far from a minimum, can enlarge the difference.
-- **The Windows version of the threading code has not been built or tested** since the fix
-  below.
+- **The Windows version of the threading code has had little testing.** The full tests run only
+  on Linux. GitHub Actions builds the Windows version and runs `tests/smoke.py` on it.
 - **`full_gravity_method` comes on top of built-in gravity.** Bodies with a density already
   have gravity, so using the method as an energy as well counts it twice.
 - **`normal_sq_mean_curvature` can be extremely large at corners of a surface.** If a vertex
@@ -183,7 +183,7 @@ surfaces in two dimensions, or with strings and gravity, unless you used
 
 ### Threads (`-p`)
 
-All fixed in `be8e2c4`.
+All fixed in `be8e2c4`, except the last.
 
 | Problem | When |
 |---|---|
@@ -192,6 +192,7 @@ All fixed in `be8e2c4`.
 | `hessian` crashed on `knotty.fe`, and with other knot energies | Any `-p` |
 | `quadm.fe` hung or crashed | `-p2` and up |
 | An error during a threaded calculation crashed or hung the program. It is now reported once, and the old surface is restored as in a serial run | Any `-p` |
+| On Windows, two threads that finished together could both wake the main thread, which could then use results before they were ready. Found by reading the code; fixed with the commit "Build on Windows and macOS, with GitHub Actions" | `-p2` and up |
 
 ### Crashes
 

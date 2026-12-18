@@ -633,7 +633,7 @@ void affinity_mongering()
 {   char szProcessName[MAX_PATH];
     DWORD aProcesses[1024];
 	DWORD this_process = GetCurrentProcessId();
-	unsigned int cbNeeded, cProcesses;
+	DWORD cbNeeded, cProcesses;
     unsigned int i;
 	DWORD_PTR procmask = 0,sysmask = 0,cummask = 0, maskcopy = 0, mainmask = 0, graphmask = 0;
 	unsigned int cpu_top;
@@ -1296,15 +1296,15 @@ DWORD WINAPI winthread_worker( void * arg )
   /* for each type of task since MAXIMUM_WAIT_OBJECTS is 64. */
   for (;;)
   { 
-    InterlockedDecrement(&busythreads);
-    if ( busythreads == 0 )
+    /* Only the last thread may signal, so use the returned count; another 
+       thread could change busythreads before it is read again. */
+    if ( InterlockedDecrement(&busythreads) == 0 )
     { 
       ResetEvent(workthread_wakeup); 
       SetEvent(barrier_event);
     }
     WaitForSingleObject(barrier_event,INFINITE);
-    InterlockedDecrement(&barrier_count);
-    if ( barrier_count == 0 )
+    if ( InterlockedDecrement(&barrier_count) == 0 )
        SetEvent(mainthread_wakeup);
     WaitForSingleObject(workthread_wakeup,INFINITE);
     worker_task(data);

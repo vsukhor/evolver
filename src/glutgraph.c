@@ -55,14 +55,14 @@ Or memory caching?  But at least set-up is fast.
 
 #undef FIXED
 #include <process.h>   
-#include <glut.h>
+#include <GL/glut.h>
 
 #else
 
 #define __cdecl
 
 #if defined(MAC_OS_X)
-#include <glut.h>
+#include <GLUT/glut.h>
 #else
 #include <GL/glut.h>
 
