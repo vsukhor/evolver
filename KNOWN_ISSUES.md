@@ -180,6 +180,7 @@ None of them gives a message unless it says so.
 | `sq_torsion` outside three dimensions is now refused with ERROR 6101 | `9a05469` |
 | With `approximate_curvature`, vertices on boundaries moved by the wrong amount | `02643f2` |
 | In the simplex model, the forces of `facet_knot_energy`, `facet_knot_energy_fix` and `bi_surface` left out the change of areas, and those of `facet_knot_energy_fix` also the change of distances, so they did not match the energy | "Fix forces of the area-weighted pair methods for simplices" |
+| In the simplex model, the same methods gave each vertex a third of its facets in every dimension, so values for surfaces of three dimensions were 16/9 times too large. **Their values are now different** for surfaces of other than two dimensions | "Share simplex facets among all their vertices" |
 
 If you used `squared_gradient on`, or `G` in `hessian_menu`, on a surface with a fixed
 volume or quantity, repeat those runs. The same goes for `approximate_curvature` with

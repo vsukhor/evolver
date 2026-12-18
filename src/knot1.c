@@ -1083,10 +1083,13 @@ REAL uniform_binormalization(struct qinfo *v_info)
 *
 *  purpose: surface area belonging to a vertex, which is a third of the 
 *           facets around it. get_vertex_area_star() has all of them.
+*           Facets of the simplex model have web.dimension+1 vertices.
 */
 
+#define FACET_SHARES (web.representation == SIMPLEX ? web.dimension+1 : 3)
+
 static REAL vertex_area_share(vertex_id v_id)
-{ return get_vertex_area_star(v_id)/3;
+{ return get_vertex_area_star(v_id)/FACET_SHARES;
 } // end vertex_area_share()
 
 /**************************************************************
@@ -1130,7 +1133,7 @@ static void add_simplex_share_gradient(
     }
     det = det_adjoint(mat,web.dimension); /* area is sqrt(det)/n! */
     if ( det > 0.0 )
-    { REAL fact = 2*sum/3/web.simplex_factorial/sqrt(det);
+    { REAL fact = 2*sum/FACET_SHARES/web.simplex_factorial/sqrt(det);
       for ( k = 0 ; k < web.dimension ; k++ )
         for ( i = 0 ; i < web.dimension ; i++ )
           for ( j = 0 ; j < SDIM ; j++ )

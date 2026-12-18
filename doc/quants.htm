@@ -2223,6 +2223,7 @@ don't feel like deciphering right now.
 <hr> <a   id="facet_knot_energy"></a><h3>facet_knot_energy </h3>
 <a href="#quantity-top">Named method.</a>
 Description:  Charge on vertex is proportional to area of neighboring facets. 
+In the simplex model, a facet of dimension n is shared by its n+1 vertices.
 Meant for knotted surfaces in 4D. Power law of potential is adjustable
 via the global parameter `surface_knot_power'.  See also
 <a href="#facet_knot_energy_fix">facet_knot_energy_fix</a>.
@@ -2257,7 +2258,8 @@ Description:  Provides adjacent vertex correction to
 <a href="#quantity-top">Named method.</a>
 Named method of the knot energy family.   Double integral over surface, i.e.
 all pairs of vertices weighted with adjacent facet areas.  Adapted from
-facet_knot_energy. Uses an arbitrary formula for energy, a function of the vector between
+facet_knot_energy. In the simplex model, a facet of dimension n is shared by its n+1 vertices.
+Uses an arbitrary formula for energy, a function of the vector between
 vertices, instead of just power rule.  The formula is  given by the  scalar_integrand
 in datafile definition.
 The vertex pairs it is evaluated over can be controlled. If the vertex integer

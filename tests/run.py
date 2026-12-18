@@ -1534,6 +1534,23 @@ def simplex_pairs_forces_case(exe, method, surface, args=()):
     return r
 
 
+def simplex_area_share_case(exe):
+    """With an integrand of 1 between two surfaces, bi_surface is twice the product of their
+    volumes, so the vertices of a 3-simplex must have a quarter of it each, not a third."""
+    with tempfile.TemporaryDirectory(prefix="evmodel_") as tmp:
+        model = Path(tmp) / "simplex_share.fe"
+        model.write_text(SIMPLEX_SOLIDS.format(
+            "define vertex attribute bi_surface_attr integer\n"
+            "quantity pr info_only method bi_surface global\nscalar_integrand: 1\n"))
+        r = evolver(exe, model, "set vertex bi_surface_attr 1 where id > 5\nrecalc\n"
+                    'printf "@@ST end %.17g %.17g\\n",pr.value,'
+                    "2*sum(facet where id < 3,area)*sum(facet where id == 3,area)\n")
+    yield "survives", r.ended, r.why()
+    end = r.state("end") or [0, 1]
+    yield "volumes", *close(end[:1], end[1:], 1e-9)
+    return r
+
+
 SIMPLEX_EDGES = """simplex_representation
 space_dimension 4
 surface_dimension 3
@@ -2931,6 +2948,7 @@ def recovery_cases():
                         "solids_threads": (("-p3",),)}.items():
             yield (f"recovery/simplex_forces/{method}_{name}",
                    lambda exe, a=(method, name.split("_")[0], *a): simplex_pairs_forces_case(exe, *a))
+    yield "recovery/simplex_area_share", simplex_area_share_case
     for name, args in (("builtin", ()), ("builtin_q", ("-q",))):
         yield (f"recovery/simplex_square_curvature_{name}",
                lambda exe, a=args: simplex_square_curvature_case(exe, a))
