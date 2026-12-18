@@ -15,9 +15,8 @@ None of them gives a message unless it says so.
 
 ### Simplex model
 
-- **Forces disagree with the energy** for `facet_knot_energy`, `facet_knot_energy_fix` and
-  `bi_surface`, and for `spherical_arc_length` and `spherical_arc_area_n` on listed edges.
-  Their values agree with the soap film model.
+- **Forces disagree with the energy** for `spherical_arc_length` and
+  `spherical_arc_area_n` on listed edges. Their values agree with the soap film model.
 
 ### Other methods
 
@@ -37,6 +36,9 @@ None of them gives a message unless it says so.
 
 - The simplex model was checked on an octahedron in 3D and on a 3-dimensional surface in
   4D, but not on a torus.
+- `facet_knot_energy_fix` takes the first two vertices of an edge as neighbors. In the simplex
+  model, edges of surfaces of more than two dimensions have more vertices, and their other
+  pairs are left out of the correction.
 
 ## Limitations, not bugs
 
@@ -177,6 +179,7 @@ None of them gives a message unless it says so.
 | `sq_torsion` gave wrong values and forces on a torus where the curve crosses the edge of the cell (5.49 instead of 10.08 on a test curve) | `9a05469` |
 | `sq_torsion` outside three dimensions is now refused with ERROR 6101 | `9a05469` |
 | With `approximate_curvature`, vertices on boundaries moved by the wrong amount | `02643f2` |
+| In the simplex model, the forces of `facet_knot_energy`, `facet_knot_energy_fix` and `bi_surface` left out the change of areas, and those of `facet_knot_energy_fix` also the change of distances, so they did not match the energy | "Fix forces of the area-weighted pair methods for simplices" |
 
 If you used `squared_gradient on`, or `G` in `hessian_menu`, on a surface with a fixed
 volume or quantity, repeat those runs. The same goes for `approximate_curvature` with

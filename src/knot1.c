@@ -1091,6 +1091,57 @@ static REAL vertex_area_share(vertex_id v_id)
 
 /**************************************************************
 *
+*  function: add_simplex_share_gradient()
+*
+*  purpose: add_area_share_gradient() for the simplex model, whose 
+*           facets are lists of vertices without edges, in any dimension.
+*/
+
+static void add_simplex_share_gradient(
+  vertex_id v_id,
+  REAL *sums,  /* potentials of vertices, by ordinal */
+  REAL *grad   /* to add to */
+)
+{ facet_id f_id,first_f;
+
+  f_id = first_f = get_vertex_first_facet(v_id);
+  if ( !valid_id(f_id) ) return;
+  do
+  { vertex_id *v = get_facet_vertices(f_id);
+    REAL *x = get_coord(v_id);
+    REAL side[MAXCOORD][MAXCOORD]; /* from vertex to the others */
+    REAL matspace[MAXCOORD][MAXCOORD];
+    REAL *mat[MAXCOORD];
+    REAL det,sum = 0.0;
+    int i,j,k,n = 0;
+
+    for ( k = 0 ; k <= web.dimension ; k++ )
+    { REAL *y = get_coord(v[k]);
+      sum += sums[ordinal(v[k])];
+      if ( equal_id(v[k],v_id) || (n >= web.dimension) ) continue;
+      for ( j = 0 ; j < SDIM ; j++ )
+        side[n][j] = y[j] - x[j];
+      n++;
+    }
+    for ( k = 0 ; k < web.dimension ; k++ )
+    { mat[k] = matspace[k];
+      for ( j = 0 ; j <= k ; j++ )
+        mat[j][k] = mat[k][j] = SDIM_dot(side[j],side[k]);
+    }
+    det = det_adjoint(mat,web.dimension); /* area is sqrt(det)/n! */
+    if ( det > 0.0 )
+    { REAL fact = 2*sum/3/web.simplex_factorial/sqrt(det);
+      for ( k = 0 ; k < web.dimension ; k++ )
+        for ( i = 0 ; i < web.dimension ; i++ )
+          for ( j = 0 ; j < SDIM ; j++ )
+            grad[j] -= fact*mat[k][i]*side[i][j];
+    }
+    f_id = get_next_vertex_facet(v_id,f_id);
+  } while ( !equal_element(f_id,first_f) );
+} // end add_simplex_share_gradient()
+
+/**************************************************************
+*
 *  function: add_area_share_gradient()
 *
 *  purpose: For an energy that is the sum over vertices of area share times 
@@ -1107,6 +1158,10 @@ static void add_area_share_gradient(
 )
 { facetedge_id fe,first_fe;
   
+  if ( web.representation == SIMPLEX )
+  { add_simplex_share_gradient(v_id,sums,grad);
+    return;
+  }
   if ( web.representation != SOAPFILM ) return;
   fe = first_fe = get_vertex_first_facet(v_id);
   if ( !valid_id(fe) ) return;
@@ -1294,6 +1349,12 @@ void facet_knot_energy_fix_init(
   REAL rr;
   REAL power;
 
+  if ( threadflag )
+  { /* make facet lists of vertices now, since many threads will use them */
+    FOR_ALL_VERTICES(v_id)
+      get_vertex_area_star(v_id);
+  }
+
   exponent_param = lookup_global(SURF_KNOTPOW_NAME);
   if ( exponent_param < 0 ) /* missing, so add */
    { exponent_param = add_global(SURF_KNOTPOW_NAME);
@@ -1350,6 +1411,32 @@ REAL facet_knot_energy_fix(struct qinfo *v_info)
 
 /**************************************************************
 *
+*  function: add_fix_pair_gradient()
+*
+*  purpose: adds the change of the potential of one vertex due to a 
+*           neighbor when the vertex moves, without its area share.
+*/
+
+static void add_fix_pair_gradient(
+  REAL *x,          /* coordinates of home vertex */
+  vertex_id v_id,   /* neighbor */
+  REAL *sum         /* to add to */
+)
+{ REAL *y = pair_coord(v_id);
+  REAL power = globals(exponent_param)->value.real;
+  REAL d[MAXCOORD]; /* difference vector between vertices */
+  REAL rr,p;
+  int i;
+
+  for ( i = 0 ; i < SDIM ; i++ ) d[i] = x[i] - y[i];
+  rr = SDIM_dot(d,d);
+  p = power*vertex_area_share(v_id)/rr/pow(rr,power/2);
+  for ( i = 0 ; i < SDIM ; i++ ) 
+    sum[i] -= p*d[i];
+} // end add_fix_pair_gradient()
+
+/**************************************************************
+*
 *  function: facet_knot_energy_fix_gradient()
 *  
 *  purpose: calculates energy of one vertex due to potential
@@ -1361,37 +1448,32 @@ REAL facet_knot_energy_fix(struct qinfo *v_info)
 
 REAL facet_knot_energy_fix_gradient(struct qinfo *v_info)
 { REAL *x = pair_coord(v_info->id);
-  vertex_id v_id;
   int i;
-  REAL d[MAXCOORD]; /* difference vector between vertices */
-  REAL rr,p;
-  REAL power,halfpower;
-  REAL ti,tj;  /* area weights of vertices, ti for home vertex */
+  REAL ti;  /* area weight of home vertex */
   edge_id e_id,first_e;
   REAL sum[MAXCOORD];
 
   ti = vertex_area_share(v_info->id);
-  power = globals(exponent_param)->value.real;
-  halfpower = power/2;
   for ( i = 0 ; i < SDIM ; i++ ) 
     v_info->grad[0][i] = 0.0; /* intialize gradient */
 
   /* distant change part */
   for ( i = 0 ; i < SDIM ; i++ ) sum[i] = 0.0;
   /* go around all neighbor vertices */
-  e_id = first_e = get_vertex_edge(v_info->id);
-  if ( valid_id(e_id) )
+  if ( web.representation == SIMPLEX )
+  { /* vertices have no lists of their edges */
+    FOR_ALL_EDGES(e_id)
+    { vertex_id tail = get_edge_tailv(e_id);
+      vertex_id head = get_edge_headv(e_id);
+      if ( equal_id(tail,v_info->id) )
+        add_fix_pair_gradient(x,head,sum);
+      else if ( equal_id(head,v_info->id) )
+        add_fix_pair_gradient(x,tail,sum);
+    }
+  }
+  else if ( valid_id(e_id = first_e = get_vertex_edge(v_info->id)) )
   do
-  { REAL *y;
-    v_id = get_edge_headv(e_id);
-    y = pair_coord(v_id);
-
-    tj = vertex_area_share(v_id);
-    for ( i = 0 ; i < SDIM ; i++ ) d[i] = x[i] - y[i];
-    rr = SDIM_dot(d,d);
-    p = power*tj/rr/pow(rr,halfpower);  /* inverse power potential */
-    for ( i = 0 ; i < SDIM ; i++ ) 
-      sum[i] -= p*d[i];
+  { add_fix_pair_gradient(x,get_edge_headv(e_id),sum);
     e_id = get_next_tail_edge(e_id);
   } while ( !equal_id(e_id,first_e) );
   for ( i = 0 ; i < SDIM ; i++ )

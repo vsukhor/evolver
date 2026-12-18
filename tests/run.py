@@ -1460,6 +1460,80 @@ def simplex_square_curvature_case(exe, args=()):
     return r
 
 
+# Two separate surfaces of 3-simplices in four dimensions, with some of their edges.
+SIMPLEX_SOLIDS = """simplex_representation
+space_dimension 4
+surface_dimension 3
+{}vertices
+1 0 0 0 0
+2 1 0.1 0 0.2
+3 0 1.2 0.1 0.1
+4 0.1 0 0.9 -0.2
+5 0.9 1 1.1 0.3
+6 3 0 0 0
+7 4 0.2 0.1 0
+8 3 1 0 0.1
+9 3.1 0 1 0.2
+edges
+1 1 2 3
+2 4 5 2
+3 6 7 8
+faces
+1 1 2 3 4
+2 2 3 4 5
+3 6 7 8 9
+"""
+
+
+def simplex_pairs_forces_case(exe, method, surface, args=()):
+    """The forces of the methods that weight pairs of vertices with areas must be the slope
+    of the energy in the simplex model, and the energy must be that of a soap film."""
+    h = 1e-5
+    head = f"quantity pr energy method {method} global\n"
+    with tempfile.TemporaryDirectory(prefix="evmodel_") as tmp:
+        model = Path(tmp) / "simplex_pairs.fe"
+        film = None
+        if surface == "solids":
+            names = ["x1", "x2", "x3", "x4"]
+        else:
+            names = ["x1", "x2", "x3"]
+        if method == "bi_surface":
+            head += "scalar_integrand: exp(-(" + "+".join(
+                f"{i + 1}*{c}^2" for i, c in enumerate(names)) + ")/4)\n"
+        if surface == "solids":
+            count, text = 9, SIMPLEX_SOLIDS.format(head)
+        else:
+            count = knot_surface_file(model, surface, head)
+            film = evolver(exe, model, 'printf "@@ST end %.17g\\n",pr.value\n').state("end")
+            # the same vertices and edges, with faces as lists of vertices
+            text = ("simplex_representation\nsurface_dimension 2\n"
+                    + model.read_text().partition("faces\n")[0] + "faces\n"
+                    + "".join(f"{i} {a} {b} {c}\n"
+                              for i, (a, b, c) in enumerate(KNOT_SURFACES[surface], 1)))
+        model.write_text(text)
+        script = ("set facet tension 0\nrecalc\n" 'printf "@@ST end %.17g\\n",pr.value\n'
+                  "m 0\ng\nforeach vertex vv do "
+                  f'printf "@@F{" %.12g"*len(names)}\\n",'
+                  + ",".join(f"vv.v_force[{i + 1}]" for i in range(len(names))) + "\n")
+        for v in range(1, count + 1):
+            for c in names:
+                script += (f"old := vertex[{v}].{c}\nvertex[{v}].{c} := old+{h}\nrecalc\n"
+                           f"up := pr.value\nvertex[{v}].{c} := old-{h}\nrecalc\n"
+                           f'printf "@@N %.12g\\n",(pr.value-up)/2/{h}\n'
+                           f"vertex[{v}].{c} := old\n")
+        r = evolver(exe, model, script, args)
+    yield "survives", r.ended, r.why()
+    forces = [float(x) for line in re.findall(r"@@F (.*)", r.out) for x in line.split()]
+    slopes = [float(x) for x in re.findall(r"@@N (.*)", r.out)]
+    yield ("usable", len(forces) == len(slopes) == count*len(names)
+           and max(map(abs, slopes)) > 0.02, f"{slopes}")
+    worst = max((abs(a - b) for a, b in zip(forces, slopes)), default=math.inf)
+    yield "forces", worst < 1e-6, f"a force differs from the slope of the energy by {worst:.3g}"
+    if film:
+        yield "same_as_film", *close(r.state("end"), film, 1e-10)
+    return r
+
+
 SIMPLEX_EDGES = """simplex_representation
 space_dimension 4
 surface_dimension 3
@@ -2852,6 +2926,11 @@ def recovery_cases():
         yield (f"recovery/simplex_refused/{method}_lagrange",
                lambda exe, m=method: simplex_not_simplex_case(exe, m, True, "lagrange 2\n"))
     yield "recovery/simplex_methods_kept", simplex_methods_kept_case
+    for method in ("facet_knot_energy", "facet_knot_energy_fix", "bi_surface"):
+        for name, a in {"closed": (), "branched": (), "apart": (), "solids": (),
+                        "solids_threads": (("-p3",),)}.items():
+            yield (f"recovery/simplex_forces/{method}_{name}",
+                   lambda exe, a=(method, name.split("_")[0], *a): simplex_pairs_forces_case(exe, *a))
     for name, args in (("builtin", ()), ("builtin_q", ("-q",))):
         yield (f"recovery/simplex_square_curvature_{name}",
                lambda exe, a=args: simplex_square_curvature_case(exe, a))
