@@ -1381,6 +1381,85 @@ def simplex_klein_refused_case(exe):
     return r
 
 
+# A tetrahedron in the simplex model, with its edges listed or not.
+SIMPLEX_TETRA = """simplex_representation
+surface_dimension 2
+{}vertices
+1 0 0 0
+2 1 0 0
+3 0 1 0
+4 0 0 1
+{}faces
+1 1 3 2
+2 1 4 3
+3 1 2 4
+4 2 3 4
+"""
+SIMPLEX_TETRA_EDGES = "edges\n1 1 2\n2 1 3\n3 1 4\n4 2 3\n5 2 4\n6 3 4\n"
+
+# Methods that walk the facet-edges of a soap film, or need two edges at every vertex.
+# The simplex model has no facet-edges, and edges only where the datafile lists them.
+NOT_SIMPLEX = ("string_gravity", "mean_curvature_integral", "mean_curvature_integral_A",
+               "gauss_curvature_integral", "levine_energy", "star_gauss_curvature",
+               "sq_gauss_curvature", "sq_mean_curvature", "eff_area_sq_mean_curvature",
+               "normal_sq_mean_curvature", "star_sq_mean_curvature",
+               "star_eff_area_sq_mean_curvature", "star_normal_sq_mean_curvature",
+               "star_perp_sq_mean_curvature", "stokes2d", "stokes2d_laplacian",
+               "dihedral_hooke", "sqcurve_string", "sqcurve_string_marked", "sqcurve2_string",
+               "sqcurve3_string", "sq_mean_curv_cyl", "sq_gaussian_curv_cyl",
+               "sphere_knot_energy", "knot_local_thickness", "curvature_function",
+               "curvature_binormal")
+
+
+def simplex_not_simplex_case(exe, method, edges, setup=""):
+    """Before the fix these crashed, hung or gave 0 in the simplex model. They must be
+    refused with an error that names the method."""
+    with tempfile.TemporaryDirectory(prefix="evmodel_") as tmp:
+        model = Path(tmp) / "simplex_tetra.fe"
+        use = "info_only" if method == "stokes2d_laplacian" else "energy"  # has no gradient
+        mark = ("define edge attribute sqcurve_string_mark integer\n"
+                if method == "sqcurve_string_marked" else "")
+        model.write_text(SIMPLEX_TETRA.format(
+            f"{mark}quantity qq {use} method {method} global\n",
+            SIMPLEX_TETRA_EDGES if edges else ""))
+        r = evolver(exe, model, setup + "recalc\ng 1\n", timeout=30)
+    yield "survives", r.ended, r.why()
+    yield "refused", f"ERROR 6118: Method {method} " in r.out, r.out[-300:]
+    yield "no_nan", not re.search(r"(?i)\bnan\b", r.out), "nan in the output"
+    return r
+
+
+def simplex_methods_kept_case(exe):
+    """Methods that need no facet-edges still work in the simplex model, on listed edges
+    and on facets."""
+    head = ("quantity len info_only method edge_length global\n"
+            "quantity knot info_only method edge_edge_knot_energy global\n"
+            "quantity ar info_only method facet_area global\n")
+    with tempfile.TemporaryDirectory(prefix="evmodel_") as tmp:
+        model = Path(tmp) / "simplex_tetra.fe"
+        model.write_text(SIMPLEX_TETRA.format(head, SIMPLEX_TETRA_EDGES))
+        r = evolver(exe, model, 'printf "@@ST q %.17g %.17g %.17g\\n",len.value,ar.value,'
+                    "knot.value\n")
+    yield "survives", r.ended, r.why()
+    yield "loads", "ERROR" not in r.out, r.out[-300:]
+    q = r.state("q")
+    yield "length", *close(q[:1], [3 + 3 * math.sqrt(2)], 1e-12)
+    yield "area", *close(q[1:2], [1.5 + math.sqrt(3) / 2], 1e-12)
+    yield "knot", bool(q) and q[2] > 0 and math.isfinite(q[2]), f"{q}"
+    return r
+
+
+def simplex_square_curvature_case(exe, args=()):
+    """square_curvature in a simplex datafile crashed without -q; it must be refused."""
+    with tempfile.TemporaryDirectory(prefix="evmodel_") as tmp:
+        model = Path(tmp) / "simplex_tetra.fe"
+        model.write_text(SIMPLEX_TETRA.format("square_curvature 1\n", ""))
+        r = evolver(exe, model, "recalc\ng 1\n", args)
+    yield "survives", r.ended or "ERROR 6119" in r.out, r.why()
+    yield "refused", "ERROR 6119" in r.out, r.out[-300:]
+    return r
+
+
 SIMPLEX_EDGES = """simplex_representation
 space_dimension 4
 surface_dimension 3
@@ -2765,6 +2844,17 @@ def recovery_cases():
         yield (f"recovery/simplex_metric_{name}",
                lambda exe, a=args: simplex_metric_case(exe, *a))
     yield "recovery/simplex_metric_klein_refused", simplex_klein_refused_case
+    for method in NOT_SIMPLEX:
+        for name, edges in (("bare", False), ("edges", True)):
+            yield (f"recovery/simplex_refused/{method}_{name}",
+                   lambda exe, a=(method, edges): simplex_not_simplex_case(exe, *a))
+    for method in ("sq_mean_curvature", "sq_mean_curv_cyl", "curvature_binormal"):
+        yield (f"recovery/simplex_refused/{method}_lagrange",
+               lambda exe, m=method: simplex_not_simplex_case(exe, m, True, "lagrange 2\n"))
+    yield "recovery/simplex_methods_kept", simplex_methods_kept_case
+    for name, args in (("builtin", ()), ("builtin_q", ("-q",))):
+        yield (f"recovery/simplex_square_curvature_{name}",
+               lambda exe, a=args: simplex_square_curvature_case(exe, a))
     yield "recovery/simplex_edges", simplex_edges_case
     yield "recovery/simplex_edges_lagrange", simplex_edges_lagrange_case
     for space in K_VECTOR_MODELS:

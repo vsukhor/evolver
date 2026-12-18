@@ -13,10 +13,30 @@ These were found by checking every quantity method in two ways: that its forces 
 slope of its energy, and that a surface has the same value on a torus as in ordinary space.
 None of them gives a message unless it says so.
 
+### Simplex model
+
+- **Forces disagree with the energy** for `facet_knot_energy`, `facet_knot_energy_fix` and
+  `bi_surface`, and for `spherical_arc_length` and `spherical_arc_area_n` on listed edges.
+  Their values agree with the soap film model.
+
+### Other methods
+
+- **`ackerman` gives no inertia.** Declared before the other energies, it has no forces to
+  move, so the surface moves as without it. Declared after them, it removes the forces but
+  never moves the velocity coordinates, so nothing moves. A vertex on a spring, which should
+  swing to -1, went 1, 0.21, 0.043 in the first case and stayed at 1 in the second.
+- **`bouzidi` is not implemented**: its value is 1 for every facet and its force is 0. The
+  manual does not say so.
+- **The manual is inexact for some methods whose code is right.** For `gap_energy` it gives
+  a simplified formula. For `relaxed_elastic1` and `relaxed_elastic2` it does not describe
+  which parts of the energy each one keeps. For `simplex_vector_integral` on simplices of
+  more than two dimensions, it does not say that the integrand is averaged over the
+  vertices, which is exact only for linear integrands.
+
 ### Not checked, or not settled
 
-- The checks did not cover simplex models, `gap_energy`, `carter_energy`, `ackerman`,
-  `bouzidi`, or the elastic methods that need five dimensions.
+- The simplex model was checked on an octahedron in 3D and on a 3-dimensional surface in
+  4D, but not on a torus.
 
 ## Limitations, not bugs
 
@@ -114,6 +134,7 @@ None of them gives a message unless it says so.
 | In the simplex model, raising the Lagrange order, as with `lagrange 3` after `lagrange 2`, crashed. Any change of the order also kept the lock that the graphics window waits for | `5fbfc06` |
 | In the Lagrange simplex model, `hessian`, `hessian_seek` and `eigenprobe` crashed while `hessian_normal` was on, as it is by default | `423f528` |
 | `quadratic` crashed in the simplex model, or gave a wrong energy. Simplices have no quadratic form. It is now refused with ERROR 6113 | `90df6e2` |
+| In the simplex model, `sq_mean_curv_cyl`, `sq_gaussian_curv_cyl`, `levine_energy`, `star_gauss_curvature`, `sq_gauss_curvature`, the `star_*sq_mean_curvature` methods, `stokes2d` and the `sqcurve*_string` methods gave 0, since they need facet-edges. They are now refused with ERROR 6118 | "Refuse methods that need facet-edges in the simplex model" |
 | Converting a simplex surface to the Lagrange model left the new points between fixed vertices free, so a fixed boundary moved away, with no message | `e0dd05a` |
 | The same conversion left the new points off the constraints of the vertices around them | `01ed724` |
 | `uniform_knot_energy`, also used by the keyword `insulating_knot_energy`, was 4 times too large, because it gave each vertex the whole length of its edges instead of half. Its forces did not match it. **Its values are now 4 times smaller than before** | `bb5a456` |
@@ -146,7 +167,7 @@ None of them gives a message unless it says so.
 | `sq_mean_curvature` and `square_curvature` with `h_zero` or `self_similar` in two dimensions gave `nan`, or numbers that changed with unrelated parts of the datafile, because the normal of the surface was made from unset memory. A surface in the plane has no normal, so these are now refused with ERROR 6116 | `b31ed2f` |
 | `effective_area` for a surface in two dimensions made squared mean curvature 0 or a number that changed with unrelated parts of the datafile, and stopped motion with "Zero area star" in named-quantity mode. `normal_curvature` in the datafile, which skipped the check of its command, gave `nan` or 0. Both need the normal of a surface, so both are now refused there, in the datafile with the errors of their commands; strings in the plane keep `effective_area` | `340b91c` |
 | `effective_area` and `normal_curvature` did not change `square_curvature` after `convert_to_quantities` or with `-q` (4.61 instead of 4.76 on a test surface with `effective_area`). Named quantities now use `eff_area_sq_mean_curvature` or `normal_sq_mean_curvature`, also when the toggles change later | `2bc10eb` |
-| `levine_energy` wrote past the end of arrays on the stack in its forces at a vertex with more than 10 neighbors, so forces there could be wrong (by 0.038 on a test surface). It also kept about 11 KB more memory after every evaluation of such a surface, and gave wrong values outside 3 dimensions, where it is now refused with ERROR 6117 | "Fix levine_energy at vertices with many neighbors" |
+| `levine_energy` wrote past the end of arrays on the stack in its forces at a vertex with more than 10 neighbors, so forces there could be wrong (by 0.038 on a test surface). It also kept about 11 KB more memory after every evaluation of such a surface, and gave wrong values outside 3 dimensions, where it is now refused with ERROR 6117 | `b4c702b` |
 | `g` in squared gradient mode searched in the wrong direction, so the squared gradient could go up instead of down | `1fa26e8` |
 | `full_gravity_method` always gave 0, so it added no gravity to the energy. It now gives the same value as built-in gravity | `82c37e8` |
 | `stability_test` could print wrong ratios, with no message, on surfaces with fixed or constrained vertices (1.0 instead of 4.53 on `quadm.fe`) | `0ed54de` |
@@ -186,6 +207,8 @@ All fixed in `be8e2c4`.
 | `approximate_curvature` on any surface with a fixed volume or quantity | `02643f2` |
 | `approximate_curvature` on string models with constraints | `02643f2` |
 | `approximate_curvature` on simplex models; now refused with ERROR 6100 | `02643f2` |
+| In the simplex model, `gauss_curvature_integral`, the `sq_mean_curvature` methods, `sphere_knot_energy`, `curvature_function`, `mean_curvature_integral`, `string_gravity`, `knot_local_thickness` and `curvature_binormal` crashed, and `dihedral_hooke` hung. Simplices have no facet-edges. These and the methods below are now refused with ERROR 6118 | "Refuse methods that need facet-edges in the simplex model" |
+| `square_curvature` in a simplex datafile, without `-q`; now refused with ERROR 6119 | "Refuse methods that need facet-edges in the simplex model" |
 | `facet_area` and other facet methods in a string model with faces; now refused with ERROR 5996. They cannot work there, because such a face has no surface | `5271499` |
 | `g` in squared gradient mode stopped with ERROR 3004 if a volume or quantity was fixed. With `runge_kutta on` or optimizing parameters it could crash | `1fa26e8` |
 | `full_gravity_method` without `convert_to_quantities`; it failed in some runs only | `82c37e8` |

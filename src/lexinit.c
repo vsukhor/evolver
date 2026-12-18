@@ -1364,6 +1364,10 @@ define_exit:
                if ( tok == SQUARE_CURVATURE_TOK ) tok = yylex(); /* ensure progress */
              }
              else tok = yylex();
+             if ( web.representation == SIMPLEX )
+               kb_error(6119,
+                   "Can do square curvature only in STRING and SOAPFILM models.\n",
+                     DATAFILE_ERROR);
              recovery_flag = 0;
              break;
 

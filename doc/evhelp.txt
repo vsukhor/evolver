@@ -14686,7 +14686,8 @@ the datafile
 
 The modulus is a multiplier for the energy. This is the original squared
 mean curvature energy; later versions are in the squared curvature named
-methods.
+methods. It works in the string and soap film models only; a simplex
+datafile with it is refused.
 
 
 <----------------------- square_gaussian_curvature ------------------------>

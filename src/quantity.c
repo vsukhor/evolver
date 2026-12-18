@@ -89,7 +89,7 @@ struct gen_quant_method basic_gen_methods[] =
       circular_arc_length_value,circular_arc_length_grad,circular_arc_length_hess,NULL},
   {"circular_arc_area",EDGE,ORIENTABLE_METHOD|NEED_SIDE,NOSPEC, circular_arc_area_init, 
       circular_arc_area_value,circular_arc_area_grad,circular_arc_area_hess,NULL},
-  {"string_gravity",EDGE,NEED_SIDE|NEED_GAUSS|ORIENTABLE_METHOD,
+  {"string_gravity",EDGE,NEED_SIDE|NEED_GAUSS|ORIENTABLE_METHOD|NOT_SIMPLEX_METHOD,
       NOSPEC,string_gravity_init,
       string_gravity_energy,string_gravity_grads,string_gravity_hessian,NULL},
   {"gap_energy",EDGE,NEED_SIDE,NOSPEC,NULL,gap_energy,gap_grads,null_q_hess,NULL},
@@ -150,53 +150,53 @@ struct gen_quant_method basic_gen_methods[] =
       gravity_init,gravity_energy, gravity_grads,gravity_hessian,NULL},
   {"full_gravity_method",FACET,NEED_SIDE|ORIENTABLE_METHOD,NOSPEC,
       full_gravity_init,gravity_energy, gravity_grads,gravity_hessian,NULL},
-  {"sqcurve_string",VERTEX,NEED_WINGS,NOSPEC,sqcurve_string_init,
+  {"sqcurve_string",VERTEX,NEED_WINGS|NOT_SIMPLEX_METHOD,NOSPEC,sqcurve_string_init,
       sqcurve_string_value, sqcurve_string_grad,sqcurve_string_hess,NULL},
-  {"sqcurve_string_marked",VERTEX,NEED_MARKED_WINGS,NOSPEC,sqcurve_string_marked_init,
+  {"sqcurve_string_marked",VERTEX,NEED_MARKED_WINGS|NOT_SIMPLEX_METHOD,NOSPEC,sqcurve_string_marked_init,
       sqcurve_string_marked_value, sqcurve_string_marked_grad,sqcurve_string_marked_hess,NULL},
-  {"sqcurve2_string",VERTEX,NEED_WINGS,NOSPEC,sqcurve2_string_init,
+  {"sqcurve2_string",VERTEX,NEED_WINGS|NOT_SIMPLEX_METHOD,NOSPEC,sqcurve2_string_init,
       sqcurve2_string_value, sqcurve2_string_grad,NULL,NULL},
-  {"sqcurve3_string",VERTEX,NEED_WINGS,NOSPEC,sqcurve3_string_init,
+  {"sqcurve3_string",VERTEX,NEED_WINGS|NOT_SIMPLEX_METHOD,NOSPEC,sqcurve3_string_init,
       sqcurve3_string_value, sqcurve3_string_grad,sqcurve3_string_hess,NULL},
-  {"sq_mean_curv_cyl",VERTEX,NEED_WINGS,NOSPEC,sq_mean_curv_cyl_init,
+  {"sq_mean_curv_cyl",VERTEX,NEED_WINGS|NOT_SIMPLEX_METHOD,NOSPEC,sq_mean_curv_cyl_init,
       sq_mean_curv_cyl_value, sq_mean_curv_cyl_grad,sq_mean_curv_cyl_hess,NULL},
-  {"sq_gaussian_curv_cyl",VERTEX,NEED_WINGS,NOSPEC,sq_gauss_curv_cyl_init,
+  {"sq_gaussian_curv_cyl",VERTEX,NEED_WINGS|NOT_SIMPLEX_METHOD,NOSPEC,sq_gauss_curv_cyl_init,
       sq_gauss_curv_cyl_value, sq_gauss_curv_cyl_grad,sq_gauss_curv_cyl_hess,NULL},
-  {"mean_curvature_integral",EDGE,NEED_SIDE|NEED_WINGS,NOSPEC,mean_int_init,
+  {"mean_curvature_integral",EDGE,NEED_SIDE|NEED_WINGS|NOT_SIMPLEX_METHOD,NOSPEC,mean_int_init,
       mean_int_value, mean_int_gradient,mean_int_hessian,NULL},
-  {"mean_curvature_integral_A",EDGE,NEED_SIDE|NEED_WINGS,NOSPEC,mean_int_a_init,
+  {"mean_curvature_integral_A",EDGE,NEED_SIDE|NEED_WINGS|NOT_SIMPLEX_METHOD,NOSPEC,mean_int_a_init,
       mean_int_a_value, mean_int_a_gradient,mean_int_a_hessian,NULL},
-  {"gauss_curvature_integral",FACET,0,NOSPEC,gauss_integral_init,
+  {"gauss_curvature_integral",FACET,NOT_SIMPLEX_METHOD,NOSPEC,gauss_integral_init,
       gauss_int_energy, gauss_int_gradient, null_q_hess ,NULL},
-  {"levine_energy",VERTEX,NEED_FULL_STAR,NOSPEC,levine_energy_init,
+  {"levine_energy",VERTEX,NEED_FULL_STAR|NOT_SIMPLEX_METHOD,NOSPEC,levine_energy_init,
       levine_energy_value, levine_energy_grad, null_q_hess ,NULL},
 /*
   {"sq_gauss_curvature",VERTEX,0,NOSPEC,sqgauss_method_init,
       sqgauss_method_value, sqgauss_method_grad, null_q_hess ,NULL},
 */
-  {"star_gauss_curvature",VERTEX,NEED_PART_STAR,NOSPEC,star_gauss_method_init,
+  {"star_gauss_curvature",VERTEX,NEED_PART_STAR|NOT_SIMPLEX_METHOD,NOSPEC,star_gauss_method_init,
       star_gauss_method_value, star_gauss_method_grad, star_gauss_method_hess ,NULL},
-  {"sq_gauss_curvature",VERTEX,NEED_FULL_STAR,NOSPEC,star_sqgauss_method_init,
+  {"sq_gauss_curvature",VERTEX,NEED_FULL_STAR|NOT_SIMPLEX_METHOD,NOSPEC,star_sqgauss_method_init,
       star_sqgauss_method_value, star_sqgauss_method_grad, 
       star_sqgauss_method_hess ,NULL},
-  {"sq_mean_curvature",VERTEX,0,NOSPEC,sqcurve_method_init,
+  {"sq_mean_curvature",VERTEX,NOT_SIMPLEX_METHOD,NOSPEC,sqcurve_method_init,
       sqcurve_method_value, sqcurve_method_grad, null_q_hess,
       sqcurve_method_cleanup},
-  {"eff_area_sq_mean_curvature",VERTEX,0,NOSPEC,sqcurve_method_init,
+  {"eff_area_sq_mean_curvature",VERTEX,NOT_SIMPLEX_METHOD,NOSPEC,sqcurve_method_init,
       sqcurve_method_value, sqcurve_method_grad, null_q_hess,
       sqcurve_method_cleanup },
-  {"normal_sq_mean_curvature",VERTEX,0,NOSPEC,sqcurve_method_init,
+  {"normal_sq_mean_curvature",VERTEX,NOT_SIMPLEX_METHOD,NOSPEC,sqcurve_method_init,
       sqcurve_method_value, sqcurve_method_grad, null_q_hess,
       sqcurve_method_cleanup },
-  {"star_sq_mean_curvature",VERTEX,NEED_PART_STAR,NOSPEC,star_sqcurve_method_init,
+  {"star_sq_mean_curvature",VERTEX,NEED_PART_STAR|NOT_SIMPLEX_METHOD,NOSPEC,star_sqcurve_method_init,
       star_sqcurve_method_value, star_sqcurve_method_grad, star_sqcurve_method_hess ,NULL},
-  {"star_eff_area_sq_mean_curvature",VERTEX,NEED_PART_STAR,NOSPEC,
+  {"star_eff_area_sq_mean_curvature",VERTEX,NEED_PART_STAR|NOT_SIMPLEX_METHOD,NOSPEC,
       star_sqcurve_method_init, star_sqcurve_method_value, 
               star_sqcurve_method_grad, star_sqcurve_method_hess ,NULL},
-  {"star_normal_sq_mean_curvature",VERTEX,NEED_PART_STAR,NOSPEC,
+  {"star_normal_sq_mean_curvature",VERTEX,NEED_PART_STAR|NOT_SIMPLEX_METHOD,NOSPEC,
       star_sqcurve_method_init, star_sqcurve_method_value, 
       star_sqcurve_method_grad, star_sqcurve_method_hess ,NULL},
-  {"star_perp_sq_mean_curvature",VERTEX,NEED_PART_STAR,NOSPEC,
+  {"star_perp_sq_mean_curvature",VERTEX,NEED_PART_STAR|NOT_SIMPLEX_METHOD,NOSPEC,
       star_sqcurve_method_init, star_sqcurve_method_value, 
       star_sqcurve_method_grad, star_sqcurve_method_hess ,NULL},
   {"circle_willmore",EDGE,NEED_WINGS|NEED_SIDE,NOSPEC,
@@ -205,9 +205,9 @@ struct gen_quant_method basic_gen_methods[] =
   {"laplacian_mean_curvature",VERTEX,NEED_PART_STAR|LINEAR_ONLY_METHOD,NOSPEC,
       laplacian_mean_curvature_init, laplacian_mean_curvature_value,
       laplacian_mean_curvature_grad, NULL, NULL },
-  {"stokes2d",VERTEX,NEED_PART_STAR|LINEAR_ONLY_METHOD,NOSPEC, stokes2d_init, 
+  {"stokes2d",VERTEX,NEED_PART_STAR|LINEAR_ONLY_METHOD|NOT_SIMPLEX_METHOD,NOSPEC, stokes2d_init, 
     stokes2d_value,   stokes2d_grad, stokes2d_hess ,NULL},
-  {"stokes2d_laplacian",VERTEX,NEED_PART_STAR|LINEAR_ONLY_METHOD,NOSPEC, stokes2d_init, 
+  {"stokes2d_laplacian",VERTEX,NEED_PART_STAR|LINEAR_ONLY_METHOD|NOT_SIMPLEX_METHOD,NOSPEC, stokes2d_init, 
     stokes2d_laplacian,   NULL, NULL ,NULL},
   {"hooke_energy",EDGE,NEED_SIDE,NOSPEC,hooke_energy_init,hooke_energy,
       hooke_energy_gradient,hooke_energy_hessian,NULL},
@@ -217,7 +217,7 @@ struct gen_quant_method basic_gen_methods[] =
       hooke3_energy_gradient,hooke3_energy_hessian,NULL},
   {"local_hooke_energy",VERTEX,LINEAR_ONLY_METHOD,NOSPEC,local_hooke_init,
       local_hooke, local_hooke_gradient,null_q_hess,NULL},
-  {"dihedral_hooke",EDGE,NEED_WINGS,NOSPEC,NULL,
+  {"dihedral_hooke",EDGE,NEED_WINGS|NOT_SIMPLEX_METHOD,NOSPEC,NULL,
       dihedral_hooke_energy, dihedral_hooke_grad, dihedral_hooke_hess ,NULL},
   {"linear_elastic",FACET,NEED_SIDE,NOSPEC,linear_elastic_init,
       linear_elastic_energy, linear_elastic_gradient,linear_elastic_hessian,NULL},
@@ -285,7 +285,7 @@ struct gen_quant_method basic_gen_methods[] =
   {"writhe",EDGE,LINEAR_ONLY_METHOD|PAIRS_METHOD,NOSPEC,writhe_init, writhe, writhe_gradient,null_q_hess,NULL},
   {"average_crossings",EDGE,LINEAR_ONLY_METHOD|PAIRS_METHOD,NOSPEC, NULL,
       average_crossing,null_q_grad,null_q_hess,NULL},
-  {"sphere_knot_energy",FACET,LINEAR_ONLY_METHOD|PAIRS_METHOD,NOSPEC,sphere_knot_energy_init,
+  {"sphere_knot_energy",FACET,LINEAR_ONLY_METHOD|PAIRS_METHOD|NOT_SIMPLEX_METHOD,NOSPEC,sphere_knot_energy_init,
       sphere_knot_energy, sphere_knot_energy_gradient,null_q_hess,NULL},
   {"knot_thickness_0",VERTEX,LINEAR_ONLY_METHOD|PAIRS_METHOD,NOSPEC, knot_power_init,knot_thickness_0,
          knot_thickness_0_gradient, null_q_hess,NULL},
@@ -297,9 +297,9 @@ struct gen_quant_method basic_gen_methods[] =
      knot_thickness_p2, knot_thickness_p2_gradient, null_q_hess,NULL},
   {"knot_thickness2",VERTEX,LINEAR_ONLY_METHOD|PAIRS_METHOD,NOSPEC, NULL, knot_thickness2,
      null_q_grad, null_q_hess,NULL},
-  {"knot_local_thickness",VERTEX,LINEAR_ONLY_METHOD|PAIRS_METHOD,NOSPEC, NULL, knot_local_thickness,
+  {"knot_local_thickness",VERTEX,LINEAR_ONLY_METHOD|PAIRS_METHOD|NOT_SIMPLEX_METHOD,NOSPEC, NULL, knot_local_thickness,
      null_q_grad, null_q_hess,NULL},
-  {"curvature_function",VERTEX,LINEAR_ONLY_METHOD,NOSPEC,curvature_forces_init,
+  {"curvature_function",VERTEX,LINEAR_ONLY_METHOD|NOT_SIMPLEX_METHOD,NOSPEC,curvature_forces_init,
       curvature_forces_energy, curvature_forces,null_q_hess,NULL},
   {"johndust",VERTEX,PAIRS_METHOD,NOSPEC,NULL,johndust_energy,
       johndust_gradient,null_q_hess,NULL},
@@ -312,7 +312,7 @@ struct gen_quant_method basic_gen_methods[] =
       ackerman_forces,null_q_hess,NULL},
   {"carter_energy",FACET,NEED_SIDE|LINEAR_ONLY_METHOD,NOSPEC,carter_energy_init,
       carter_energy, carter_energy_gradient,null_q_hess,NULL},
-  {"curvature_binormal",VERTEX,LINEAR_ONLY_METHOD,NOSPEC,curvature_binormal_init,
+  {"curvature_binormal",VERTEX,LINEAR_ONLY_METHOD|NOT_SIMPLEX_METHOD,NOSPEC,curvature_binormal_init,
       curvature_binormal_energy, curvature_binormal_force ,null_q_hess,NULL},
   {"ddd_gamma_sq",EDGE,NEED_STRING_STAR|LINEAR_ONLY_METHOD,NOSPEC,ddd_gamma_sq_init,
       ddd_gamma_sq_energy, ddd_gamma_sq_gradient ,null_q_hess,NULL},
@@ -329,8 +329,9 @@ struct gen_quant_method basic_gen_methods[] =
 *
 *  purpose: do the initialization of a method that is about to be used.
 *           Refuses a method that is for the linear model only when the 
-*           model is another one. The check has to be here, since the model 
-*           may change after the method is declared.
+*           model is another one, and one that needs facet-edges in the
+*           simplex model, which has none. The check has to be here, since 
+*           the model may change after the method is declared.
 */
 
 static void method_init(struct gen_quant_method *gm, int mode, MIPTR mi)
@@ -338,6 +339,11 @@ static void method_init(struct gen_quant_method *gm, int mode, MIPTR mi)
   if ( (gm->flags & LINEAR_ONLY_METHOD) && (web.modeltype != LINEAR) )
   { sprintf(errmsg,"Method %s is only for the LINEAR model.\n",gm->name);
     kb_error(6102,errmsg,RECOVERABLE);
+  }
+  if ( (gm->flags & NOT_SIMPLEX_METHOD) && (web.representation == SIMPLEX) )
+  { sprintf(errmsg,"Method %s needs the edges and facets of the STRING or SOAPFILM\n"
+      "model, so it cannot be used in the SIMPLEX model.\n",gm->name);
+    kb_error(6118,errmsg,RECOVERABLE);
   }
   if ( gm->flags & PAIRS_METHOD )
     check_unwrapped(gm->name);

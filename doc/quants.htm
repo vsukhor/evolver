@@ -446,6 +446,18 @@ are for simple cases;
 <a href="datafile.htm#named-quantity-decl">full syntax</a> is given elsewhere.
 Remember in the samples that for quantities not declared global,
 the quantity has to be individually applied to the desired elements.
+<p>
+The simplex model has no facet-edges, and has edges only where the
+datafile lists them. Methods that need the facets and edges around a
+vertex or an edge cannot work there, and are refused with an error:
+the squared mean and Gaussian curvature methods, including the
+star_ ones, levine_energy, mean_curvature_integral and
+mean_curvature_integral_A, gauss_curvature_integral, sq_mean_curv_cyl,
+sq_gaussian_curv_cyl, the sqcurve_string methods, string_gravity,
+dihedral_hooke, stokes2d, stokes2d_laplacian, sphere_knot_energy,
+knot_local_thickness, curvature_function and curvature_binormal.
+Edge methods apply to the edges the datafile lists, and give 0 if there
+are none.
 <hr>
 
 <h2>0-dimensional </h2>
