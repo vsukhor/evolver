@@ -1018,7 +1018,9 @@ area_method_name</a> declaration in the top of the datafile.
 <a href="#quantity-top">Named method.</a>
 Description:  Edge length, modelling the edge as a spherical
 great circle arc between its two endpoints,  which are assumed to 
-lie on an arbitrary radius sphere centered at the origin.
+lie on an arbitrary radius sphere centered at the origin. The radius is taken from the
+first endpoint, and the forces leave out the effect of changing it, so the vertices should
+be on a constraint that keeps them on the sphere.
 This method is meant for modelling string networks on spheres, and
 is suitable for use with the <a href="datafile.htm#length_method_name">
 length_method_name</a> feature for substituting the default edge length
@@ -1047,7 +1049,9 @@ Description: Area on a sphere between an edge (considered as a great circle
 arc) and the north (or south) pole.    This is an exact calculation in
 the linear model.  Meant for calculating the areas of facets in the 
 string model with the string network confined to a sphere of arbitrary
-radius centered at the origin.  There are two versions of this method,
+radius centered at the origin.  The forces leave out the effect of changing the radius,
+so the vertices should be on a constraint that keeps them on the sphere.
+There are two versions of this method,
 since calculation of facet areas by means of edges necessarily has
 a singularity somewhere on the sphere. Spherical_arc_area_n has its 
 singularity at the south pole, and spherical_arc_area_s has its
@@ -1335,6 +1339,12 @@ declaring a constraint <a href="constrnt.htm#convex-constraint">convex</a>.
 Automatically incorporates the
 <a href="datafile.htm#gap_constant">gap_constant</a> set in the datafile
 or by the <a href="single.htm#k">k</a> command.
+The energy of an edge is
+<pre>  E = <i>k</i> |S| (|S.N1| + |S.N2|) / 12
+</pre>
+where S is the edge vector, N1 and N2 are the unit normals of the constraint at 
+the two ends, and <i>k</i> is the gap constant. If the edge is on several convex 
+constraints, their energies are added.
 <br>Element: edge.
 <br>Parameters: none.
 <br>Models: linear.
@@ -1986,12 +1996,14 @@ due to the way it calculates the angle defect.
 Description:  Integral of a vectorfield over a (n-1)-dimensional
  simplicial facet in n-space. Vectorfield is dotted with normal of
  facet; actually the side vectors of the simplex and the integrand
- vector are formed into a determinant.
+ vector are formed into a determinant. For facets of more than two dimensions, the
+ integrand is averaged over the vertices of the facet, which is exact only for 
+ integrands that are linear in the coordinates.
 <br>Element: facet.
 <br>Parameters: vector_integrand.
 <br>Models: simplex.
 <br>Ambient dimension: any. 
-<br>Hessian: no.
+<br>Hessian: yes.
 <br>Orientable: yes.
 Example datafile declaration, for 4-volume under a 3D surface in 4D:
 <pre>
@@ -2862,10 +2874,16 @@ Let Q be the inverse of S.
   the unstrained surface in a plane.  Hence the surface must
   be set up as five dimensional.
 The compression is detected by doing an eigenvalue analysis of the strain
-tensor, and discarding any negative eigenvalues.  The eigenvalues may
-be separately accessed by the relaxed_elastic1_A (lower eigenvalue) and
-relaxed_elastic2_A (higher eigenvalue) methods, which are meant to be
-used in <a href="datafile.htm#info_only">info_only</a> mode.
+tensor. Let e1 be the higher eigenvalue of C, and e2 the lower. 
+If e1 is not positive, the facet is slack and has no energy. 
+Otherwise, if e2 + v*e1 is not positive, the facet is stressed in one 
+direction and wrinkled in the other, and its energy density is e1^2/2. 
+Otherwise it is stressed in both directions, and has the energy density above.
+<p>
+The methods relaxed_elastic1 and relaxed_elastic2 are the two parts of 
+relaxed_elastic: relaxed_elastic1 is the energy of the facets stressed in one 
+direction, and relaxed_elastic2 is the energy of those stressed in both. They are 
+meant to be used in <a href="datafile.htm#info_only">info_only</a> mode.
 There can also be a real-valued facet extra attribute LEBweight, which
 can be used to give a per-facet weighting of the energy.
 For a sample datafile, see mylarcube.fe.

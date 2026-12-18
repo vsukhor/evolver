@@ -6022,10 +6022,10 @@ collapsed to a line. This is not good. Therefore there is provision for a
 "gap energy" to discourage this. A level-set constraint may be declared
 CONVEX in the datafile. For an edge on such a constraint, an energy is
 calculated as
-  E = k\left\Vert \vec S \times \vec Q \right\Vert / 6
+  E = k |S| (|S.N1| + |S.N2|) / 12
 
-where \vec S is the edge vector and \vec Q is the projection of the edge
-on the tangent plane of the constraint at the tail vertex of the edge. The
+where S is the edge vector, and N1 and N2 are the unit normals of the
+constraint at the two ends of the edge. The
 constant k is a global constant called the "gap constant". A gap constant
 of 1 gives the best approximation to the actual area of the gap. A larger
 value minimizes gaps and gets vertices nicely spread out along a
@@ -6061,6 +6061,12 @@ Named method. Description: Implementation of gap energy, which is designed
 to keep edges from short-cutting curved constraint surfaces. This method
 serves the same purpose as declaring a constraint convex. Automatically
 incorporates the gap_constant set in the datafile or by the k command.
+The energy of an edge is
+
+   E = k |S| (|S.N1| + |S.N2|) / 12
+
+where S is the edge vector, N1 and N2 are the unit normals of the constraint
+at the two ends, and k is the gap constant.
 
 Element: edge. 
 Parameters: none. 
@@ -12687,10 +12693,14 @@ strain tensor. Let v be Poisson ratio. Then energy density is
 Each facet has extra attribute poisson_ratio and each vertex has two extra
 coordinates, the coordinates of the unstrained surface in a plane. Hence
 the surface must be set up as five dimensional. The compression is detected
-by doing an eigenvalue analysis of the strain tensor, and discarding any
-negative eigenvalues. The eigenvalues may be separately accessed by the
-relaxed_elastic1 (lower eigenvalue) and relaxed_elastic2 (higher
-eigenvalue) methods, which are meant to be used in info_only mode. For a
+by doing an eigenvalue analysis of the strain tensor. Let e1 be the higher
+eigenvalue of C, and e2 the lower. If e1 is not positive, the facet is slack
+and has no energy. Otherwise, if e2 + v*e1 is not positive, the facet is
+stressed in one direction and wrinkled in the other, and its energy density
+is e1^2/2. Otherwise it is stressed in both directions, and has the energy
+density above. The two parts are separately available as relaxed_elastic1
+(facets stressed in one direction) and relaxed_elastic2 (facets stressed in
+both), which are meant to be used in info_only mode. For a
 sample datafile, see mylarcube.fe.  There can also be a real-valued facet 
 extra attribute LEBweight, which can be used to give a per-facet weighting 
 of the energy.  For a version of relaxed elastic energy using only three 
@@ -13710,13 +13720,15 @@ in any ambient dimension.
 Named method. Description: Integral of a vectorfield over a
 (n-1)-dimensional simplicial facet in n-space. Vectorfield is dotted with
 normal of facet; actually the side vectors of the simplex and the integrand
-vector are formed into a determinant. 
+vector are formed into a determinant. For facets of more than two dimensions,
+the integrand is averaged over the vertices of the facet, which is exact only
+for integrands that are linear in the coordinates.
 
 Element: facet. 
 Parameters: vector_integrand. 
 Models: simplex; linear. 
 Ambient dimension: any. 
-Hessian: no.
+Hessian: yes.
 Orientable: yes. 
 Example datafile declaration, for 4-volume under a 3D surface in 4D:
 

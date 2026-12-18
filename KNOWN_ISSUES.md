@@ -9,22 +9,9 @@ were not affected.
 
 ## Open
 
-These were found by checking every quantity method in two ways: that its forces match the
-slope of its energy, and that a surface has the same value on a torus as in ordinary space.
-None of them gives a message unless it says so.
-
-### Simplex model
-
-- **Forces disagree with the energy** for `spherical_arc_length` and
-  `spherical_arc_area_n` on listed edges. Their values agree with the soap film model.
-
-### Other methods
-
-- **The manual is inexact for some methods whose code is right.** For `gap_energy` it gives
-  a simplified formula. For `relaxed_elastic1` and `relaxed_elastic2` it does not describe
-  which parts of the energy each one keeps. For `simplex_vector_integral` on simplices of
-  more than two dimensions, it does not say that the integrand is averaged over the
-  vertices, which is exact only for linear integrands.
+Every quantity method was checked in two ways: that its forces match the slope of its
+energy, and that a surface has the same value on a torus as in ordinary space. The faults
+found that way are fixed. The one below was found later, and gives no message.
 
 ### Motion
 
@@ -70,6 +57,10 @@ None of them gives a message unless it says so.
   around a torus.** Examples are `knot_energy`, `writhe` and `knot_thickness`. Their value is
   for the shape in ordinary space, and such a shape has none. The datafile is refused with
   ERROR 6115. With symmetry groups other than the torus, these methods ignore the wraps.
+- **`spherical_arc_length`, `spherical_arc_area_n` and `spherical_arc_area_s` need vertices
+  kept on a sphere** around the origin by a constraint. Their forces are right along the
+  sphere, but leave out the effect of changing its radius. This is the same in every model;
+  it was listed here as a fault of the simplex model by mistake.
 - **`ackerman` needs a fixed scale**, as with `m 0.01`, since the scale is the time step. It
   does not work with conjugate gradient or `runge_kutta`, and vertices on boundaries have no
   inertia.
@@ -239,6 +230,14 @@ All fixed in `be8e2c4`.
 | Problem | Commit |
 |---|---|
 | `fe/crystal.fe` did not load on Linux, because it asked for `octa.wlf` and the file is named `OCTA.WLF` | `5a0bef7` |
+
+### Manual
+
+| Problem | Commit |
+|---|---|
+| For `gap_energy`, the manual used only one end of the edge. It now has the formula that is used | "Correct the manual for gap_energy and other quantity methods" |
+| The manual said that `relaxed_elastic1` and `relaxed_elastic2` are eigenvalues. They are the energies of the facets stressed in one direction and in both | "Correct the manual for gap_energy and other quantity methods" |
+| For `simplex_vector_integral`, the manual did not say that the integrand is averaged over the vertices in more than two dimensions, and said that there is no Hessian | "Correct the manual for gap_energy and other quantity methods" |
 
 ### Building
 

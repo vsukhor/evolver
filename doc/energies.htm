@@ -132,11 +132,10 @@ These may be used as energy by defining an
          in the <a href="datafile.htm#constraint-decl">datafile</a>.  
 For an edge on such a constraint, an
          energy is calculated as
- <pre>  E = <i>k</i>\left\Vert \vec S \times \vec Q \right\Vert / 6
+ <pre>  E = <i>k</i> |S| (|S.N1| + |S.N2|) / 12
     </pre> 
-         where \vec S is the edge vector and \vec Q is the 
-         projection of the edge on the tangent plane 
-         of the constraint at the tail vertex of the edge.
+         where S is the edge vector, and N1 and N2 are the unit normals 
+         of the constraint at the two ends of the edge.
          The constant <i>k</i> is a global constant called the "gap
          constant".  A gap constant of 1 gives the best
          approximation to the actual area of the gap.  A larger
