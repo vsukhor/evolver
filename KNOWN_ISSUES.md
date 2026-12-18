@@ -192,7 +192,7 @@ All fixed in `be8e2c4`, except the last.
 | `hessian` crashed on `knotty.fe`, and with other knot energies | Any `-p` |
 | `quadm.fe` hung or crashed | `-p2` and up |
 | An error during a threaded calculation crashed or hung the program. It is now reported once, and the old surface is restored as in a serial run | Any `-p` |
-| On Windows, two threads that finished together could both wake the main thread, which could then use results before they were ready. Found by reading the code; fixed with the commit "Build on Windows and macOS, with GitHub Actions" | `-p2` and up |
+| On Windows, two threads that finished together could both wake the main thread, which could then use results before they were ready. Found by reading the code; fixed in `318f74c` | `-p2` and up |
 
 ### Crashes
 
