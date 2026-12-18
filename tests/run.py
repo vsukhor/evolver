@@ -1551,6 +1551,37 @@ def simplex_area_share_case(exe):
     return r
 
 
+def simplex_adjacent_pairs_case(exe, args=()):
+    """facet_knot_energy_fix must have every pair of vertices that share a facet once,
+    whichever edges are listed."""
+    points = {int(i): [float(x) for x in c] for i, *c in
+              (l.split() for l in SIMPLEX_SOLIDS.partition("vertices\n")[2].partition("edges")[0]
+               .splitlines())}
+    solids = ((1, 2, 3, 4), (2, 3, 4, 5), (6, 7, 8, 9))
+    head = "quantity pr info_only method facet_knot_energy_fix global\n"
+    text = SIMPLEX_SOLIDS.format(head)
+    before, _, rest = text.partition("edges\n")
+    faces = "faces\n" + rest.partition("faces\n")[2]
+    ridges = sorted({r for s in solids for r in itertools.combinations(s, 3)})
+    values = {}
+    with tempfile.TemporaryDirectory(prefix="evmodel_") as tmp:
+        for name, edges in {"some": "edges\n" + rest.partition("faces\n")[0], "none": "",
+                            "all": "edges\n" + "".join(f"{i} {a} {b} {c}\n" for i, (a, b, c)
+                                                       in enumerate(ridges, 1))}.items():
+            model = Path(tmp) / "simplex_pairs.fe"
+            model.write_text(before + edges + faces)
+            r = evolver(exe, model, 'recalc\nprintf "@@ST end %.17g %.17g %.17g %.17g\\n",'
+                        "pr.value,facet[1].area,facet[2].area,facet[3].area\n", args)
+            yield f"survives_{name}", r.ended, r.why()
+            value, *areas = r.state("end") or [0, 0, 0, 0]
+            share = {v: sum(a for s, a in zip(solids, areas) if v in s)/4 for v in points}
+            pairs = {p for s in solids for p in itertools.combinations(s, 2)}
+            expected = 2*sum(share[v]*share[w]/math.dist(points[v], points[w])**4 for v, w in pairs)
+            yield f"value_{name}", expected > 0 and abs(value/expected - 1) < 1e-10, \
+                f"{value} instead of {expected}"
+    return r
+
+
 INERTIA = "quantity inert energy method ackerman global\n"
 SPRING = "quantity spring energy method vertex_scalar_integral global\nscalar_integrand: (x^2+y^2+z^2)/2\n"
 
@@ -3128,6 +3159,9 @@ def recovery_cases():
             yield (f"recovery/simplex_forces/{method}_{name}",
                    lambda exe, a=(method, name.split("_")[0], *a): simplex_pairs_forces_case(exe, *a))
     yield "recovery/simplex_area_share", simplex_area_share_case
+    for name, args in {"serial": (), "threads": ("-p3",)}.items():
+        yield (f"recovery/simplex_adjacent_pairs_{name}",
+               lambda exe, a=args: simplex_adjacent_pairs_case(exe, a))
     for name, a in {"first": (INERTIA + SPRING,), "last": (SPRING + INERTIA,),
                     "threads": (SPRING + INERTIA, "", ("-p3",))}.items():
         yield f"recovery/inertia/spring_{name}", lambda exe, a=a: inertia_spring_case(exe, *a)

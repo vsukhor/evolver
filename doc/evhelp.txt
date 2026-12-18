@@ -5350,7 +5350,9 @@ Example datafile declaration:
 <------------------------- facet_knot_energy_fix -------------------------->
 
 Named method. Description: Provides adjacent vertex correction to
-facet_knot_energy. 
+facet_knot_energy: the part of that energy due to pairs of vertices that are
+joined by an edge. In the simplex model, these are the pairs that share a
+facet, whether or not any edges are listed.
 
 Element: vertex. 
 Parameters: none. 

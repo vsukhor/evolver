@@ -17,9 +17,6 @@ found that way are fixed. No other faults are known now.
 
 - The simplex model was checked on an octahedron in 3D and on a 3-dimensional surface in
   4D, but not on a torus.
-- `facet_knot_energy_fix` takes the first two vertices of an edge as neighbors. In the simplex
-  model, edges of surfaces of more than two dimensions have more vertices, and their other
-  pairs are left out of the correction.
 
 ## Limitations, not bugs
 
@@ -169,6 +166,7 @@ found that way are fixed. No other faults are known now.
 | With `approximate_curvature`, vertices on boundaries moved by the wrong amount | `02643f2` |
 | In the simplex model, the forces of `facet_knot_energy`, `facet_knot_energy_fix` and `bi_surface` left out the change of areas, and those of `facet_knot_energy_fix` also the change of distances, so they did not match the energy | `90ff473` |
 | In the simplex model, the same methods gave each vertex a third of its facets in every dimension, so values for surfaces of three dimensions were 16/9 times too large. **Their values are now different** for surfaces of other than two dimensions | `b32713f` |
+| In the simplex model, `facet_knot_energy_fix` used only the first two vertices of each listed edge, so its value depended on which edges the datafile lists, and was 0 with none. It now uses every pair of vertices that share a facet, once. **Its values are now different** for most simplex surfaces | "Use all adjacent vertices in facet_knot_energy_fix for simplices" |
 | `ackerman` gave no inertia: declared before the other energies it did nothing, and declared after them nothing moved. Now forces become accelerations wherever it is declared, also with constraints, fixed volumes and `-p`, and velocities are restored if a step fails | `a3af752` |
 | `bouzidi`, which is not in the manual, was only a framework that gave 1 for every facet and no force. It is now refused with ERROR 6120 | `881044d` |
 | `runge_kutta` moved by the last of its four stages alone, so it was no more accurate than ordinary steps (0.909525 instead of 0.904837 on a test vertex). Optimizing parameters and `scale_scale` were not taken into account, and an error during a step left the scale at half. It is now of fourth order, also with constraints, boundaries, fixed volumes and `normal_motion`. **Motions with it are now different** | `35a6896` |

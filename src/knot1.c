@@ -1331,7 +1331,59 @@ REAL facet_knot_energy_gradient(struct qinfo *v_info)
 *
 */
 
-static REAL *fix_sums;  /* for sums to other vertices connected by edges */
+static REAL *fix_sums;  /* for sums to adjacent vertices */
+
+/* Adjacent vertices in the simplex model: those of the vertex of ordinal n
+   are simplex_nbrs[simplex_nbr_start[n]] to simplex_nbrs[simplex_nbr_end[n]-1] */
+static int *simplex_nbr_start, *simplex_nbr_end;
+static vertex_id *simplex_nbrs;
+
+/***************************************************************
+*
+*  function: find_simplex_neighbors()
+*
+*  purpose: list the vertices that share a facet with each vertex, once 
+*           each. Edges can't be used for this in the simplex model, since 
+*           they need not all be listed, and may have more than two vertices.
+*/
+
+static void find_simplex_neighbors(void)
+{ int count = web.skel[VERTEX].max_ord+1;
+  int *seen = (int*)temp_calloc(count,sizeof(int)); /* 1 + last one listed for */
+  int max = 0, n = 0, k;
+  facet_id f_id;
+  vertex_id v_id;
+
+  FOR_ALL_FACETS(f_id) 
+    max += web.dimension*(web.dimension+1);
+  if ( simplex_nbr_start ) myfree((char*)simplex_nbr_start);
+  if ( simplex_nbr_end ) myfree((char*)simplex_nbr_end);
+  if ( simplex_nbrs ) myfree((char*)simplex_nbrs);
+  simplex_nbr_start = (int*)mycalloc(count,sizeof(int));
+  simplex_nbr_end = (int*)mycalloc(count,sizeof(int));
+  simplex_nbrs = (vertex_id*)mycalloc(max+1,sizeof(vertex_id));
+
+  FOR_ALL_VERTICES(v_id)
+  { int ord = ordinal(v_id);
+    facet_id first_f;
+
+    simplex_nbr_start[ord] = simplex_nbr_end[ord] = n;
+    f_id = first_f = get_vertex_first_facet(v_id);
+    if ( !valid_id(f_id) ) continue;
+    seen[ord] = ord+1;  /* not its own neighbor */
+    do
+    { vertex_id *v = get_facet_vertices(f_id);
+      for ( k = 0 ; k <= web.dimension ; k++ )
+        if ( seen[ordinal(v[k])] != ord+1 )
+        { seen[ordinal(v[k])] = ord+1;
+          simplex_nbrs[n++] = v[k];
+        }
+      f_id = get_next_vertex_facet(v_id,f_id);
+    } while ( !equal_element(f_id,first_f) );
+    simplex_nbr_end[ord] = n;
+  }
+  temp_free((char*)seen);
+} // end find_simplex_neighbors()
 
 /***************************************************************
 *
@@ -1369,6 +1421,21 @@ void facet_knot_energy_fix_init(
   power = globals(exponent_param)->value.real/2; /* since rr already square */
   if ( fix_sums ) myfree((char*)fix_sums);
   fix_sums = (REAL *)mycalloc(web.skel[VERTEX].max_ord+1,sizeof(REAL));
+  if ( web.representation == SIMPLEX )
+  { find_simplex_neighbors();
+    FOR_ALL_VERTICES(v_id)
+    { int ordv = ordinal(v_id);
+      int n;
+      x = pair_coord(v_id);
+      for ( n = simplex_nbr_start[ordv] ; n < simplex_nbr_end[ordv] ; n++ )
+      { REAL *y = pair_coord(simplex_nbrs[n]);
+        for ( i = 0 ; i < SDIM ; i++ ) d[i] = x[i] - y[i];
+        rr = SDIM_dot(d,d);
+        fix_sums[ordv] += vertex_area_share(simplex_nbrs[n])/pow(rr,power);
+      }
+    }
+  }
+  else
   FOR_ALL_EDGES(e_id)
   { 
      REAL val;
@@ -1464,15 +1531,10 @@ REAL facet_knot_energy_fix_gradient(struct qinfo *v_info)
   for ( i = 0 ; i < SDIM ; i++ ) sum[i] = 0.0;
   /* go around all neighbor vertices */
   if ( web.representation == SIMPLEX )
-  { /* vertices have no lists of their edges */
-    FOR_ALL_EDGES(e_id)
-    { vertex_id tail = get_edge_tailv(e_id);
-      vertex_id head = get_edge_headv(e_id);
-      if ( equal_id(tail,v_info->id) )
-        add_fix_pair_gradient(x,head,sum);
-      else if ( equal_id(head,v_info->id) )
-        add_fix_pair_gradient(x,tail,sum);
-    }
+  { int ord = ordinal(v_info->id);
+    int n;
+    for ( n = simplex_nbr_start[ord] ; n < simplex_nbr_end[ord] ; n++ )
+      add_fix_pair_gradient(x,simplex_nbrs[n],sum);
   }
   else if ( valid_id(e_id = first_e = get_vertex_edge(v_info->id)) )
   do
