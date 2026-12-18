@@ -13,11 +13,6 @@ Every quantity method was checked in two ways: that its forces match the slope o
 energy, and that a surface has the same value on a torus as in ordinary space. The faults
 found that way are fixed. No other faults are known now.
 
-### Not checked, or not settled
-
-- The simplex model was checked on an octahedron in 3D and on a 3-dimensional surface in
-  4D, but not on a torus.
-
 ## Limitations, not bugs
 
 - **`-p` is often no faster, and can be slower, with the linear model.** The work per
@@ -114,6 +109,7 @@ found that way are fixed. No other faults are known now.
 | In soap films in the linear model, `hessian` and related commands ignored the tension of edges, so they moved the surface to a wrong place, with no message | `cacdaf8` |
 | The linear simplex model ignored a `metric`, `conformal_metric` or `klein_metric` until the surface was converted, with no message | `f651a20` |
 | With a `klein_metric`, the simplex model gave wrong areas for surfaces of more than two dimensions after converting. This is now refused with ERROR 6109 | `c5a4163` |
+| The simplex model with a torus or another symmetry group, which the manual rules out, was accepted. Facets that cross the edge of the cell were measured as if there were no torus (0.36 instead of 1 for a flat sheet), and `lagrange` crashed. This is now refused with ERROR 6121 | Refuse the simplex model with a torus or symmetry group |
 | In the simplex model, edges of more than two vertices lost their second vertex when the datafile was read, and were refined and dumped that way | `b9dd8a9` |
 | Simplex models with edges could not be converted to the Lagrange model. ERROR 1369 left them half converted | `88b4ea6` |
 | `edge_k_vector_integral` used the code for faces, so it crashed in models without faces, and elsewhere its values and forces were wrong. It had a Hessian only in the Lagrange model | `d14acb7` |

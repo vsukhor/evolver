@@ -1608,6 +1608,12 @@ define_exit:
        DATAFILE_ERROR);
   if ( normal_curvature_flag && (SDIM != 3) )
     kb_error(2052,"Normal_curvature only for dimension 3.\n",DATAFILE_ERROR);
+
+  /* wraps belong to edges, which simplices do not have */
+  if ( web.symmetry_flag && (web.representation == SIMPLEX) )
+    kb_error(6121,
+      "The simplex model cannot have a torus or symmetry group.\n",
+       DATAFILE_ERROR);
   
   /* set up gaussian quadrature */
   gauss_setup();

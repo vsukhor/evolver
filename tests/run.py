@@ -1460,6 +1460,27 @@ def simplex_square_curvature_case(exe, args=()):
     return r
 
 
+SIMPLEX_WRAPS = {
+    "torus": "simplex_representation\ntorus\n",
+    "torus_first": "torus\nsimplex_representation\n",
+    "torus_filled": "simplex_representation\ntorus_filled\n",
+    "torus_group": 'simplex_representation\nsymmetry_group "torus"\n',
+    "central_symmetry": 'simplex_representation\nsymmetry_group "central_symmetry"\n',
+}
+
+
+def simplex_wraps_case(exe, header, args=()):
+    """Simplices have no edges for wraps: areas ignored the torus and lagrange crashed."""
+    with tempfile.TemporaryDirectory(prefix="evmodel_") as tmp:
+        model = Path(tmp) / "simplex_wraps.fe"
+        model.write_text(SIMPLEX_TETRA.format("", "").replace(
+            "simplex_representation\n", header))
+        r = evolver(exe, model, "recalc\nlagrange 2\n", args)
+    yield "survives", r.ended or "ERROR 6121" in r.out, r.why()
+    yield "refused", "ERROR 6121" in r.out, r.out[-300:]
+    return r
+
+
 # Two separate surfaces of 3-simplices in four dimensions, with some of their edges.
 SIMPLEX_SOLIDS = """simplex_representation
 space_dimension 4
@@ -3179,6 +3200,11 @@ def recovery_cases():
     for name, args in (("builtin", ()), ("builtin_q", ("-q",))):
         yield (f"recovery/simplex_square_curvature_{name}",
                lambda exe, a=args: simplex_square_curvature_case(exe, a))
+    for name, header in SIMPLEX_WRAPS.items():
+        yield (f"recovery/simplex_wraps_{name}",
+               lambda exe, h=header: simplex_wraps_case(exe, h))
+    yield "recovery/simplex_wraps_threads", lambda exe: simplex_wraps_case(
+        exe, SIMPLEX_WRAPS["torus"], ("-p3",))
     yield "recovery/simplex_edges", simplex_edges_case
     yield "recovery/simplex_edges_lagrange", simplex_edges_lagrange_case
     for space in K_VECTOR_MODELS:
