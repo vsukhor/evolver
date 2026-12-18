@@ -10,10 +10,13 @@ FIXTURES = HERE / "fixtures"
 SAMPLES = ROOT / "fe"
 
 BASE_FLAGS = ["-std=gnu89", "-w", "-g", "-DLINUX", "-DPTHREADS"]
+# The linker turns "add errmsg@gottpoff(%rip),%rax" into an lea, which sets no flags, but gcc
+# tests the flags to see if the address is null. So ubsan may report a null errmsg, depending
+# on what ran before. With local-exec the linker has nothing to rewrite.
 VARIANTS = {  # name: (compile flags, link flags)
     "plain": (["-O2"], []),
     "asan": (["-O1", "-fno-omit-frame-pointer", "-fsanitize=address,undefined",
-              "-fsanitize-recover=all"], ["-fsanitize=address,undefined"]),
+              "-fsanitize-recover=all", "-ftls-model=local-exec"], ["-fsanitize=address,undefined"]),
     "tsan": (["-O1", "-fsanitize=thread"], ["-fsanitize=thread"]),
 }
 
