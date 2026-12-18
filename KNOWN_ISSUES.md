@@ -20,10 +20,6 @@ None of them gives a message unless it says so.
 
 ### Other methods
 
-- **`ackerman` gives no inertia.** Declared before the other energies, it has no forces to
-  move, so the surface moves as without it. Declared after them, it removes the forces but
-  never moves the velocity coordinates, so nothing moves. A vertex on a spring, which should
-  swing to -1, went 1, 0.21, 0.043 in the first case and stayed at 1 in the second.
 - **`bouzidi` is not implemented**: its value is 1 for every facet and its force is 0. The
   manual does not say so.
 - **The manual is inexact for some methods whose code is right.** For `gap_energy` it gives
@@ -31,6 +27,13 @@ None of them gives a message unless it says so.
   which parts of the energy each one keeps. For `simplex_vector_integral` on simplices of
   more than two dimensions, it does not say that the integrand is averaged over the
   vertices, which is exact only for linear integrands.
+
+### Motion
+
+- **`runge_kutta` does not do the Runge-Kutta method.** It calculates four stages, but moves
+  by the last one alone, since the combination is stored in the forces and the motion uses
+  the velocities. With `m 0.1`, a vertex that should go from 1 to 0.904837 goes to 0.909525,
+  about as far off as the 0.9 of an ordinary step.
 
 ### Not checked, or not settled
 
@@ -69,6 +72,9 @@ None of them gives a message unless it says so.
   around a torus.** Examples are `knot_energy`, `writhe` and `knot_thickness`. Their value is
   for the shape in ordinary space, and such a shape has none. The datafile is refused with
   ERROR 6115. With symmetry groups other than the torus, these methods ignore the wraps.
+- **`ackerman` needs a fixed scale**, as with `m 0.01`, since the scale is the time step. It
+  does not work with conjugate gradient or `runge_kutta`, and vertices on boundaries have no
+  inertia.
 - **`approximate_curvature` needs much smaller steps** than the default mode, as the
   manual explains. Let Evolver choose the scale; a fixed one such as `m 0.02` can make the
   surface blow up.
@@ -181,6 +187,7 @@ None of them gives a message unless it says so.
 | With `approximate_curvature`, vertices on boundaries moved by the wrong amount | `02643f2` |
 | In the simplex model, the forces of `facet_knot_energy`, `facet_knot_energy_fix` and `bi_surface` left out the change of areas, and those of `facet_knot_energy_fix` also the change of distances, so they did not match the energy | "Fix forces of the area-weighted pair methods for simplices" |
 | In the simplex model, the same methods gave each vertex a third of its facets in every dimension, so values for surfaces of three dimensions were 16/9 times too large. **Their values are now different** for surfaces of other than two dimensions | "Share simplex facets among all their vertices" |
+| `ackerman` gave no inertia: declared before the other energies it did nothing, and declared after them nothing moved. Now forces become accelerations wherever it is declared, also with constraints, fixed volumes and `-p`, and velocities are restored if a step fails | "Give vertices inertia with ackerman" |
 
 If you used `squared_gradient on`, or `G` in `hessian_menu`, on a surface with a fixed
 volume or quantity, repeat those runs. The same goes for `approximate_curvature` with

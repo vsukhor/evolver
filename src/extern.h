@@ -420,7 +420,8 @@ extern int lmc_mc_attr;  /* vertex mean curvature attribute used by laplacian_me
 extern int lmc_mobility_attr;  /* edge/facet mobility attribute used by laplacian_mean_curvature */
 extern int quarter_turn_var; /* for quarter_turn symmetry */
 extern int need_fe_reorder_flag; /* setting causes recalc to fe_reorder */
-extern int ackerman_flag;  /* whether doing phase space motion */
+extern int ackerman_flag;  /* whether vertices have velocity coordinates */
+extern REAL *ackerman_inertia; /* acceleration per force, or NULL */
 extern char pix_file_name[150]; /* for P 2 */
 extern int labelflag; /* whether ps doing labels */
 extern int gridflag;  /* whether ps doing gridlines */

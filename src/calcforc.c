@@ -281,6 +281,10 @@ void local_calc_force()
   edge_id e_id;
   int i;
 
+  /* calc_quant_grads() sets this again if there is still inertia */
+  if ( ackerman_inertia ) myfree((char*)ackerman_inertia);
+  ackerman_inertia = NULL;
+
   /* zero out vertex cumulative quantities */
   MFOR_ALL_VERTICES(v_id)
   { REAL *f = get_force(v_id);

@@ -245,7 +245,14 @@ Named method. Description: Not actually an energy, but a kludge to put
 inertia on vertices. Uses extra velocity coordinates to represent vertex in
 phase space. Invocation actually transfers computed forces from space
 coordinates to velocity coordinates, so forces become acceleration instead
-of velocity. 
+of velocity. The modulus of the quantity multiplies the acceleration, so it
+acts as one over the mass. The quantity may be applied to some vertices only;
+the others move as usual. Vertices on boundaries have no inertia. Use a fixed
+scale with the m command, as the scale is the time step, and do not use
+conjugate gradient or Runge-Kutta mode. There is no friction. The velocity is
+in the vertex attribute __x after the space coordinates, __x[4] to __x[6] in
+three dimensions. It starts as zero, also for vertices made by refining, and
+is not saved by the dump command.
 
 Element: vertex. 
 Parameters: none. 

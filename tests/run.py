@@ -1551,6 +1551,99 @@ def simplex_area_share_case(exe):
     return r
 
 
+INERTIA = "quantity inert energy method ackerman global\n"
+SPRING = "quantity spring energy method vertex_scalar_integral global\nscalar_integrand: (x^2+y^2+z^2)/2\n"
+
+
+def point_text(head, *points):
+    return ("string\nspace_dimension 3\n" + head + "vertices\n"
+            + "".join(f"{i} {p}\n" for i, p in enumerate(points, 1)))
+
+
+def inertia_spring_case(exe, head, after="", args=()):
+    """A vertex with inertia on a spring must follow cos(t), wherever ackerman is declared."""
+    with tempfile.TemporaryDirectory(prefix="evmodel_") as tmp:
+        model = Path(tmp) / "spring.fe"
+        model.write_text(point_text(head, "1 0 0"))
+        r = evolver(exe, model, f"quiet\n{after}m 0.001\n"
+                    'print_x := { printf "%.9g ",vertex[1].x }\nprintf "@@ST end "\n'
+                    '{ g 1000; print_x } 4\nprintf "\\n"\n', args)
+        end = [float(x) for x in re.findall(r"(?<![\w.])-?\d\.\d+(?= )", r.out.partition("@@ST end")[2])]
+    yield "survives", r.ended, r.why()
+    worst = max((abs(x - math.cos(t)) for t, x in enumerate(end, 1)), default=math.inf)
+    yield "follows", len(end) == 4 and worst < 2e-3, f"x is {end}"
+    return r
+
+
+def inertia_mass_case(exe):
+    """The modulus acts as one over the mass, and vertices without the quantity have no
+    inertia."""
+    with tempfile.TemporaryDirectory(prefix="evmodel_") as tmp:
+        model = Path(tmp) / "spring.fe"
+        model.write_text(point_text("quantity inert energy modulus 4 method ackerman\n" + SPRING,
+                                    "1 0 0 inert", "1 0 0"))
+        r = evolver(exe, model, "quiet\nm 0.001\ng 1000\n"
+                    'printf "@@ST end %.17g %.17g\\n",vertex[1].x,vertex[2].x\n')
+    yield "survives", r.ended, r.why()
+    end = r.state("end") or [9, 9]
+    yield "swings", abs(end[0] - math.cos(2)) < 3e-3, f"{end[0]} instead of cos(2)"
+    yield "decays", abs(end[1] - math.exp(-1)) < 1e-3, f"{end[1]} instead of exp(-1)"
+    return r
+
+
+def inertia_pendulum_case(exe):
+    """A pendulum let go level must swing to the other side in the right time."""
+    with tempfile.TemporaryDirectory(prefix="evmodel_") as tmp:
+        model = Path(tmp) / "pendulum.fe"
+        model.write_text(point_text(
+            "constraint 1\nformula: x^2+y^2+z^2 = 1\n" + INERTIA
+            + "quantity gr energy method vertex_scalar_integral global\nscalar_integrand: z\n",
+            "1 0 0 constraint 1"))
+        r = evolver(exe, model, "quiet\nm 0.001\n" + 'g 1854\nprintf "@@ST down %.9g %.9g\\n",'
+                    'vertex[1].z,vertex[1].__x[4]\ng 1854\nprintf "@@ST end %.9g %.9g\\n",'
+                    "vertex[1].x,vertex[1].z\n")
+    yield "survives", r.ended, r.why()
+    down, end = r.state("down") or [9, 9], r.state("end") or [9, 9]
+    yield "down", abs(down[0] + 1) < 1e-3 and abs(down[1] + math.sqrt(2)) < 5e-3, f"{down}"
+    yield "across", abs(end[0] + 1) < 1e-3 and abs(end[1]) < 2e-2, f"{end}"
+    return r
+
+
+def inertia_bubble_case(exe, setup="", args=()):
+    """A bubble with inertia must keep its volume and the sum of its energies, while it
+    trades one for the other."""
+    show = ("{ kk := 0; foreach vertex vv do kk += (vv.__x[4]^2+vv.__x[5]^2+vv.__x[6]^2)/2;"
+            ' printf "@@B %.12g %.12g %.12g\\n",total_energy,kk,body[1].volume; g 100 } 8\n')
+    r = evolver(exe, SAMPLES / "cube.fe", f"r 2\n{setup}quiet\nm 0.005\ng\n" + show, args,
+                prepend=INERTIA)
+    yield "survives", r.ended, r.why()
+    rows = [[float(x) for x in line.split()] for line in re.findall(r"@@B (.*)", r.out)]
+    yield "moves", len(rows) == 8 and max(k for _, k, _ in rows) > 0.5, f"{rows}"
+    worst = max((abs(e + k - 6) for e, k, _ in rows), default=math.inf)
+    yield "energy", worst < 0.02, f"the sum of the energies is off by {worst:.3g}"
+    worst = max((abs(v - 1) for *_, v in rows), default=math.inf)
+    yield "volume", worst < 1e-6, f"the volume is off by {worst:.3g}"
+    return r
+
+
+def inertia_restored_case(exe):
+    """When a step fails, the velocities must be restored with the positions."""
+    with tempfile.TemporaryDirectory(prefix="evmodel_") as tmp:
+        model = Path(tmp) / "spring.fe"
+        model.write_text(point_text(
+            INERTIA + SPRING + "parameter wall = 100\nquantity trap energy modulus 1e-12 method "
+            "vertex_scalar_integral global\nscalar_integrand: log(wall+x)\n", "1 0 0"))
+        show = 'printf "@@ST {} %.17g %.17g\\n",vertex[1].x,vertex[1].__x[4]\n'
+        r = evolver(exe, model, "quiet\nm 0.01\ng 50\n" + show.format("before")
+                    + "wall := -vertex[1].x+1e-9\ng\n" + show.format("after"))
+    yield "survives", r.ended, r.why()
+    yield "fails", "ERROR" in r.out or "WARNING" in r.out, "the step did not fail"
+    before = r.state("before") or [0, 0]
+    yield "usable", abs(before[1]) > 0.1, f"{before}"
+    yield "restored", *close(r.state("after"), before, 1e-12)
+    return r
+
+
 SIMPLEX_EDGES = """simplex_representation
 space_dimension 4
 surface_dimension 3
@@ -2949,6 +3042,15 @@ def recovery_cases():
             yield (f"recovery/simplex_forces/{method}_{name}",
                    lambda exe, a=(method, name.split("_")[0], *a): simplex_pairs_forces_case(exe, *a))
     yield "recovery/simplex_area_share", simplex_area_share_case
+    for name, a in {"first": (INERTIA + SPRING,), "last": (SPRING + INERTIA,),
+                    "threads": (SPRING + INERTIA, "", ("-p3",))}.items():
+        yield f"recovery/inertia/spring_{name}", lambda exe, a=a: inertia_spring_case(exe, *a)
+    yield "recovery/inertia/mass", inertia_mass_case
+    yield "recovery/inertia/pendulum", inertia_pendulum_case
+    for name, a in {"plain": (), "converted": ("convert_to_quantities\n",),
+                    "threads": ("", ("-p3",))}.items():
+        yield f"recovery/inertia/bubble_{name}", lambda exe, a=a: inertia_bubble_case(exe, *a)
+    yield "recovery/inertia/restored", inertia_restored_case
     for name, args in (("builtin", ()), ("builtin_q", ("-q",))):
         yield (f"recovery/simplex_square_curvature_{name}",
                lambda exe, a=args: simplex_square_curvature_case(exe, a))

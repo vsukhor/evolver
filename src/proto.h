@@ -507,6 +507,8 @@ REAL ** mat2d_setup (REAL**,REAL*,int,int);
 REAL *** mat3d_setup (REAL***,REAL*,int,int,int);
 REAL **** mat4d_setup (REAL****,REAL*,int,int,int,int);
 void zerohess (struct qinfo *);
+void ackerman_project (void);
+void ackerman_motion (void);
 void get_facet_normal (facet_id,REAL*);
 int get_toggle_value (int);
 void force_normalization(void);

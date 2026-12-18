@@ -218,6 +218,8 @@ void reset_web()
   new_vertex_id = new_edge_id = new_facet_id = new_body_id = 0;
   sqcurve_ignore_constr = 0;
   ackerman_flag = 0;
+  if ( ackerman_inertia ) myfree((char*)ackerman_inertia);
+  ackerman_inertia = NULL;
   ps_colorflag = -1;
   ps_cmykflag = 0;
   boundary_expr_flag = 0;

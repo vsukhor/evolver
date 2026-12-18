@@ -4599,6 +4599,9 @@ void ackerman_init(
   expand_attribute(VERTEX,V_FORCE_ATTR,&sdim2);
   expand_attribute(VERTEX,V_VELOCITY_ATTR,&sdim2);
   ackerman_flag = 1;
+
+  if ( (mode == METHOD_GRADIENT) && !ackerman_inertia )
+    ackerman_inertia = (REAL*)mycalloc(web.skel[VERTEX].max_ord+1,sizeof(REAL));
 } // end ackerman_init()
 
 /***********************************************************************
@@ -4616,24 +4619,131 @@ REAL ackerman_energy(struct qinfo *v_info)
 *
 * function: ackerman_forces()
 *  
-* purpose: forces in  phase space
+* purpose: mark vertex as having inertia. Its force becomes acceleration
+*          in ackerman_motion(), when all forces are known.
 */
 
 REAL ackerman_forces(struct qinfo *v_info)
-{ REAL *f = get_force(v_info->id);
-  REAL *x = get_coord(v_info->id);
-/*  REAL star = get_vertex_star(v_info->id); */
-  int i;
+{ struct method_instance *mi = METH_INSTANCE(v_info->method);
+  int j;
 
-  /* modify first order forces to second order */
-  for ( i = 0 ; i < SDIM ; i++ )
-    {
-      f[i+SDIM] = f[i];
-      f[i] = 0.0;
-      v_info->grad[0][i] = -x[i+SDIM];
-    }
+  for ( j = 0 ; j < MMAXQUANTS ; j++ )
+    if ( (mi->quants[j] >= 0) && (GEN_QUANT(mi->quants[j])->flags & Q_ENERGY) )
+      ackerman_inertia[ordinal(v_info->id)] = 
+                   mi->modulus*GEN_QUANT(mi->quants[j])->modulus;
   return 0.0;
 } // end ackerman_forces()
+
+/***********************************************************************
+*
+* function: ackerman_project()
+*
+* purpose: keep only the part of the velocity coordinates that is along 
+*          level set constraints and keeps fixed volumes and quantities.
+*          Call before calc_lagrange() for the forces, as this one sets 
+*          pressures also.
+*/
+
+void ackerman_project()
+{ vertex_id v_id;
+  int i,j;
+  REAL optv[MAXOPTPARAM];
+
+  if ( !ackerman_inertia ) return;
+
+  FOR_ALL_VERTICES(v_id)
+  { REAL *x = get_coord(v_id);
+    ATTR attr = get_vattr(v_id);
+
+    if ( (attr & (FIXED|BOUNDARY)) || (ackerman_inertia[ordinal(v_id)] == 0.0) )
+    { for ( i = 0 ; i < SDIM ; i++ ) x[i+SDIM] = 0.0;
+      continue;
+    }
+    if ( attr & CONSTRAINT )
+    { conmap_t *conmap = get_v_constraint_map(v_id);
+      struct constraint *con[MAXCONHIT];
+      REAL perp[MAXCOORD];
+      int oncount = 0;
+
+      for ( j = 1 ; j <= (int)conmap[0] ; j++ )
+        if ( (conmap[j] & CON_HIT_BIT) && (oncount < SDIM) )
+          con[oncount++] = get_constraint(conmap[j]);
+      if ( oncount )
+      { constr_proj(TANGPROJ,oncount,con,x,x+SDIM,perp,NULL,NO_DETECT,v_id);
+        for ( i = 0 ; i < SDIM ; i++ ) x[i+SDIM] -= perp[i];
+      }
+    }
+  }
+
+  if ( !fixed_constraint_flag || approx_curve_flag ) return;
+
+  /* find multipliers for the velocity coordinates in place of the forces */
+  FOR_ALL_VERTICES(v_id)
+  { REAL *x = get_coord(v_id);
+    REAL *velocity = get_velocity(v_id);
+    for ( i = 0 ; i < SDIM ; i++ )
+    { velocity[i+SDIM] = velocity[i];  /* save */
+      velocity[i] = x[i+SDIM];
+    }
+  }
+  for ( i = 0 ; i < optparamcount ; i++ )
+  { optv[i] = optparam[i].velocity;
+    optparam[i].velocity = 0.0;
+  }
+  calc_lagrange();
+  FOR_ALL_VERTICES(v_id)
+  { REAL *x = get_coord(v_id);
+    REAL *velocity = get_velocity(v_id);
+    volgrad *vgptr;
+
+    for ( i = 0 ; i < SDIM ; i++ ) velocity[i] = velocity[i+SDIM];
+    if ( (get_vattr(v_id) & (FIXED|BOUNDARY)) 
+                || (ackerman_inertia[ordinal(v_id)] == 0.0) ) continue;
+    for ( vgptr = get_vertex_vgrad(v_id) ; vgptr ; vgptr = vgptr->chain )
+      if ( (vgptr->fixnum >= 0) && (vgptr->fixnum < fixed_constraint_flag) )
+        for ( i = 0 ; i < SDIM ; i++ )
+          x[i+SDIM] -= vpressures[vgptr->fixnum]*vgptr->velocity[i];
+  }
+  for ( i = 0 ; i < optparamcount ; i++ ) optparam[i].velocity = optv[i];
+
+  /* to be calculated again for the forces */
+  temp_free((char*)vpressures);  vpressures = NULL;
+  temp_free((char*)rightside);  rightside = NULL;
+  if ( !sparse_constraints_flag )
+  { free_matrix(rleftside);
+    rleftside = NULL;
+  }
+} // end ackerman_project()
+
+/***********************************************************************
+*
+* function: ackerman_motion()
+*
+* purpose: turn velocities from forces into accelerations, and move 
+*          coordinates by the velocity coordinates. Vertices without 
+*          inertia keep the usual velocity.
+*/
+
+void ackerman_motion()
+{ vertex_id v_id;
+  int i;
+
+  if ( !ackerman_flag ) return;
+  FOR_ALL_VERTICES(v_id)
+  { REAL *x = get_coord(v_id);
+    REAL *velocity = get_velocity(v_id);
+    REAL inertia = ackerman_inertia ? ackerman_inertia[ordinal(v_id)] : 0.0;
+
+    if ( (get_vattr(v_id) & (FIXED|BOUNDARY)) || (inertia == 0.0) )
+    { for ( i = 0 ; i < SDIM ; i++ ) velocity[i+SDIM] = 0.0;
+      continue;
+    }
+    for ( i = 0 ; i < SDIM ; i++ )
+    { velocity[i+SDIM] = inertia*velocity[i];
+      velocity[i] = x[i+SDIM];
+    }
+  }
+} // end ackerman_motion()
 
 /************************************************************************
 *

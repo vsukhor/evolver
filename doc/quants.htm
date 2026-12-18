@@ -3091,7 +3091,24 @@ kludge to put inertia on vertices.
 Uses extra velocity coordinates to represent vertex in phase space.
 Invocation actually transfers computed forces from space coordinates
 to velocity coordinates, so forces become acceleration instead of
-velocity.
+velocity. Whatever the velocity of a vertex would be without this method,
+including the effect of constraints, fixed volumes and area normalization,
+becomes its acceleration.
+<p>
+The modulus of the quantity multiplies the acceleration, so it acts as one over 
+the mass. The quantity may be applied to some vertices only; the others move as
+usual. Vertices on boundaries have no inertia. The order of the quantities in the 
+datafile does not matter.
+<p>
+Use a fixed scale with the <a href="single.htm#m">m</a> command, as the scale is the 
+time step; seeking the scale of least energy makes no sense with inertia. Do not use 
+conjugate gradient or Runge-Kutta mode. There is no friction, so the surface 
+oscillates around a minimum, and the sum of its energy and the kinetic energy
+stays about constant if the scale is small enough. 
+<p>
+The velocity is in the vertex attribute __x after the space coordinates, so in three
+dimensions it is __x[4], __x[5] and __x[6]. It starts as zero, also for vertices
+made by refining, and is not saved by the dump command.
 <br>Element: vertex.
 <br>Parameters: none.
 <br>Models: any.

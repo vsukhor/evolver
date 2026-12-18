@@ -470,7 +470,9 @@ int mobility_flag; /* whether mobility in effect */
 struct expnode mobility_tensor[MAXCOORD][MAXCOORD];
 int mobility_tensor_flag; /* whether tensor mobility in effect */
 int check_pinning_flag;  /* for vertices changing constraints */
-int ackerman_flag;  /* whether doing phase space motion */
+int ackerman_flag;  /* whether vertices have velocity coordinates */
+REAL *ackerman_inertia; /* acceleration per force for vertices with inertia, by
+                           ordinal, else 0; NULL if not doing phase space motion */
 int one_sided_present; /* whether any one-sided constraints exist */
 int one_sided_lagrange_attr;
 int raw_velocity_attr; /* for use by one-sided constraints */

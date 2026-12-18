@@ -350,10 +350,11 @@ void calc_all_grads(
   /*one_sided_adjust(mode);*/ /* modify forces and grads on one-sided constraints */
 
   if ( mode & CALC_FORCE )
-  { calc_lagrange();     /* calculate Lagrange multipliers */
+  { ackerman_project();  /* velocity coordinates, if there is inertia */
+    calc_lagrange();     /* calculate Lagrange multipliers */
     lagrange_adjust();   /* adjust forces using Lagrange multipliers */
     pressure_set_flag = 1;
-
+    ackerman_motion();   /* forces to accelerations, if there is inertia */
   }
 } /* end calc_all_grads() */
  
@@ -619,7 +620,6 @@ void local_move_vertices(
   REAL *x;
   int i;
   vertex_id v_id;
-  int dim = ackerman_flag ? 2*SDIM : SDIM;
 
   if ( optparamcount > 0 )
   { for ( i = 0 ; i < optparamcount ; i++ )
@@ -655,7 +655,12 @@ void local_move_vertices(
     }
     else
     {
-      for ( i = 0 ; i < dim ; i++ )
+      if ( ackerman_flag )  /* new velocity moves vertex, for stability */
+        for ( i = SDIM ; i < 2*SDIM ; i++ )
+        { x[i] += scale*velocity[i];
+          x[i-SDIM] += scale*scale*velocity[i];
+        }
+      for ( i = 0 ; i < SDIM ; i++ )
         x[i] += scale*velocity[i];
     }
   }
@@ -673,7 +678,6 @@ void local_move_vertices(
 
 void thread_move_vertices()
 { int i; 
-  int dim = ackerman_flag ? 2*SDIM : SDIM;
   
   THREAD_FOR_ALL_NEW(VERTEX,  /* following block is macro argument */
   { vertex_id v_id = *idptr;
@@ -694,7 +698,12 @@ void thread_move_vertices()
     }
     else
     {
-      for ( i = 0 ; i < dim ; i++ )
+      if ( ackerman_flag )  /* new velocity moves vertex, for stability */
+        for ( i = SDIM ; i < 2*SDIM ; i++ )
+        { x[i] += thread_scale*velocity[i];
+          x[i-SDIM] += thread_scale*thread_scale*velocity[i];
+        }
+      for ( i = 0 ; i < SDIM ; i++ )
         x[i] += thread_scale*velocity[i];
     }
   }
@@ -833,6 +842,9 @@ void thread_project_all(int mode2)
 #endif
 /* THREADS */
 
+/* coordinates to save, with velocity coordinates if vertices have them */
+#define COORD_SLOTS (ackerman_flag ? 2*SDIM : SDIM)
+
 /*************************************************************************
 *
 * Function: save_coords()
@@ -888,7 +900,7 @@ void local_save_coords(
                                            sizeof(REAL)*web.maxparam);
       else
         memcpy((char *)(saver->coord+loc_ordinal(v_id)),(char *)get_coord(v_id),
-                                           sizeof(REAL)*SDIM);
+                                           sizeof(REAL)*COORD_SLOTS);
     }
 
   }
@@ -900,7 +912,7 @@ void local_save_coords(
                                            sizeof(REAL)*web.maxparam);
       else
         memcpy((char *)(get_oldcoord(v_id)),(char *)get_coord(v_id),
-                                           sizeof(REAL)*SDIM);
+                                           sizeof(REAL)*COORD_SLOTS);
     }
 
   }
@@ -1042,10 +1054,10 @@ void restore_vertex(
   else
   { if ( mode == SAVE_SEPARATE )
       memcpy((char *)get_coord(v_id),(char *)(saver->coord+loc_ordinal(v_id)),
-                                                         sizeof(REAL)*SDIM);
+                                                         sizeof(REAL)*COORD_SLOTS);
     else
       memcpy((char *)get_coord(v_id),(char *)(get_oldcoord(v_id)),
-                                                         sizeof(REAL)*SDIM);
+                                                         sizeof(REAL)*COORD_SLOTS);
   }
 } /* end restore_vertex() */
 
