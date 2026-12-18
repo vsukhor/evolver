@@ -1585,83 +1585,92 @@ void cg_restart()
 
 /*********************************************************************
 *
+*  function: runge_kutta_restore()
+*
+*  purpose: go back to the start of the step. Gradients of fixed volumes
+*           and quantities and normals are made again, so every stage is 
+*           projected in the same way, which the order of the method needs.
+*
+*/
+
+static void runge_kutta_restore()
+{
+  restore_coords(&saved,SAVE_IN_ATTR);
+  if ( normal_motion_flag ) begin_normal_motion();
+  if ( fixed_constraint_flag )
+  { calc_all_grads(CALC_VOLGRADS);
+    calc_leftside();
+  }
+  volgrads_changed_flag = 0;
+} /* end runge_kutta_restore() */
+
+/*********************************************************************
+*
 *  function: runge_kutta()
 *
 *  purpose: do runge-kutta method for calculating motion.
 *              Assumes first force evaluation already done.
 *              and vertices saved.  Calculates final motion,
 *              but does not actually do it, rather saves in 
-*              vertex force array, so that final move can
-*              be done in regular flow of control.
+*              vertex velocity array, so that final move can
+*              be done in regular flow of control. Forces are 
+*              left as they were at the start.
 *
 */
 
 void runge_kutta()
 {
-  REAL **k1,**k2,**k3, **k4;  /* saved motions */
-  int i;
+  static REAL step[4] = {0.0,0.5,0.5,1.0};   /* to points of stages */
+  static REAL weight[4] = {1/6.0,1/3.0,1/3.0,1/6.0};
+  REAL scale = web.scale_scale*web.scale;  /* as for the final move */
+  REAL (*start_force)[MAXCOORD];
+  REAL (*motion)[MAXCOORD];  /* weighted sum of velocities */
+  REAL start_grad[MAXOPTPARAM],param_motion[MAXOPTPARAM];
+  int i,stage;
   vertex_id v_id;
 
-  k1 = dmatrix(0,web.skel[VERTEX].max_ord,0,SDIM-1);
-  k2 = dmatrix(0,web.skel[VERTEX].max_ord,0,SDIM-1);
-  k3 = dmatrix(0,web.skel[VERTEX].max_ord,0,SDIM-1);
-  k4 = dmatrix(0,web.skel[VERTEX].max_ord,0,SDIM-1);
-
-  /* save first motion */
+  /* temporary, so freed in case of error */
+  start_force = (REAL(*)[MAXCOORD])temp_calloc(web.skel[VERTEX].max_ord+1,
+                                                  sizeof(REAL)*MAXCOORD);
+  motion = (REAL(*)[MAXCOORD])temp_calloc(web.skel[VERTEX].max_ord+1,
+                                                  sizeof(REAL)*MAXCOORD);
   FOR_ALL_VERTICES(v_id)
-     { int k = loc_ordinal(v_id);
-        REAL *f = get_force(v_id);
-        for ( i = 0 ; i < SDIM ; i++ ) k1[k][i] = f[i];
-     }
-
-  /* second motion */
-  web.scale /= 2;
-  move_vertices(ACTUAL_MOVE,web.scale);
-  calc_all_grads(CALC_FORCE|CALC_VOLGRADS);
-  volume_restore(1.0,ACTUAL_MOVE);
-  FOR_ALL_VERTICES(v_id)
-     { int k = loc_ordinal(v_id);
-        REAL *f = get_force(v_id);
-        for ( i = 0 ; i < SDIM ; i++ ) k2[k][i] = f[i];
-     }
-
-  /* third motion */
-  restore_coords(&saved,SAVE_IN_ATTR);
-  move_vertices(ACTUAL_MOVE,web.scale);
-  calc_all_grads(CALC_FORCE|CALC_VOLGRADS);
-  volume_restore(1.0,ACTUAL_MOVE);
-  FOR_ALL_VERTICES(v_id)
-  { int k = loc_ordinal(v_id);
-    REAL *f = get_force(v_id);
-    for ( i = 0 ; i < SDIM ; i++ ) k3[k][i] = f[i];
+    memcpy((char*)start_force[loc_ordinal(v_id)],(char*)get_force(v_id),
+                                                  SDIM*sizeof(REAL));
+  for ( i = 0 ; i < optparamcount ; i++ )
+  { start_grad[i] = optparam[i].grad;
+    param_motion[i] = 0.0;
   }
 
-  /* fourth motion */
-  restore_coords(&saved,SAVE_IN_ATTR);
-  web.scale *= 2;
-  move_vertices(ACTUAL_MOVE,web.scale);
-  calc_all_grads(CALC_FORCE|CALC_VOLGRADS);
-  volume_restore(1.0,ACTUAL_MOVE);
-
-  FOR_ALL_VERTICES(v_id)
-  { int k = loc_ordinal(v_id);
-    REAL *f = get_force(v_id);
-    for ( i = 0 ; i < SDIM ; i++ ) k4[k][i] = f[i];
+  for ( stage = 0 ; stage < 4 ; stage++ )
+  { if ( stage > 0 )
+    { /* move from start by velocity of last stage */
+      if ( stage > 1 ) runge_kutta_restore();
+      move_vertices(ACTUAL_MOVE,step[stage]*scale);
+      if ( normal_motion_flag ) begin_normal_motion();
+      calc_all_grads(CALC_FORCE|CALC_VOLGRADS);
+    }
+    FOR_ALL_VERTICES(v_id)
+    { REAL *sum = motion[loc_ordinal(v_id)];
+      REAL *velocity = get_velocity(v_id);
+      for ( i = 0 ; i < SDIM ; i++ ) sum[i] += weight[stage]*velocity[i];
+    }
+    for ( i = 0 ; i < optparamcount ; i++ )
+      param_motion[i] += weight[stage]*optparam[i].velocity;
   }
 
-  /* runge-kutta combination */
+  runge_kutta_restore();
   FOR_ALL_VERTICES(v_id)
-     { int k = loc_ordinal(v_id);
-        REAL *f = get_force(v_id);
-        for ( i = 0 ; i < SDIM ; i++ )
-          f[i] = (k1[k][i] + 2*k2[k][i] + 2*k3[k][i] + k4[k][i])/6;
-     }
-  restore_coords(&saved,SAVE_IN_ATTR);
-
-  free_matrix(k1);
-  free_matrix(k2);
-  free_matrix(k3);
-  free_matrix(k4);
+  { int k = loc_ordinal(v_id);
+    memcpy((char*)get_force(v_id),(char*)start_force[k],SDIM*sizeof(REAL));
+    memcpy((char*)get_velocity(v_id),(char*)motion[k],SDIM*sizeof(REAL));
+  }
+  for ( i = 0 ; i < optparamcount ; i++ )
+  { optparam[i].grad = start_grad[i];
+    optparam[i].velocity = param_motion[i];
+  }
+  temp_free((char*)start_force);
+  temp_free((char*)motion);
 } /* end runge_kutta() */
 
 /************************************************************************

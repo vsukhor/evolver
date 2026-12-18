@@ -1057,8 +1057,12 @@ object in the graphics display.  Default OFF.
 <a   id="runge_kutta"></a><h2 class="keyword">RUNGE_KUTTA</h2>
 
 Evolver <a href="#toggle-commands">toggle command</a>.
-Use Runge-Kutta method in a <a href="single.htm#g">g</a> iteration step
- (fixed <a href="iterate.htm#scale-factor">scale factor</a> only).
+Use the fourth-order Runge-Kutta method in a <a href="single.htm#g">g</a> iteration step
+ (fixed <a href="iterate.htm#scale-factor">scale factor</a> only). The forces are 
+calculated four times in each step, and the error over a given time goes down as 
+the fourth power of the scale factor, so this is for following the motion
+accurately. It does not make much larger steps stable. Do not use it with
+conjugate gradient.
 
 <hr>
 <a   id="self_similar"></a><h2 class="keyword">SELF_SIMILAR</h2>

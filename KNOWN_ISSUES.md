@@ -11,14 +11,7 @@ were not affected.
 
 Every quantity method was checked in two ways: that its forces match the slope of its
 energy, and that a surface has the same value on a torus as in ordinary space. The faults
-found that way are fixed. The one below was found later, and gives no message.
-
-### Motion
-
-- **`runge_kutta` does not do the Runge-Kutta method.** It calculates four stages, but moves
-  by the last one alone, since the combination is stored in the forces and the motion uses
-  the velocities. With `m 0.1`, a vertex that should go from 1 to 0.904837 goes to 0.909525,
-  about as far off as the 0.9 of an ordinary step.
+found that way are fixed. No other faults are known now.
 
 ### Not checked, or not settled
 
@@ -178,6 +171,7 @@ found that way are fixed. The one below was found later, and gives no message.
 | In the simplex model, the same methods gave each vertex a third of its facets in every dimension, so values for surfaces of three dimensions were 16/9 times too large. **Their values are now different** for surfaces of other than two dimensions | `b32713f` |
 | `ackerman` gave no inertia: declared before the other energies it did nothing, and declared after them nothing moved. Now forces become accelerations wherever it is declared, also with constraints, fixed volumes and `-p`, and velocities are restored if a step fails | `a3af752` |
 | `bouzidi`, which is not in the manual, was only a framework that gave 1 for every facet and no force. It is now refused with ERROR 6120 | `881044d` |
+| `runge_kutta` moved by the last of its four stages alone, so it was no more accurate than ordinary steps (0.909525 instead of 0.904837 on a test vertex). Optimizing parameters and `scale_scale` were not taken into account, and an error during a step left the scale at half. It is now of fourth order, also with constraints, boundaries, fixed volumes and `normal_motion`. **Motions with it are now different** | "Make runge_kutta a fourth-order method" |
 
 If you used `squared_gradient on`, or `G` in `hessian_menu`, on a surface with a fixed
 volume or quantity, repeat those runs. The same goes for `approximate_curvature` with

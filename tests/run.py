@@ -1644,6 +1644,83 @@ def inertia_restored_case(exe):
     return r
 
 
+# Motions that runge_kutta must follow to fourth order: (datafile text or sample, setup,
+# time, text to prepend, arguments).
+POINT_ENERGY = "quantity en energy method vertex_scalar_integral global\nscalar_integrand: "
+RK_MOTIONS = {
+    "constraint": (point_text("constraint 1\nformula: x^2+y^2+z^2 = 1\n" + POINT_ENERGY
+                              + "z+x*y\n", "1 0 0 constraint 1"), "", 0.8),
+    "boundary": (point_text("boundary 1 parameters 2\nx1: cos(p1)*cos(p2)\nx2: sin(p1)*cos(p2)\n"
+                            "x3: sin(p2)\n" + POINT_ENERGY + "z+x*y\n", "0.3 0.2 boundary 1"), "", 0.8),
+    "parameter": (point_text("optimizing_parameter pp = 1\n" + POINT_ENERGY
+                             + "(x-pp)^2+pp^4/4+y^2*pp\n", "2 1 0"), "", 0.8),
+    "quantity": (point_text("quantity fq fixed = 2.5 method vertex_scalar_integral global\n"
+                            "scalar_integrand: x^2+y^4+z^2\n" + POINT_ENERGY + "z+x*y\n",
+                            "1 1 0.70710678118654752"), "", 0.8),
+    "volume": ("cube.fe", "r 2\n", 0.08),
+    "volume_threads": ("cube.fe", "r 2\n", 0.08, "", ("-p3",)),
+    "normal_motion": ("cube.fe", "r 2\nnormal_motion on\n", 0.08),
+    "scale_scale": ("cube.fe", "r 2\nscale_scale := 0.5\n", 0.08),
+    "approx_curvature": ("cube.fe", "r 2\n", 0.004, APPROX_CURVATURE),
+    "squared_gradient": ("cube.fe", "r\nhessian_normal off\nsquared_gradient on\nrecalc\n", 0.008),
+}
+
+
+def runge_kutta_order_case(exe, source, setup, time, prepend="", args=()):
+    """Steps of half the size must come about 16 times closer, whatever guides the motion."""
+    ends = []
+    with tempfile.TemporaryDirectory(prefix="evmodel_") as tmp:
+        model = SAMPLES / source
+        if "\n" in source:
+            model = Path(tmp) / "point.fe"
+            model.write_text(source)
+        for n in (4, 8, 16):
+            r = evolver(exe, model, f"{setup}runge_kutta on\nm {time/n:.17g}\ng {n}\n"
+                        'printf "@@ST end "\nforeach vertex vv do printf "%.17g %.17g %.17g ",'
+                        'vv.x,vv.y,vv.z\nprintf "\\n"\n', args, prepend=prepend)
+            yield "survives", r.ended and "ERROR" not in r.out, r.why()
+            numbers = r.out.partition("@@ST end")[2].replace("Enter command:", " ")
+            ends.append([float(x) for x in re.findall(r"(?<!\S)-?\d[\d.e+-]*(?= )", numbers)])
+    yield "usable", len(ends[0]) >= 3 and len({len(e) for e in ends}) == 1, f"{ends}"[:200]
+    far, near = (max(abs(a - b) for a, b in zip(ends[i], ends[i + 1])) for i in (0, 1))
+    yield "order", 0 < near < far/10, f"steps change the end by {far:.3g}, then {near:.3g}"
+    return r
+
+
+def runge_kutta_step_case(exe):
+    """On a spring, one step must be the fourth-order series of exp(-t), with the force and
+    the estimated change left as they were at the start, as after an ordinary step."""
+    with tempfile.TemporaryDirectory(prefix="evmodel_") as tmp:
+        model = Path(tmp) / "spring.fe"
+        model.write_text(point_text(SPRING, "1 0 0"))
+        r = evolver(exe, model, "runge_kutta on\nm 0.1\ng\n"
+                    'printf "@@ST end %.17g %.17g\\n",vertex[1].x,vertex[1].v_force[1]\n')
+    yield "survives", r.ended, r.why()
+    end = r.state("end") or [0, 0]
+    yield "step", *close(end[:1], [1 - 0.1 + 0.1**2/2 - 0.1**3/6 + 0.1**4/24], 1e-12)
+    yield "force", *close(end[1:], [-1.0], 1e-12)
+    return r
+
+
+def runge_kutta_restored_case(exe):
+    """An error in the middle of a step must restore the surface and keep the scale."""
+    with tempfile.TemporaryDirectory(prefix="evmodel_") as tmp:
+        model = Path(tmp) / "spring.fe"
+        model.write_text(point_text(
+            SPRING + "parameter wall = 100\nquantity trap energy modulus 1e-12 method "
+            "vertex_scalar_integral global\nscalar_integrand: log(wall+x)\n", "1 0 0"))
+        show = 'printf "@@ST {} %.17g %.17g\\n",vertex[1].x,scale\n'
+        r = evolver(exe, model, "runge_kutta on\nm 0.1\ng\n" + show.format("before")
+                    + "wall := -vertex[1].x+1e-9\ng\n" + show.format("after")
+                    + "wall := 100\ng\n" + show.format("later"))
+    yield "survives", r.ended, r.why()
+    yield "fails", "ERROR" in r.out, "the step did not fail"
+    before, later = r.state("before") or [0, 0], r.state("later") or [9, 9]
+    yield "restored", *close(r.state("after"), before, 1e-12)
+    yield "later_g_works", later[0] < before[0] and later[1] == before[1], f"{before} to {later}"
+    return r
+
+
 def bouzidi_refused_case(exe):
     """bouzidi was only a framework that gave 1 for every facet, which must be said."""
     r = evolver(exe, SAMPLES / "cube.fe", "recalc\n",
@@ -3060,6 +3137,10 @@ def recovery_cases():
                     "threads": ("", ("-p3",))}.items():
         yield f"recovery/inertia/bubble_{name}", lambda exe, a=a: inertia_bubble_case(exe, *a)
     yield "recovery/inertia/restored", inertia_restored_case
+    yield "recovery/runge_kutta/step", runge_kutta_step_case
+    for name, a in RK_MOTIONS.items():
+        yield f"recovery/runge_kutta/{name}", lambda exe, a=a: runge_kutta_order_case(exe, *a)
+    yield "recovery/runge_kutta/restored", runge_kutta_restored_case
     yield "recovery/bouzidi_refused", bouzidi_refused_case
     for name, args in (("builtin", ()), ("builtin_q", ("-q",))):
         yield (f"recovery/simplex_square_curvature_{name}",

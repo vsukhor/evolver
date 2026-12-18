@@ -13271,8 +13271,11 @@ symmetry groups rotate and flip_rotate.
 
 <------------------------------ runge_kutta ------------------------------->
 
-Evolver toggle command. Use Runge-Kutta method in a g iteration step
-(fixed scale factor only).
+Evolver toggle command. Use the fourth-order Runge-Kutta method in a g
+iteration step (fixed scale factor only). The forces are calculated four times
+in each step, and the error over a given time goes down as the fourth power of
+the scale factor, so this is for following the motion accurately. It does not
+make much larger steps stable. Do not use it with conjugate gradient.
 
 <----------------------------------- s ------------------------------------>
 
