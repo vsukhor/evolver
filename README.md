@@ -1,0 +1,119 @@
+# Surface Evolver 2.70a, corrected
+
+This is a corrected copy of Ken Brakke's Surface Evolver. It is not an official release.
+
+## The original program
+
+The Surface Evolver is an interactive program for studying surfaces shaped by surface tension
+and other energies, subject to constraints such as fixed volumes, walls and contact angles. You
+describe a starting surface in a text datafile, and Evolver moves it toward minimal energy.
+It has been used for soap films and foams, capillary surfaces, solder joints, grain growth and
+cell membranes.
+
+It was written by Kenneth A. Brakke of Susquehanna University.
+
+- **Home page:** <https://kenbrakke.com/evolver/evolver.html>
+- **Original source (2.70):** [evolver-2.70.tar.gz](https://kenbrakke.com/evolver/downloads/evolver-2.70.tar.gz)
+- **Manual:** [doc/evolver.htm](doc/evolver.htm) is the HTML version, with corrections.
+  [manual270.pdf](manual270.pdf) is the original PDF.
+
+This copy started from version 2.70a, dated August 27, 2013, which is the first commit of this
+repository.
+
+## What is different here
+
+The datafile format and the commands are the same. The changes are corrections, not new
+features. [KNOWN_ISSUES.md](KNOWN_ISSUES.md) lists every one with its commit, and the
+limitations that remain.
+
+### Results that were wrong
+
+- **Threads (`-p`).** Runs with `-p` could give wrong energies, forces and Hessian steps without
+  any message, often differing from run to run. They now agree with serial runs, apart from
+  rounding. **Repeat any results you computed with `-p` in the original.**
+- **Forces that did not match the energy**, in many knot and curvature energies. Every quantity
+  method was checked against the slope of its energy.
+- **Surfaces on a torus.** Knot energies and other methods that compare pairs of elements were
+  wrong where the surface crosses the edge of the cell.
+- **Conversions.** `convert_to_quantities`, and changing between the linear, quadratic and
+  Lagrange models, could change or lose parts of the energy, such as edge tensions and
+  lengths measured with a metric.
+- **The simplex model** had wrong forces, lost parts of the energy and crashed in several places.
+- **Motion modes.** Squared gradient mode ignored fixed volumes, `runge_kutta` was no more
+  accurate than ordinary steps, and `ackerman` gave no inertia.
+
+### Values that are deliberately different
+
+These methods were wrong by a constant factor or in their weighting, so their values do not
+compare directly with those of the original:
+
+| Method | Change |
+|---|---|
+| `uniform_knot_energy`, `insulating_knot_energy` | 4 times smaller |
+| `knot_thickness_p`, `knot_thickness_p2` | 2 and 4 times smaller; `knot_thickness_p2` also differs at branches |
+| `knot_thickness2` | different for curves with branches |
+| `facet_knot_energy` | different weighting |
+| `facet_knot_energy_fix`, `bi_surface` | 9 times smaller; a different factor for simplex surfaces of other than two dimensions |
+| Built-in curvature energy with `h_zero` | slightly different at vertices on constraints |
+
+### Errors instead of wrong answers
+
+Some combinations never worked, but gave a number, crashed or hung. They now stop with an error
+message. Examples are knot energies in the quadratic model, `writhe` in the plane, and
+curvature methods in the simplex model. A datafile that loaded in the original may be refused
+for this reason.
+
+### Stability
+
+- An error in the middle of `g`, `j` or `hessian` restores the surface instead of leaving it
+  half moved.
+- Many crashes, hangs and buffer overflows are fixed, including a crash in `help`.
+
+### Building and testing
+
+- A CMake build, which works with current gcc.
+- Regression tests in [tests/](tests/README.md), also run with memory and thread checkers.
+
+Only Linux has been tested. The Windows version of the threading code has not been built since it
+was changed.
+
+## Building
+
+You need CMake 3.21 or later, gcc, and the development files of OpenGL, GLU and GLUT (freeglut).
+
+    cmake -S . -B build
+    cmake --build build
+
+The program is `bin/evolver`. To try it from this directory:
+
+    export EVOLVERPATH=$PWD/fe:$PWD/doc
+    bin/evolver cube.fe
+
+At the prompt, `g 10` takes ten steps, `r` refines the surface, `s` shows it and `q` quits.
+After `s`, the prompt takes graphics commands until you enter `q`.
+
+### With the original Makefile
+
+[src/Makefile](src/Makefile) is the unchanged Makefile of the original 2.70 archive. Either edit it
+for your system, as [README.unix.txt](README.unix.txt) explains, or give the settings on the
+command line. For Linux:
+
+    cd src
+    make CC="gcc -O3 -std=gnu90" CFLAGS="-DLINUX -DOOGL -DPTHREADS" \
+         GRAPH=glutgraph.o GRAPHLIB="-lGL -lGLU -lglut -lpthread"
+
+This makes `src/evolver`. Current gcc needs `-std=gnu90`, also if you edit the Makefile. Do not
+use `make -j` for the first build, since the Makefile deletes old object files while it runs. The
+message `[[: not found` is harmless.
+
+### Tests
+
+To run the tests (Python 3.9 or later):
+
+    python3 tests/run.py
+
+## Credits and terms
+
+The Surface Evolver is the work of Ken Brakke; please credit the original.
+This repository contains no license file. The sources include some code by other authors, with
+its own notices.
