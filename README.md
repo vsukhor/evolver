@@ -1,14 +1,13 @@
-# Surface Evolver 2.70a, corrected
+# Surface Evolver 2.70a, patched
 
-This is a corrected copy of Ken Brakke's Surface Evolver. It is not an official release.
+This is a patched copy of Ken Brakke's Surface Evolver. It is not an official release.
 
 ## The original program
 
 The Surface Evolver is an interactive program for studying surfaces shaped by surface tension
 and other energies, subject to constraints such as fixed volumes, walls and contact angles. You
 describe a starting surface in a text datafile, and Evolver moves it toward minimal energy.
-It has been used for soap films and foams, capillary surfaces, solder joints, grain growth and
-cell membranes.
+This masterpiece of coding cited in numerous publications has been very useful for studying soap films and foams, capillary surfaces, solder joints, grain growth and cell membranes.
 
 It was written by Kenneth A. Brakke of Susquehanna University.
 
@@ -17,16 +16,16 @@ It was written by Kenneth A. Brakke of Susquehanna University.
 - **Manual:** [doc/evolver.htm](doc/evolver.htm) is the HTML version, with corrections.
   [manual270.pdf](manual270.pdf) is the original PDF.
 
-This copy started from version 2.70a, dated August 27, 2013, which is the first commit of this
-repository.
 
 ## What is different here
 
+This copy started from version 2.70a above, dated August 27, 2013, which is the first commit of this
+repository; the code here attempts to correct some of the bugs found in the original version.
 The datafile format and the commands are the same. The changes are corrections, not new
 features. [KNOWN_ISSUES.md](KNOWN_ISSUES.md) lists every one with its commit, and the
 limitations that remain.
 
-### Results that were wrong
+### Results that required correction
 
 - **Threads (`-p`).** Runs with `-p` could give wrong energies, forces and Hessian steps without
   any message, often differing from run to run. They now agree with serial runs, apart from
@@ -44,8 +43,7 @@ limitations that remain.
 
 ### Values that are deliberately different
 
-These methods were wrong by a constant factor or in their weighting, so their values do not
-compare directly with those of the original:
+In the original code, the methods listed below were producing results differing from the correct ones by a constant factor or in their weighting, so their values produced from this repository do not compare directly with those of the original:
 
 | Method | Change |
 |---|---|
@@ -58,9 +56,7 @@ compare directly with those of the original:
 
 ### Errors instead of wrong answers
 
-Some combinations never worked, but gave a number, crashed or hung. They now stop with an error
-message. Examples are knot energies in the quadratic model, `writhe` in the plane, and
-curvature methods in the simplex model. A datafile that loaded in the original may be refused
+Some combinations of  the original code never worked, but gave a number, crashed or hung. They now stop with an error message. Examples are knot energies in the quadratic model, `writhe` in the plane, and curvature methods in the simplex model. A datafile that loaded in the original may be refused
 for this reason.
 
 ### Stability
@@ -71,7 +67,7 @@ for this reason.
 
 ### Building and testing
 
-- A CMake build for Linux, macOS and Windows.
+- A CMake build for Linux, macOS and Windows is included in addition to the original makefile.
 - Regression tests in [tests/](tests/README.md), also run with memory and thread checkers.
 
 The full tests run only on Linux. GitHub Actions also builds the macOS and Windows versions and
