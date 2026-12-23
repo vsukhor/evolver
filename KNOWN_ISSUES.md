@@ -183,6 +183,11 @@ surfaces in two dimensions, or with strings and gravity, unless you used
 | Choosing Metis ordering for `hessian` installed the MKL solver, in versions built with Metis | `58ff982` |
 | Assigning to an attribute that holds an element or a pointer also ran the assignment for the types after it. Found by reading | `58ff982` |
 | Three messages about an edge left out the first digit of its number | `58ff982` |
+| Commands on whole arrays used the sizes of the wrong indices when some indices were given, so `c := 2*(a[1]*b)`, `c := a[1]+b[2]`, `c := 3*a[1]` and, for three or more remaining indices, `c[1] := a[1]` could give zeros or wrong values, or crash | `90c634c` |
+| `c += a*b` for arrays, and the same with `-=`, `*=` and `/=`, added the factors instead of multiplying them, and wrote past the end of `c` | `90c634c` |
+| Products of arrays with three or more indices could read unset pointers | `90c634c` |
+| The dot product of integer arrays read them as real numbers | `90c634c` |
+| An array product, sum or multiple assigned to an array with a different number of indices, or a product to one of a different size, gave part of the result or wrote past the end. These now stop with ERROR 7766 or 4530 | `90c634c` |
 | A line of more than about 200 characters, typed or piped in at the prompt, was read in pieces, so a name or number at the join was cut in two: a syntax error or a wrong value. There is no limit now | `a489ab8` |
 | In the simplex model, deleting several facets in one command used outdated lists of the facets at each vertex, so the lists no longer matched the surface | `047812c` |
 | In the simplex model, deleting a facet did not compare all its edges, nor all coordinates in more than three dimensions, so it could remove an edge that was not the shortest | `047812c` |
@@ -241,6 +246,7 @@ All fixed in `be8e2c4`, except the last.
 | Many names that filled their buffer lacked an end. Found from compiler warnings | `58ff982` |
 | On Linux, the painter algorithm (as in `postscript`) took the bytes it may use for a very large surface as the number of facets, and so asked for far too much memory | `d1f3493` |
 | Drawing such a surface in several sweeps, which the wrong limit had hidden, crashed or lost facets. It also gave up with ERROR 5532 if too many facets lay at one depth; it now uses more memory instead | `d1f3493` |
+| A dot product of rows of arrays, as in `a[1]*b[2]`, in the formula of an energy or constraint crashed when forces or the Hessian were calculated | `90c634c` |
 | The command history kept old commands with their end cut off, and `history` then read past the buffer. Only whole commands are kept, up to 7900 characters | `a489ab8` |
 | Deleting an edge in the simplex model overflowed a buffer if more than 100 facets met at a vertex. Found by reading | `047812c` |
 
