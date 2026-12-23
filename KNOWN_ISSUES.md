@@ -1,6 +1,6 @@
 # Known issues
 
-Bugs found in this copy of Surface Evolver 2.70a, as of 2026-12-18.
+Bugs found in this copy of Surface Evolver 2.70a, as of 2026-12-23.
 Everything listed as fixed is fixed on `main`; the stock 2.70a release still has it.
 
 **Most important:** results computed with `-p` (threads) before the fix listed under
@@ -213,6 +213,8 @@ All fixed in `be8e2c4`, except the last.
 | File names of about 1000 characters, long `EVOLVERPATH` entries, long `#include` names and long `help` keywords overflowed buffers. Names that cannot fit are now refused | `ea4ae92` |
 | Reads just before a buffer: for any datafile name without a directory, and for empty command text | `ea4ae92`, `555a952` |
 | `approximate_curvature` used more and more memory during a long `g` | `02643f2` |
+| Deleting a facet, as with `delete facet`, wrote past the end of an array on the stack. No wrong result is known | `ebe5261` |
+| With the symmetry group `genus2`, reading a point went past its coordinates, and the copy past the end of its array. Results were not affected | `c9522f1` |
 
 ### Samples
 
