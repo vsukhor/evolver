@@ -11,7 +11,16 @@ were not affected.
 
 Every quantity method was checked in two ways: that its forces match the slope of its
 energy, and that a surface has the same value on a torus as in ordinary space. The faults
-found that way are fixed. No other faults are known now.
+found that way are fixed.
+
+- **A command line of more than about 200 characters is read in pieces**, and a name or number
+  at the join is cut in two. This gives a syntax error or, for a number, possibly a wrong
+  value. Break long commands over several lines.
+- **`simplex_delete_facet` looks at only some edges of the facet** (`simplex.c`), because its
+  inner loop counts up the variable of the outer loop. Found by reading; not reproduced.
+- **On Linux, the painter algorithm can ask for too much memory** for a surface too big for a
+  quarter of the free memory (`painter.c`): it takes the number of bytes as the number of
+  facets. Found by reading; not reproduced.
 
 ## Limitations, not bugs
 
@@ -177,6 +186,12 @@ surfaces with fixed or constrained vertices, for `twist` on refined curves, and 
 `sq_torsion` on refined curves or on a torus. It also goes for the quadratic model with
 surfaces in two dimensions, or with strings and gravity, unless you used
 `convert_to_quantities`.
+| `set name := value`, for a new name, defined a variable called `set`. For a variable that exists, use `name := value` | `58ff982` |
+| Macros (`#define`) with names of 30 characters or more were never recognised. The first 63 characters now count | `58ff982` |
+| Only the first 100 characters of `transform_expr` were kept, so a long expression was wrong in `print`, in dumps and when it was evaluated again. The limit is now 999 | `58ff982` |
+| Choosing Metis ordering for `hessian` installed the MKL solver, in versions built with Metis | `58ff982` |
+| Assigning to an attribute that holds an element or a pointer also ran the assignment for the types after it. Found by reading | `58ff982` |
+| Three messages about an edge left out the first digit of its number | `58ff982` |
 
 ### Threads (`-p`)
 
@@ -223,6 +238,12 @@ All fixed in `be8e2c4`, except the last.
 | `geomview` with a datafile name of more than about 85 characters, and `geompipe` with a command of 100 or more, overflowed a buffer | `cbe4a24` |
 | The message for an internal error in freeing memory could use an unset string | `bc3ad32` |
 | Two checks of edge attributes never took effect, because `!x & FLAG` was written for `!(x & FLAG)`: in vertex averaging of strings, and when a facet is given to a body. Neither affected results, and the second was not needed | `44d6c73` |
+| An error in nested command files overflowed a buffer when a file name was long, and crashed | `58ff982` |
+| A phase file that did not start with the number of phases gave a table of arbitrary size, and phase numbers out of range were stored outside it | `58ff982` |
+| `printf` and `errprintf` of a string variable used it as a format, so a `%s` in it read an argument that was not there | `58ff982` |
+| Assigning a value that is not a plain number to all of an array attribute, with `set`, used an unset variable. Found by reading | `58ff982` |
+| The bounding box of a surface in more than three dimensions was drawn with unset corners. Found by reading | `58ff982` |
+| Many names that filled their buffer lacked an end. Found from compiler warnings | `58ff982` |
 
 ### Samples
 
@@ -243,7 +264,7 @@ All fixed in `be8e2c4`, except the last.
 | Problem | Commit |
 |---|---|
 | `evalmore.c` did not compile with current gcc, because `sys/wait.h` was not included | `42fa1a0` |
-| `painter.c` and `mindeg.c` do not compile as C23, the default in current gcc. The CMake build selects gnu90; if you compile another way, add `-std=gnu90` | `732aaed` |
+| `painter.c` and `mindeg.c` did not compile as C23, the default in current gcc. The CMake build first selected gnu90 (`732aaed`); now all functions have prototypes and any standard from gnu90 to gnu23 works | `58ff982` |
 
 ## Checking and updating this list
 
