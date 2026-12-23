@@ -3027,7 +3027,13 @@ fullattrib: ON_METHOD_INSTANCE_TOK  error
 
 rexpr : fullattrib 
       {                                              /* qayw */
-        if ( datafile_flag ) $$.i = $1.i;
+        if ( datafile_flag )
+        { $$.i = $1.i;
+          /* in a formula, x[1] is a coordinate of the point the formula is
+             evaluated at, like x */
+          if ( (list[$1.i].type == INDEXED_COORD_NODE) && !boundary_expr_flag )
+            list[$1.i].op2.coordnum = 1;
+        }
         else
         {
           elsym = symbol_lookup(default_name);

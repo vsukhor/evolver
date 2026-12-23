@@ -78,6 +78,7 @@ void eval_all(
         value = eval(&globals(node->op1.name_id)->value.proc,
            NULL,NULLID,NULL);
         td->stack_top -= node->op2.argcount; /* pop arguments */
+        stacktop -= node->op2.argcount;
         (++stacktop)->value = value;
         FIRST = 0.0;
         break;
@@ -417,6 +418,12 @@ void eval_all(
           sprintf(errmsg+strlen(errmsg),"(source file %s, line %d)\n",
                  file_names[node->file_no],node->line_no);
           kb_error(2046,errmsg,RECOVERABLE );
+        }
+        if ( params && node->op2.coordnum )
+        { /* the point a datafile formula is evaluated at */
+          stacktop->value = params[k];
+          FIRST = (i == k) ? 1.0 : 0.0;
+          break;
         }
         if ( node->op1.localnum ) 
            id = *(element_id*)get_localp(node->op1.localnum);

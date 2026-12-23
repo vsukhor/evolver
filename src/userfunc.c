@@ -611,7 +611,7 @@ REAL incompleteEllipticEdm(REAL phi,REAL m)
 REAL incompleteEllipticFdm(REAL phi,REAL m)
 { if ( m == 0 )
      return (2*phi-sin(2*phi))/8;
-  return incompleteEllipticE(phi,m)/2/(m-1)/m
+  return -incompleteEllipticE(phi,m)/2/(m-1)/m
           - incompleteEllipticF(phi,m)/2/m
               + sin(2*phi)/4/(m-1)/sqrt(1-m*sin(phi)*sin(phi));
 } // end incompleteEllipticFdm()
@@ -656,7 +656,7 @@ REAL incompleteEllipticFseconds(
   *dphi = 1/d;
   if ( m == 0 )
   { *dm = (2*phi-s2)/8;
-    *ddm = 3./128*(12*phi-8*s2+sin(2*phi));
+    *ddm = 3./128*(12*phi-8*s2+sin(4*phi));
   }
   else
   { *dm   = -E/2/(m-1)/m - F/2/m + s2/4/(m-1)/d;

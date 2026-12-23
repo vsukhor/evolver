@@ -4,6 +4,9 @@ import argparse, concurrent.futures as cf, fnmatch, itertools, json, math, os, r
 import shutil, struct, subprocess, sys, tempfile
 from pathlib import Path
 
+sys.dont_write_bytecode = True
+import formulas
+
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 FIXTURES = HERE / "fixtures"
@@ -3442,6 +3445,98 @@ def array_dot_energy_case(exe, factors, value):
     return r
 
 
+def written_model(exe, text, script, **kwargs):
+    """evolver() for a datafile given as text."""
+    with tempfile.TemporaryDirectory(prefix="evmodel_") as tmp:
+        model = Path(tmp) / "model.fe"
+        model.write_text(text)
+        return evolver(exe, model, script, **kwargs)
+
+
+def derivatives_case(exe, group, stiffness=30, step=1e-3):
+    """Forces and Hessians of energies given by formulas, against numerical derivatives of the
+    same formulas in Python. Each formula has its own vertices. A stiff spring to where a vertex
+    starts does not change the forces, but keeps the Hessian far from singular."""
+    text, vertices, wanted = formulas.DEFINITIONS, [], []
+    for formula, python, *points in formulas.FORMULAS[group]:
+        for p in (points[0] if points else formulas.POINTS):
+            n = len(vertices) + 1
+            spring = "+".join(f"({x}-({v}))^2" for x, v in zip("xyz", p))
+            text += (f"quantity quant{n} energy method vertex_scalar_integral\n"
+                     f"scalar_integrand: ({formula}) + {stiffness / 2}*({spring})\n")
+            vertices.append(f"{n} {p[0]} {p[1]} {p[2]} at .7 quant{n}\n")
+            wanted.append((formula, p, *formulas.derivatives(python, p)))
+    count = len(vertices)
+    text += "vertices\n" + "".join(vertices) + "edges\n" + "".join(
+        f"{i} {i} {i % count + 1} tension 0\n" for i in range(1, count + 1))
+    show = "".join(f'printf "@@ST v{i} %.17g %.17g %.17g\\n",'
+                   f"vertex[{i}].x,vertex[{i}].y,vertex[{i}].z\n" for i in range(1, count + 1))
+    forces = written_model(exe, text, f"hessian_normal off\nm\n{step}\ng\n" + show)
+    newton = written_model(exe, text, "hessian_normal off\nhessian\n" + show)
+    for r, name in ((forces, "forces"), (newton, "Hessian")):
+        yield f"survives the {name}", r.ended, r.why()
+        wrong = []
+        for i, (formula, p, gradient, hessian) in enumerate(wanted, 1):
+            after = r.state(f"v{i}")
+            if after is None:
+                wrong.append(f"{formula}: no result")
+                continue
+            if r is forces:
+                got, limit = [(a - b) / step for a, b in zip(p, after)], 1e-6
+            else:
+                got, limit = [a - b for a, b in zip(p, after)], 1e-8
+                gradient = formulas.solve([[h + stiffness * (i == j) for j, h in enumerate(row)]
+                                           for i, row in enumerate(hessian)], gradient)
+            error = max(abs(a - b) for a, b in zip(got, gradient))
+            if not error <= limit:
+                wrong.append(f"{formula} at {p}: off by {error:.2g}")
+        yield f"{name} match numerical derivatives", not wrong, "; ".join(wrong)
+    forces.out += newton.out
+    return forces
+
+
+def function_formula_case(exe):
+    """A formula with a call of a user function left the arguments on the stack when forces were
+    calculated, so the rest of the formula went wrong."""
+    text = ("parameter pp = 1.7\nfunction real fn1(real uu, real vv);\n"
+            "vertices\n1 .8 .6 .5\n2 1 1 1 fixed\nedges\n1 1 2 tension 0\nread\n"
+            "function real fn1(real uu, real vv) { return uu^2*vv; }\n"
+            "define quantity quant energy method vertex_scalar_integral global "
+            "scalar_integrand: x*y+3*fn1(pp,2)*z+15*((x-.8)^2+(y-.6)^2+(z-.5)^2)\n")
+    show = 'printf "@@ST {} %.17g %.17g %.17g\\n",vertex[1].x,vertex[1].y,vertex[1].z\n'
+    r = written_model(exe, text, "hessian_normal off\nm\n.001\ng\n" + show.format("forces")
+                      + "vertex[1].x := .8\nvertex[1].y := .6\nvertex[1].z := .5\nhessian\n"
+                      + show.format("newton"))
+    yield "survives the calculation", r.ended, r.why()
+    slope = 3 * 1.7 ** 2 * 2
+    yield ("right forces", *close(r.state("forces"), [.8 - .0006, .6 - .0008, .5 - .001 * slope], 1e-12))
+    # [30 1; 1 30] (dx,dy) = (y,x)
+    dx, dy = (30 * .6 - .8) / 899, (30 * .8 - .6) / 899
+    yield ("right Hessian", *close(r.state("newton"), [.8 - dx, .6 - dy, .5 - slope / 30], 1e-12))
+    return r
+
+
+def indexed_coordinate_case(exe):
+    """x[1] in a formula was a component of the edge vector in an edge integral, and had no
+    derivatives, so it did not work in a constraint."""
+    names = {"x*x*y+z": "scalar", "x[1]*x[1]*x[2]+x[3]": "scalar"}
+    text = "constraint 1\nformula: x[1]^2+x[2]^2+x[3]^2 = 1\n"
+    for i, formula in enumerate(names, 1):
+        text += f"quantity quant{i} info_only method edge_scalar_integral\nscalar_integrand: {formula}\n"
+    for i, parts in enumerate((("x*y", "z", "x^2"), ("x[1]*x[2]", "x[3]", "x[1]^2")), 3):
+        text += (f"quantity quant{i} info_only method edge_vector_integral\nvector_integrand:\n"
+                 + "".join(f"q{k}: {p}\n" for k, p in enumerate(parts, 1)))
+    text += ("vertices\n1 .8 .7 .5 constraint 1\n2 2 1 1 fixed\nedges\n1 1 2 quant1 quant2 quant3 quant4\n")
+    r = written_model(exe, text, "".join(
+        f'printf "@@ST quant{i} %.17g\\n",quant{i}.value\n' for i in range(1, 5))
+        + 'g 3\nprintf "@@ST radius %.17g\\n",vertex[1].x^2+vertex[1].y^2+vertex[1].z^2\n')
+    yield "survives the calculation", r.ended, r.why()
+    yield ("same scalar integral as with x, y and z", *close(r.state("quant2"), r.state("quant1"), 1e-14))
+    yield ("same vector integral as with x, y and z", *close(r.state("quant4"), r.state("quant3"), 1e-14))
+    yield ("constraint is met", *close(r.state("radius"), [1.0], 1e-12))
+    return r
+
+
 def recovery_cases():
     for name, setup, command, single in TRAPPED:
         yield f"recovery/{name}", lambda exe, a=(name, setup, command, single): trapped_case(exe, *a)
@@ -3824,6 +3919,10 @@ def recovery_cases():
                                  ("integer", "iv[1]*rw[2]", 68), ("mixed", "ru*iv[2]", 32)):
         yield (f"recovery/array_dot_energy_{name}",
                lambda exe, a=(factors, value): array_dot_energy_case(exe, *a))
+    for group in formulas.FORMULAS:
+        yield f"recovery/derivatives_{group}", lambda exe, g=group: derivatives_case(exe, g)
+    yield "recovery/derivatives_function", function_formula_case
+    yield "recovery/indexed_coordinate", indexed_coordinate_case
     for name, script in CONTEXTS.items():
         yield f"recovery/context_{name}", lambda exe, s=script: context_case(exe, s)
 

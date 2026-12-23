@@ -2171,6 +2171,11 @@ REAL eval (
                  file_names[node->file_no],node->line_no);
           kb_error(2061,errmsg,RECOVERABLE );
         }
+        if ( params && node->op2.coordnum )
+        { /* the point a datafile formula is evaluated at */
+          *stacktop = params[k];
+          break;
+        }
         if ( node->op1.localnum ) 
            id = *(element_id*)get_localp(node->op1.localnum);
         else id = q_id;

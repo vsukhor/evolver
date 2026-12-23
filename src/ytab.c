@@ -16561,7 +16561,13 @@ vnexit: ;
   case 736:
 #line 3038 "command.yac"
     {                                              /* qayw */
-        if ( datafile_flag ) (yyval).i = (yyvsp[0]).i;
+        if ( datafile_flag )
+        { (yyval).i = (yyvsp[0]).i;
+          /* in a formula, x[1] is a coordinate of the point the formula is
+             evaluated at, like x */
+          if ( (list[(yyvsp[0]).i].type == INDEXED_COORD_NODE) && !boundary_expr_flag )
+            list[(yyvsp[0]).i].op2.coordnum = 1;
+        }
         else
         {
           elsym = symbol_lookup(default_name);

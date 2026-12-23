@@ -100,6 +100,7 @@ void eval_second(
          value = eval(&globals(node->op1.name_id)->value.proc,
            NULL,NULLID,NULL);
          td->stack_top -= node->op2.argcount; /* pop arguments */
+         stacktop -= node->op2.argcount;
          (++stacktop)->value = value;
          FIRST = 0.0;
          SECOND = 0.0;
@@ -472,6 +473,13 @@ void eval_second(
                  file_names[node->file_no],node->line_no);
           kb_error(2045,errmsg,RECOVERABLE );
         }
+        if ( params && node->op2.coordnum )
+        { /* the point a datafile formula is evaluated at */
+          stacktop->value = params[k];
+          FIRST = (i == k) ? 1.0 : 0.0;
+          SECOND = 0.0;
+          break;
+        }
         if ( node->op1.localnum ) 
            id = *(element_id*)get_localp(node->op1.localnum);
         else id = q_id;
@@ -708,6 +716,13 @@ void eval_second(
           { stacktop->value = 0.0;
             if ( y > 2.0 )
             { int i,j;  FIRST = 0.0; SECOND = 0.0; }
+            else if ( y == 2.0 )
+            { int i,j;
+              SECOND = 2*stacktop[0].deriv[i]*stacktop[0].deriv[j];
+              FIRST = 0.0;
+            }
+            else if ( y == 1.0 )
+            { /* derivatives are those of the base, already in place */ }
             else if ( y < 2.0 )
             { sprintf(errmsg,"Negative power (%f) of zero in second derivative.\n",
                       (DOUBLE)(y-2));
@@ -727,10 +742,10 @@ void eval_second(
             stacktop->value = pow(x,y);
             SECOND = ((log(fabs(x))*stacktop[1].deriv[i]+y/x*stacktop[0].deriv[i])
                  *(log(fabs(x))*stacktop[1].deriv[j]+y/x*stacktop[0].deriv[j])
-                 +log(fabs(x))*stacktop->second[i][j] 
+                 +log(fabs(x))*stacktop[1].second[i][j] 
                  + stacktop[0].deriv[i]* stacktop[1].deriv[j]/x
                  + stacktop[0].deriv[j]* stacktop[1].deriv[i]/x
-                 + stacktop[0].deriv[i]* stacktop[0].deriv[j]*y/x/x
+                 - stacktop[0].deriv[i]* stacktop[0].deriv[j]*y/x/x
                  + stacktop[0].second[i][j]*y/x)*stacktop->value;
             FIRST = (log(fabs(x))*stacktop[1].deriv[i]
                    + y/x*stacktop[0].deriv[i]) *stacktop->value;
