@@ -460,9 +460,9 @@ int star_finagle(edge_id e_id)
   /* keep only pairs of edges with same endpoints */
   for ( i = j = keeps = 0 ; i < tail_valence && j < head_valence ;  )
   { if ( tail_edges[i].v_id < head_edges[j].v_id )
-      while ( tail_edges[i].v_id < head_edges[j].v_id ) i++;
+      while ( (i < tail_valence) && (tail_edges[i].v_id < head_edges[j].v_id) ) i++;
     else
-      while ( tail_edges[i].v_id > head_edges[j].v_id ) j++;
+      while ( (j < head_valence) && (tail_edges[i].v_id > head_edges[j].v_id) ) j++;
     if ( (i >= tail_valence) || (j >= head_valence) )
       break;
     if ( tail_edges[i].v_id == head_edges[j].v_id ) 
@@ -3091,10 +3091,11 @@ void merge_facet(
   facetedge_id fe1,fe2;
   body_id b_id;
   REAL bestdist;
-  int besti,edge_match;
-  int j,k;
-  body_id b1_front,b1_back,b2_front,b2_back;
-  int  body_restricted = 0;  /* 1 if only one way to match bodies */
+  int besti;
+  int j,k,pass;
+  int best_inv1,best_inv2;  /* whether to invert the facets */
+  body_id gap;  /* body between the facets */
+  vertex_id v1[FACET_VERTS],v2[FACET_VERTS];
   
   if ( web.modeltype != LINEAR )
     kb_error(3881,"facet_merge only in LINEAR model so far.\n",RECOVERABLE);
@@ -3109,73 +3110,6 @@ void merge_facet(
       RECOVERABLE);
   }
 
-  /* figure best correspondence of vertices */
-  /* First, see if any identical vertices */
-  besti = -1;
-  edge_match = 0;
-  fe1 = get_facet_fe(f_id1);
-  for ( i = 0 ; (i < FACET_VERTS) && !edge_match ; i++ )
-  { fe2 = get_facet_fe(f_id2); 
-    for ( j = 0 ; j < FACET_VERTS ; j++ )
-    { if ( equal_id(get_fe_tailv(fe1),get_fe_tailv(fe2)) )
-      { int newbesti =  j >= i ? j - i : j - i + 3;
-        if ( besti >= 0 )
-        { edge_match = 1;
-          if ( besti != newbesti )
-          /* have to reverse relative facet orientation */
-          { invert(f_id2);
-            j = (4 - j) % 3;
-            besti =  j >= i ? j - i : j - i + 3;
-          }
-        }
-        else 
-           besti = newbesti;
-        break;
-      }
-      fe2 = get_next_edge(fe2);
-    }
-    fe1 = get_next_edge(fe1);
-  }
-
-  /* see if body information is enough to specify direction */
-  b1_front = get_facet_body(f_id1);
-  b1_back = get_facet_body(inverse_id(f_id1));
-  b2_front = get_facet_body(f_id2);
-  b2_back = get_facet_body(inverse_id(f_id2));
-  if ( !equal_id(b1_front,b2_back) )
-  { if ( equal_id(b1_front,b2_front) && !edge_match ) 
-    {  invert(f_id2);
-       if ( !equal_id(b1_back,b2_back) )
-         body_restricted = 1;
-    }  
-    else if ( equal_id(b1_back,b2_back) && !edge_match )
-    {  invert(f_id1);
-       if ( !equal_id(b1_front,b2_front) ) 
-         body_restricted = 1;
-    }
-    else if ( equal_id(b1_back,b2_front) ) 
-    {  invert(f_id1); invert(f_id2); 
-       if ( besti >= 0 )
-         besti = (3 - besti) % 3;
-       body_restricted = 1;
-    }
-    else
-    { sprintf(errmsg,"Cannot get body agreement for merging facets %s and %s; not merging.\n",
-           ELNAME(f_id1),ELNAME1(f_id2));
-      kb_error(3896,errmsg,WARNING);
-      return; 
-    }
-  }
-  else if ( !equal_id(b1_back,b2_front) )
-    body_restricted = 1;
-  else if ( !valid_id(b1_back) && valid_id(b1_front) )
-  { invert(f_id1); 
-    invert(f_id2); 
-    if ( besti >= 0 )
-       besti = (3 - besti) % 3;
-    body_restricted = 1;
-  }
-    
   /* need vertex coordinates for orientation matching and vertex matching */
   get_facet_verts(f_id1,f1x,NULL);  /* follows facet orientation */
   get_facet_verts(f_id2,f2x,NULL);
@@ -3197,52 +3131,74 @@ void merge_facet(
     }
   }
 
-  if ( besti < 0 )
-  { /* no identical vertices, so try minimizing distance */
-    /* calculate sum of distances for various matchings */
-    for ( i = 0, bestdist = 1e30, besti = -1 ; i < FACET_VERTS ; i++ )
-    { REAL dist = 0.0;
-      for ( j = 0 ; j < FACET_VERTS ; j++ )
-      { REAL s;
-        int cor = (i+j)%3;
-        for ( k = 0, s = 0.0 ; k < SDIM ; k++ )
-        { REAL d = (f1x[j][k] - f2x[cor][k]);
-          s += d*d;
-        }
-        dist += sqrt(s);
-      }
-      if ( dist < bestdist ) 
-      { bestdist = dist;
-        besti = i;
-      }
-    }
+  /* Find the best correspondence of vertices.  Tries each orientation of
+     both facets, since the front of the first has to face the back of the
+     second, and each rotation of the second.  Inverting a facet puts its
+     original vertex (1-j) mod 3 in place j. */
+  fe1 = get_facet_fe(f_id1);
+  fe2 = get_facet_fe(f_id2);
+  for ( i = 0 ; i < FACET_VERTS ; i++ )
+  { v1[i] = get_fe_tailv(fe1);
+    v2[i] = get_fe_tailv(fe2);
+    fe1 = get_next_edge(fe1);
+    fe2 = get_next_edge(fe2);
+  }
+  bestdist = 1e30;
+  besti = -1;
+  best_inv1 = best_inv2 = 0;
+  gap = NULLBODY;
+  for ( pass = 0 ; (pass < 2) && (besti < 0) ; pass++ )
+   for ( k = 0 ; k < 4 ; k++ )
+   { /* The body between the facets; no body in the first pass, since that
+        is the usual case when there is a choice. */
+     int inv1 = k >> 1;
+     int inv2 = k & 1;
+     body_id front1 = get_facet_body(inv1 ? inverse_id(f_id1) : f_id1);
+     body_id back2 = get_facet_body(inv2 ? f_id2 : inverse_id(f_id2));
 
-    if ( !body_restricted )
-    { REAL bestdistt;
-      for ( i = 0, bestdistt = 1e30, besti = -1 ; i < FACET_VERTS ; i++ )
-      { REAL dist = 0.0;
-        for ( j = 0 ; j < FACET_VERTS ; j++ )
-        { REAL s;
-          int cor = (i-j+3)%3;
-          for ( k = 0, s = 0.0 ; k < SDIM ; k++ )
-          { REAL d = (f1x[j][k] - f2x[cor][k]);
-            s += d*d;
-          }
-          dist += sqrt(s);
-        }
-        if ( dist < bestdistt ) 
-        { bestdistt = dist;
-          besti = i;
-        }
-      }
-      if ( bestdistt < bestdist )
-      { invert(f_id1); 
-        invert(f_id2); 
-        if ( besti >= 0 )
-          besti = (3 - besti) % 3;
-      }
-    }
-  }     
+     if ( !equal_id(front1,back2) ) continue;
+     if ( pass == 0 )
+     { if ( valid_id(front1) ) continue; }
+     else if ( (besti >= 0) && !equal_id(front1,gap) ) continue;
+
+     for ( i = 0 ; i < FACET_VERTS ; i++ )
+     { REAL dist = 0.0;
+       int usable = 1;
+       for ( j = 0 ; j < FACET_VERTS ; j++ )
+       { int j1 = inv1 ? (4-j)%3 : j;
+         int j2 = (i+j)%3;
+         REAL dd;
+         int n;
+
+         if ( inv2 ) j2 = (4-j2)%3;
+         /* a vertex in both facets has to stay itself */
+         for ( n = 0 ; n < FACET_VERTS ; n++ )
+           if ( (n != j2) && equal_element(v1[j1],v2[n]) )
+             usable = 0;
+         for ( n = 0, dd = 0.0 ; n < SDIM ; n++ )
+         { REAL d = f1x[j1][n] - f2x[j2][n];
+           dd += d*d;
+         }
+         dist += sqrt(dd);
+       }
+       if ( usable && (dist < bestdist) )
+       { bestdist = dist;
+         besti = i;
+         best_inv1 = inv1;
+         best_inv2 = inv2;
+         gap = front1;
+       }
+     }
+   }
+
+  if ( besti < 0 )
+  { sprintf(errmsg,"Cannot get body agreement for merging facets %s and %s; not merging.\n",
+         ELNAME(f_id1),ELNAME1(f_id2));
+    kb_error(3896,errmsg,WARNING);
+    return;
+  }
+  if ( best_inv1 ) invert(f_id1);
+  if ( best_inv2 ) invert(f_id2);
 
   /* Merge vertices and edges.  Doing own edge merge since
    * can't pass enough info to merge_edge()

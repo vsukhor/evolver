@@ -55,6 +55,7 @@ int exparse(
   int old_listmax = listmax;
   int old_brace_depth = brace_depth;
   int old_inputbufferspot =  inputbufferspot;
+  int old_nest_depth = local_nest_depth;
 
   PROF_START(exparse);
 
@@ -81,6 +82,8 @@ int exparse(
   tok = EXPRESSION_START_TOK; unput_tok();
 
   using_param_flag = 0;
+  if ( old_nest_depth < 0 )
+    old_nest_depth = 0;
   if ( !const_expr_flag || backquote_flag )
   { 
     /*local_nest_depth = 0;*/
@@ -93,7 +96,9 @@ int exparse(
   inputbufferspot = old_inputbufferspot;
   PROF_FINISH(yyparse);
   PROF_START(exparse);
-  if ( !const_expr_flag || backquote_flag )
+  /* The flags can have changed since, and an error can have ended all scopes,
+     so see whether there is a scope to end. */
+  if ( local_nest_depth > old_nest_depth )
   { end_local_scope();
     enode->locals = localbase;
     if ( localbase )

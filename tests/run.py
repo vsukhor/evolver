@@ -5,7 +5,7 @@ import shutil, struct, subprocess, sys, tempfile
 from pathlib import Path
 
 sys.dont_write_bytecode = True
-import formulas
+import formulas, surfaces
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -3537,6 +3537,207 @@ def indexed_coordinate_case(exe):
     return r
 
 
+def surface_case(exe, text, script, wanted):
+    """Edits or pops a surface, then checks it with surfaces.Surface. wanted is what to compare:
+    vertices, edges, facets, bodies, euler, size, volume, popped (in all), the highest valence,
+    and in the string model the most edges at a vertex (spokes)."""
+    wanted = dict(wanted or {})
+    r = written_model(exe, text, script + "\n" + mark("CHECK") + "C\n" + mark("CHECKED")
+                      + surfaces.LISTING)
+    yield "survives the commands", r.ended, r.why()
+    allowed = wanted.pop("message", None)
+    messages = re.findall(r"(?:ERROR|WARNING) \d+[^\n]*|syntax error", r.out)
+    messages = [m for m in messages if not (allowed and allowed in m)]
+    yield "no errors", not messages, "; ".join(messages[:3])
+    if allowed:
+        yield "says so", allowed in r.out, allowed
+    walls = wanted.pop("walls", None)
+    if walls:
+        yield "right walls", r.state("walls") == walls, f"{r.state('walls')} instead of {walls}"
+    checked = r.between("CHECK", "CHECKED")
+    yield "C is clean", "Checks completed" in checked and "WARNING" not in checked, checked[-300:]
+    s = surfaces.Surface(r.out)
+    yield "consistent", not s.faults, "; ".join(s.faults[:4])
+    found = {"vertices": len(s.points), "edges": len(s.edges), "facets": len(s.facets),
+             "bodies": len(s.volumes), "euler": s.euler, "size": s.size, "volume": s.volume,
+             "valence": max(s.valence.values(), default=0), "spokes": max(s.spokes.values(), default=0),
+             "popped": sum(map(int, re.findall(r"popped: (\d+)", r.out)))}
+    for name, value in wanted.items():
+        yield (f"right {name}", abs(found[name] - value) <= 1e-9,
+               f"{found[name]:.12g} instead of {value:.12g}")
+    return r
+
+
+def surface_cases():
+    """(name, datafile, commands, wanted) for surface_case()."""
+    # Popping a vertex where many films meet leaves a foam with at most three films on an edge.
+    for name, solid, volume in (
+            ("tetrahedron", surfaces.TETRAHEDRON, 8 / 3), ("cube", surfaces.CUBE, 8),
+            ("octahedron", surfaces.OCTAHEDRON, 4 / 3),
+            ("prism3", surfaces.prism(3), 2 * 3 * math.sqrt(3) / 4),
+            ("prism3_tall", surfaces.prism(3, 2), 4 * 3 * math.sqrt(3) / 4),
+            ("prism5", surfaces.prism(5, .8), 1.6 * 2.5 * math.sin(2 * math.pi / 5)),
+            ("prism6", surfaces.prism(6), 2 * 3 * math.sin(math.pi / 3))):
+        kept = {"euler": 1, "volume": volume, "bodies": len(solid[1]), "valence": 3}
+        text, hub = surfaces.cone(solid), len(solid[0]) + 1
+        if name == "tetrahedron":
+            kept.update(popped=0, vertices=5)
+        yield f"pop_{name}", text, "o", kept
+        if name == "octahedron":  # four films on each spoke, which only o pops
+            kept = dict(kept, valence=4)
+        yield f"pop_{name}_vertex", text, f"pop vertex[{hub}]", kept
+    text, kept = surfaces.cone(surfaces.prism(3)), {"euler": 1, "volume": 3 * math.sqrt(3) / 2}
+    inside = "edge ee where ee.valence==3 and sum(ee.vertex,fixed)==0"
+    film = "facet ff where sum(ff.vertex,fixed)==0"
+    as_edge = dict(kept, vertices=11, edges=31, facets=26)
+    as_face = dict(kept, vertices=12, edges=36, facets=30)
+    to_edge, to_face = "pop_to_edge on\no\n", "pop_to_face on\no\n"
+    yield "pop_to_edge", text, to_edge, as_edge
+    yield "pop_to_face", text, to_face, as_face
+    yield "pop_edge_to_tri", text, to_edge + f"pop_edge_to_tri {inside}", as_face
+    yield "pop_tri_to_edge", text, to_face + f"pop_tri_to_edge {film}", as_edge
+    yield ("pop_edge_and_back", text,
+           to_edge + f"pop_edge_to_tri {inside}\npop_tri_to_edge {film}", as_edge)
+    cube = surfaces.cone(surfaces.CUBE)
+    for name, before in (("", "o\n"), ("_refined", "o\ng 5\nr\n")):
+        yield (f"pop_quad_to_quad{name}", cube, before + f"pop_quad_to_quad {film}",
+               {"euler": 1, "volume": 8, "valence": 3})
+    for n in (4, 5, 6, 7):
+        kept = {"euler": 1, "volume": n * math.sin(2 * math.pi / n), "bodies": n, "valence": 3}
+        yield f"pop_edge_{n}", surfaces.book(n), "O", dict(kept, popped=n - 3)
+        yield f"pop_edge_{n}_refined", surfaces.book(n), "r\nO\no\ng 5", kept
+
+    # Films that end on walls.
+    at = surfaces.on_sphere
+    floor = "constraint 1\nformula: z = 0\n"
+    corner = floor + "constraint 2\nformula: x = 0\nconstraint 3\nformula: y = 0\n"
+    feet = [(at(a), [1]) for a in (0, 90, 180, 270)]
+    tops = [(at(45, .7), []), (at(225, .7), [])]
+    yield ("wall_two_edges",
+           surfaces.wall_cone(feet + tops, [(5, 1), (5, 2), (6, 3), (6, 4), (5, 6)], floor, [1]),
+           "pop vertex[7]", {"popped": 1, "vertices": 8, "edges": 13, "facets": 6})
+    yield ("wall_three_edges", surfaces.wall_cone(
+        [(at(a), [1]) for a in (0, 120, 240)] + [(at(a, .7), []) for a in (0, 120, 240)],
+        [(4, 1), (5, 2), (6, 3), (4, 5), (5, 6), (6, 4)], floor, [1]),
+        "pop vertex[7]", {"popped": 1, "vertices": 8, "edges": 16, "facets": 9})
+    yield ("wall_two_films",
+           surfaces.wall_cone(feet + tops, [(1, 5), (5, 2), (3, 6), (6, 4)], floor, [1]),
+           "pop vertex[7]", {"popped": 1, "euler": 2})
+    yield ("wall_two_walls", surfaces.wall_cone(
+        [(at(20), [1]), (at(-60), [1]), (at(90, .5), [2]), (at(0, .6), [])],
+        [(4, 1), (4, 2), (4, 3)], corner, [1, 2]),
+        "pop vertex[5]", {"popped": 1, "vertices": 6, "edges": 9, "facets": 4})
+    # In a corner the vertex only comes off a wall that no edge is on.
+    middle = (at(45, .6), [])
+    walls = 'printf "@@ST walls %d %d %d\\n",' + ",".join(
+        f"count(vertex where id==5 and on_constraint {i},1)" for i in (1, 2, 3))
+    yield ("corner_three_walls", surfaces.wall_cone(
+        [(at(45), [1]), ((0, .6, .8), [2]), ((.6, 0, .8), [3]), middle],
+        [(4, 1), (4, 2), (4, 3)], corner, [1, 2, 3]),
+        "pop vertex[5]\n" + walls, {"popped": 0, "walls": [1, 1, 1]})
+    yield ("corner_two_walls", surfaces.wall_cone(
+        [(at(45), [1]), ((0, .6, .8), [2]), (at(20, .3), []), middle],
+        [(4, 1), (4, 2), (4, 3)], corner, [1, 2, 3]),
+        "pop vertex[5]\n" + walls, {"popped": 1, "walls": [1, 1, 0]})
+
+    # Two cones tip to tip come apart, or join in a neck.
+    for z in (.3, .9):
+        rings = [(at(a, s * z), []) for s in (1, -1) for a in range(0, 360, 60)]
+        arcs = [(s + k, s + (k + 1) % 6) for s in (1, 7) for k in range(6)]
+        text = surfaces.wall_cone(rings, arcs)
+        for name, how, euler, valence in (("disjoin", "pop_disjoin on", 2, 2),
+                                          ("enjoin", "septum_flag off\npop_enjoin on", 0, 2),
+                                          ("septum", "septum_flag on\npop_enjoin on", 1, 3)):
+            yield (f"neck_{name}_{'narrow' if z > .5 else 'wide'}", text,
+                   how + "\npop vertex[13]", {"popped": 1, "euler": euler, "valence": valence})
+
+    # Merging facets, whichever way they are turned.
+    for bodies in ((True, True), (True, False), (False, False)):
+        for flip in (False, True):
+            for turn in range(3):
+                text, wanted = surfaces.prism_pair(flip, turn, bodies)
+                for f, g in ((1, 9), (9, 1)):
+                    yield (f"facet_merge/{sum(bodies)}_bodies_{'flipped_' if flip else ''}"
+                           f"{turn}_{f}_{g}", text, f"facet_merge({f},{g})",
+                           {"vertices": 9, "edges": 21, "facets": 15, "size": wanted[f][0],
+                            "volume": wanted[f][1]})
+            # Vertices the facets already share have to be matched with themselves.
+            for shared in ("4,10", "5,11"), ("4,10",):
+                text, wanted = surfaces.prism_pair(flip, 1, bodies)
+                yield (f"facet_merge/{sum(bodies)}_bodies_{'flipped_' if flip else ''}"
+                       f"{len(shared)}_shared", text,
+                       "".join(f"vertex_merge({v})\n" for v in shared) + "facet_merge(1,9)",
+                       {"vertices": 9, "edges": 21, "facets": 15, "size": wanted[1][0],
+                        "volume": wanted[1][1]})
+    text = surfaces.prism_pair()[0]
+    yield "vertex_merge", text, "vertex_merge(4,10)", {"vertices": 11, "edges": 24, "facets": 16}
+    yield "edge_merge", text, "edge_merge(1,22)", {"vertices": 10, "edges": 23, "facets": 16}
+
+    # Editing a foam and a closed film. These change the size only where noted.
+    same = {"size": 24 + 12 * math.sqrt(2), "volume": 8, "euler": 1}
+    bend = "set vertex x x+.03*sin(id*7) where not fixed\nset vertex y y+.03*sin(id*5) where not fixed\n"
+    for name, script, wanted in (
+            ("refine", "r\nr", same), ("long_edges", "r\nl\n.5", same),
+            ("skinny", "r\nK\n.9", same), ("notch", "r\nn\n.5", same),
+            ("refine_edges", "refine edge", same), ("refine_facets", "refine facet", same),
+            ("equiangulate", "r\nu", {"volume": 8, "euler": 1}),
+            ("average", "r\nV", {"volume": 8, "euler": 1}),
+            ("swap", "r\nedgeswap edge where id%5==0", {"volume": 8, "euler": 1}),
+            ("delete_edges", "r\nr\ndelete edge where id%7==0", {"volume": 8, "euler": 1}),
+            ("delete_facets", "r\nr\ndelete facet where id%11==0", {"volume": 8, "euler": 1}),
+            ("reverse", "reverse_orientation facet where id%2==0\n"
+                        "reverse_orientation edge where id%2==0\nr", same),
+            ("rebody", "r\nrebody", dict(same, bodies=6)),
+            ("dissolve_body", "dissolve body[1]\nr", {"bodies": 5}),
+            ("mixed", "r\nr\n" + bend + "K\n.6\nt\n.12\nw\n.004\nu\nV\nl\n.3",
+             {"volume": 8, "euler": 1})):
+        yield f"edit_{name}", cube, script, wanted
+    # star_finagling read past the end of its list of edges.
+    closed = (SAMPLES / "cube.fe").read_text(encoding="latin-1").partition("\nread")[0] + "\n"
+    for i, (size, small) in enumerate(((.35, .03), (.3, .02), (.45, .01)), 1):
+        yield (f"edit_star_finagling_{i}", closed,
+               "r\nset vertex x x+.05*sin(9*id)\nn\n.3\nstar_finagling on\n"
+               f"t\n{size}\nw\n{small}", {"euler": 1, "bodies": 1})
+
+    # Strings. A vertex with n spokes pops into n-2 with three.
+    for n in (3, 4, 5, 6, 8):
+        kept = {"euler": 1, "volume": n / 2 * math.sin(2 * math.pi / n), "bodies": n, "spokes": 3}
+        text = surfaces.wheel(n)
+        yield f"string_pop_{n}", text, "o", dict(kept, popped=n - 3, edges=3 * (n - 1))
+        yield f"string_pop_{n}_vertex", text, f"pop vertex[{n + 1}]\ng 10\nr\ng 5", kept
+    kept = {"euler": 1, "volume": 2, "bodies": 4, "spokes": 3, "edges": 9}
+    inner = "edge ee where sum(ee.vertex,fixed)==0"
+    yield "string_t1", surfaces.wheel(4), f"o\nt1_edgeswap {inner}", kept
+    yield "string_t1_twice", surfaces.wheel(4), f"o\nt1_edgeswap {inner}\nt1_edgeswap {inner}", kept
+    text, area = surfaces.wheel(5), 2.5 * math.sin(2 * math.pi / 5)
+    same = {"euler": 1, "volume": area, "bodies": 5}
+    for name, script, wanted in (
+            ("refine", "r\nr", dict(same, size=5 + 10 * math.sin(math.pi / 5), edges=40)),
+            ("long_edges", "l\n.4", dict(same, size=5 + 10 * math.sin(math.pi / 5))),
+            ("delete_edges", "r\nr\ndelete edge where id%4==0", same),
+            ("average", "r\n" + bend + "V", same),
+            ("reverse", "reverse_orientation edge where id%2==0\n"
+                        "reverse_orientation facet where id%2==0\nr", dict(same, edges=20)),
+            ("dissolve_edge", "dissolve edge[1]",
+             dict(same, facets=4, edges=9, message="WARNING 2172")),
+            ("dissolve_facet", "dissolve facet[1]", {"facets": 4, "volume": .8 * area}),
+            ("delete_facet", "delete facet[2]", dict(same, facets=3))):
+        yield f"string_{name}", text, script, wanted
+
+
+def histogram_case(exe, letter, bins):
+    """Commands that ask for a limit show a histogram on h. An answer that is no number read
+    outside an array."""
+    r = evolver(exe, SAMPLES / "cube.fe", f"r\n{mark('ASK')}{letter}\nh\nq\n{mark('ASKED')}"
+                + 'printf "@@ST count %d\\n",edge_count\n')
+    yield "survives an answer that is no number", r.ended, r.why()
+    counts = [int(n) for n in re.findall(r"^\s*[\d.]+ -\s+[\d.]+\s+(\d+)\s*$",
+                                         r.between("ASK", "ASKED"), re.M)]
+    yield "right histogram", counts == bins, f"{counts} instead of {bins}"
+    yield "no change", r.state("count") == [144.0], f"{r.state('count')} edges"
+    return r
+
+
 def recovery_cases():
     for name, setup, command, single in TRAPPED:
         yield f"recovery/{name}", lambda exe, a=(name, setup, command, single): trapped_case(exe, *a)
@@ -3923,6 +4124,11 @@ def recovery_cases():
         yield f"recovery/derivatives_{group}", lambda exe, g=group: derivatives_case(exe, g)
     yield "recovery/derivatives_function", function_formula_case
     yield "recovery/indexed_coordinate", indexed_coordinate_case
+    for name, *args in surface_cases():
+        yield f"recovery/surface/{name}", lambda exe, a=args: surface_case(exe, *a)
+    for letter, bins in {"l": [96, 48], "t": [96, 48], "w": [96], "K": [96], "n": [120, 24]}.items():
+        yield (f"recovery/histogram_{letter}",
+               lambda exe, a=(letter, bins): histogram_case(exe, *a))
     for name, script in CONTEXTS.items():
         yield f"recovery/context_{name}", lambda exe, s=script: context_case(exe, s)
 

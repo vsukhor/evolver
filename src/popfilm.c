@@ -4497,8 +4497,8 @@ int pop_constrained_vertex(vertex_id v_id)
     }
     if ( valence > 3 ) { valence = 4; toohigh++; }
     if ( valence == 3 ) triples++;
-    if ( hits > 3 ) hits = 4;
-    if ( kind_counts[valence][hits] > 20 )
+    if ( hits > 3 ) hits = 3;
+    if ( kind_counts[valence][hits] >= 20 )
     { sprintf(errmsg,"Too many edges around vertex %s for pop to handle.\n",
         ELNAME(v_id));
       kb_error(4001,errmsg,WARNING);
@@ -4518,7 +4518,8 @@ int pop_constrained_vertex(vertex_id v_id)
     }
   }
 
-  if ( (vhits == 2) && (triples == 1))
+  if ( (vhits == 2) && (kind_counts[3][0] == 1) && (triples == 1)
+         && (kind_counts[1][1] == 3) )
     return double_con_pop(v_id,kind_lists[3][0][0],kind_lists[1][1]);
 
   val = get_vertex_evalence(v_id);
@@ -4565,12 +4566,13 @@ int triple_con_pop(vertex_id v_id)
   conmap_t *vmap = get_v_constraint_map(v_id);
   edge_id e_id, start_e;
 /*  edge_id conedges[2]; */
-  conmap_t cons[2];
-  unsigned int ehits=0; /* number of adjacent edges on constraints */
+  int used[MAXCONPER+1];  /* whether an edge is on the constraint */
   unsigned int i,j;
 
   /* see if any adjacent edge is on two constraints */
   /* and find out what constraints are involved */
+  for ( j = 0 ; j <= MAXCONPER ; j++ )
+    used[j] = 0;
   e_id = start_e = get_vertex_edge(v_id);
   do
   { conmap_t *emap = get_e_constraint_map(e_id);
@@ -4578,15 +4580,14 @@ int triple_con_pop(vertex_id v_id)
 
     for ( i = 1 ; i <= emap[0] ; i++ )
     { 
-      for ( j = 0 ;  j <= vmap[0] ; j++ )
-      { if ( (emap[j]==(vmap[j]&~CON_HIT_BIT)) && (vmap[j] & CON_HIT_BIT) )
+      for ( j = 1 ;  j <= vmap[0] ; j++ )
+      { if ( (emap[i]==(vmap[j]&~CON_HIT_BIT)) && (vmap[j] & CON_HIT_BIT) )
         { if ( this_hits )
           { /* now second constraint on edge */
             return 0;
           }
         /*  conedges[ehits] = e_id; */
-          cons[ehits] = emap[j];
-          ehits++;
+          used[j] = 1;
           this_hits++;
         }
       }
@@ -4599,9 +4600,7 @@ int triple_con_pop(vertex_id v_id)
   for ( i = 1 ; i <= vmap[0] ; i++ )
   { if ( !(vmap[i] & CON_HIT_BIT) ) continue;
     if ( get_constraint(vmap[i])->attr & (NONPOSITIVE|NONNEGATIVE) ) continue;
-    for  ( j = 0 ; j < ehits ; j++ )
-      if ( cons[j] == (vmap[i] & ~CON_HIT_BIT) )
-        continue;
+    if ( used[i] ) continue;
     /* now have freeable constraint */
     unset_v_constraint_map(v_id,vmap[i]);
     return 1;
@@ -4658,7 +4657,8 @@ int double_con_pop(
 
       for ( k = 0 ; k < count ; k++ )
       { if ( emap[j] == cons[k] )
-        { 
+        { if ( concounts[k] >= 2 )
+            return 0;  /* all three on the same constraint */
           cedges[k][concounts[k]++] = con_edges[i];
           break;
         }

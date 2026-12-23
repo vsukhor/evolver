@@ -41,6 +41,10 @@ patterns for check names and, if the check only fails sometimes, `"intermittent"
 - **Unstable cases.** Some steps amplify rounding error enormously, and threads add
   numbers in a different order. If a 1e-12 nudge changes the serial result, the threaded
   result is checked only for crashes, and the case is reported as skipped.
+- **Editing and popping.** `surfaces.py` builds small foams, films on walls and string
+  networks. After each command it works out areas, volumes and which facets meet from the
+  printed vertices, edges and facets alone, and compares them with what Evolver reports. The
+  Euler characteristic shows if a command made or closed a hole.
 - **Derivatives.** `formulas.py` holds each formula twice, for Evolver and for Python. One `g`
   step gives the forces and one `hessian` step the second derivatives, and both are compared
   with numerical derivatives of the Python version.
@@ -54,4 +58,5 @@ patterns for check names and, if the check only fails sometimes, `"intermittent"
 Add a line to `TRAPPED` (a command that moves vertices) or `CONTEXTS` (an error in some
 other setting) in `run.py`. `TRAPPED` lines also run with threads. To compare another
 quantity method with and without threads, add it to `METHODS`. A formula to differentiate goes
-in `FORMULAS` in `formulas.py`, away from any jump or kink.
+in `FORMULAS` in `formulas.py`, away from any jump or kink; a command that changes the surface
+goes in `surface_cases()` in `run.py`.
