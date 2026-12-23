@@ -823,7 +823,7 @@ void initialize()  /* initialize from data file */
              { /* have calculable attribute */
                struct extra *ext = EXTRAS(e_type) + anum;
                esize = exparse(SDIM,&(ext->code),USERCOPY);
-               sprintf(ext->code.name,"attribute '%s' formula",name);
+               sprintf(ext->code.name,"attribute '%.40s' formula",name);
                tok = yylex();
                if ( esize <= 0 )
                { sprintf(errmsg,

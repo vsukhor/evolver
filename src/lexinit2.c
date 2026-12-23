@@ -2496,7 +2496,7 @@ void convert_body_to_quantity(body_id b_id)
 {
   int gq;
   int meth1;
-  char inst_name1[40];
+  char inst_name1[100];
   char qname[40];
   int i,j,k;
   edge_id e_id;
@@ -2837,7 +2837,7 @@ void convert_new_body_to_quantity(body_id b_id)
 {
   int gq;
   int meth1;
-  char inst_name1[40];
+  char inst_name1[100];
   char qname[40];
   int i,j;
   char formula[100];
