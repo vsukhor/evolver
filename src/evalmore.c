@@ -4104,7 +4104,7 @@ void more_other_stuff(
                    { char buf[4];
                      int i;
                      for ( i = 0 ; i < 4 ; i++ )
-                       buf[i] = ((char*)&x)[4-i];
+                       buf[i] = ((char*)&x)[3-i];
                      fwrite(buf,4,1,outfd);
                    }
                    else 

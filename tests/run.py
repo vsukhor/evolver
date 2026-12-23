@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Headless regression runner for Surface Evolver. See README.md."""
 import argparse, concurrent.futures as cf, fnmatch, itertools, json, math, os, re, resource
-import shutil, subprocess, sys, tempfile
+import shutil, struct, subprocess, sys, tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -3108,6 +3108,19 @@ def facet_crosscut_case(exe, setup):
     return r
 
 
+def binary_printf_case(exe, order):
+    """The four byte floats were shifted by one byte in the order the machine does not use."""
+    with tempfile.TemporaryDirectory(prefix="evmodel_") as tmp:
+        out = Path(tmp) / "out.bin"
+        r = evolver(exe, SAMPLES / "cube.fe",
+                    f'{order}_endian on\nbinary_printf "%d%ld%f%lf",258,16909060,1.1,1.1 >> "{out}"\n')
+        got = out.read_bytes() if out.exists() else b""
+    want = struct.pack({"big": ">", "little": "<"}[order] + "hifd", 258, 16909060, 1.1, 1.1)
+    yield "survives", r.ended, r.why()
+    yield "bytes", got == want, f"{got.hex()} instead of {want.hex()}"
+    return r
+
+
 def recovery_cases():
     for name, setup, command, single in TRAPPED:
         yield f"recovery/{name}", lambda exe, a=(name, setup, command, single): trapped_case(exe, *a)
@@ -3460,6 +3473,8 @@ def recovery_cases():
     yield "recovery/delete_facet", delete_facet_case
     for name, setup in (("linear", ""), ("quadratic", "quadratic\n")):
         yield f"recovery/facet_crosscut_{name}", lambda exe, a=setup: facet_crosscut_case(exe, a)
+    for order in ("big", "little"):
+        yield f"recovery/binary_printf_{order}", lambda exe, a=order: binary_printf_case(exe, a)
     for name, script in CONTEXTS.items():
         yield f"recovery/context_{name}", lambda exe, s=script: context_case(exe, s)
 
