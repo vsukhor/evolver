@@ -2542,6 +2542,7 @@ int delete_layer(
 
 void find_next_event(struct vis_conedge *e)
 { struct vis_event ev;
+  ev.e1 = ev.e2 = NULL;
   ev.time = 1e30;
  
   /* Above */
@@ -2859,7 +2860,7 @@ int visibility_recover(void)
 int handle_vertex_event(struct vis_vertex *v)
 {  struct vis_conedge *before = NULL; // active edge below our vertex
    struct vis_conedge *after = NULL;  // active edge above our vertex
-   struct vis_conedge *spot,*ee,*e,*last_e;
+   struct vis_conedge *spot,*ee,*e,*last_e = NULL;
    int i,j,m;
    int retval = 1;  // exit code
 

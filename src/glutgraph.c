@@ -2044,6 +2044,7 @@ static int handle_count;
 
 BOOL __stdcall handle_func(HWND hwnd, LPARAM lParam)
 { int i;
+  (void)lParam;
   for ( i = 1 ; i < MAXGRAPHWINDOWS ; i++ )
   { if ( gthread_data[i].draw_hwnd == hwnd ) return TRUE;
     if ( !gthread_data[i].draw_hwnd )
@@ -2330,8 +2331,8 @@ void init_Oglz(void)
           outstring(msg);
         }
         else
-        { sprintf(errmsg,"Cannot set affinity of graphics thread to cpu %d; process affinity mask is %X.\n",
-                  want_cpu,proc_affinity_mask);
+        { sprintf(errmsg,"Cannot set affinity of graphics thread to cpu %d; process affinity mask is %llX.\n",
+                  want_cpu,(unsigned long long)proc_affinity_mask);
           kb_error(1930,errmsg,WARNING);
         }
      }

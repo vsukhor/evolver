@@ -734,11 +734,11 @@
   
 #include "include.h"
 #include "lex.h"
-
+#include <stdlib.h>
 #define YYSTYPE yystype
 #define gettxt(a,b) (b)
 #define yylex kb_yylex
-
+#define YYINCLUDED_STDLIB_H  /* so malloc() and free() are not declared again */
 int assignbacktrack (void);
 int temp_array_number = 1;
 
@@ -11501,6 +11501,7 @@ int yynerrs;
      rule.  */
   int yylen;
 
+  memset(&yylval,0,sizeof(yylval));
   YYDPRINTF ((stderr, "Starting parse\n"));
 
   yystate = 0;

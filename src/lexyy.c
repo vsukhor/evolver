@@ -2738,7 +2738,11 @@ YY_BUFFER_STATE b;
 
 #ifndef YY_ALWAYS_INTERACTIVE
 #ifndef YY_NEVER_INTERACTIVE
+#ifdef WIN32
+#include <io.h>  /* has isatty() */
+#else
 extern int isatty YY_PROTO(( int ));
+#endif
 #endif
 #endif
 

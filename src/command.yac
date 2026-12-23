@@ -32,11 +32,11 @@
 %{  
 #include "include.h"
 #include "lex.h"
-
+#include <stdlib.h>
 #define YYSTYPE yystype
 #define gettxt(a,b) (b)
 #define yylex kb_yylex
-
+#define YYINCLUDED_STDLIB_H  /* so malloc() and free() are not declared again */
 int assignbacktrack (void);
 int temp_array_number = 1;
 

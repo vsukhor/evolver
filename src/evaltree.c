@@ -5567,7 +5567,7 @@ adfadf:
           struct array *arvalue= get_name_arrayptr(node->op3.name_id,newstack + localstack,localbase);
           struct array *asvalue= get_name_arrayptr(node->op4.name_id,newstack + localstack,localbase);
           int inx[100]; /* keep track of indices */
-          char *p,*q,*s;
+          char *p = NULL,*q,*s;
           int j,k;
           char *pspots[MAXARRAYDIMS],*qspots[MAXARRAYDIMS],*sspots[MAXARRAYDIMS];
           int pstride[MAXARRAYDIMS],qstride[MAXARRAYDIMS],sstride[MAXARRAYDIMS];
@@ -5712,7 +5712,7 @@ adfadf:
           struct array *arvalue= get_name_arrayptr(node->op3.name_id,newstack + localstack,localbase);
           REAL scalar;
           int inx[100]; /* keep track of indices */
-          char *p,*q;
+          char *p = NULL,*q;
           int j,k;
           char *pspots[MAXARRAYDIMS],*qspots[MAXARRAYDIMS];
           int pstride[MAXARRAYDIMS],qstride[MAXARRAYDIMS];
@@ -5847,7 +5847,7 @@ adfadf:
           struct array *arvalue= get_name_arrayptr(node->op3.name_id,newstack + localstack,localbase);
           struct array *asvalue= get_name_arrayptr(node->op4.name_id,newstack + localstack,localbase);
           int inx[MAXARRAYDIMS]; /* keep track of indices */
-          char *p,*q,*s;
+          char *p = NULL,*q,*s;
           int j,k;
           char *pspots[MAXARRAYDIMS],*qspots[MAXARRAYDIMS],*sspots[MAXARRAYDIMS];
           int pstride[MAXARRAYDIMS],qstride[MAXARRAYDIMS],sstride[MAXARRAYDIMS];
