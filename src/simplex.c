@@ -1289,8 +1289,8 @@ int simplex_delete_edge(vertex_id v1, vertex_id v2)
 { vertex_id keepv; /* vertex to keep */
   vertex_id throwv; /* vertex to delete */
   ATTR attri,attrj;
-  facet_id f_id,fstart,f_ids[100];
-  int k,m,n;
+  facet_id f_id,fstart,*f_ids;
+  int k,m,n,i;
 
   /* check attributes */
   keepv = NULLID;
@@ -1300,7 +1300,7 @@ int simplex_delete_edge(vertex_id v1, vertex_id v2)
   if ( (attri & BOUNDARY) && (attrj & BOUNDARY)
          && (get_boundary(v1) != get_boundary(v2)) ) return 0;
   if ( attri & BOUNDARY ) keepv = v1;
-  else if ( attri & BOUNDARY ) keepv = v2;
+  else if ( attrj & BOUNDARY ) keepv = v2;
   if ( (attri & CONSTRAINT) && (attrj & CONSTRAINT) )
   { conmap_t *conmapi = get_v_constraint_map(v1);
      conmap_t *conmapj = get_v_constraint_map(v2);
@@ -1326,20 +1326,38 @@ int simplex_delete_edge(vertex_id v1, vertex_id v2)
     /* change vertex in facets around throwv */
     /* and delete all facets around keepv that have throwv */
     f_id = fstart = get_vertex_first_facet(throwv);
-    for ( n = 0 ; n < 100 ;  )
-    { f_ids[n++] = f_id;
-      f_id =  get_next_vertex_facet(throwv,f_id);
-      if ( equal_id (f_id,fstart) ) break;
+    n = 0;
+    do
+    { n++;
+      f_id = get_next_vertex_facet(throwv,f_id);
+    } while ( !equal_id(f_id,fstart) );
+    f_ids = (facet_id *)temp_calloc(n,sizeof(facet_id));
+    for ( m = 0 ; m < n ; m++ )
+    { f_ids[m] = f_id;
+      f_id = get_next_vertex_facet(throwv,f_id);
     }
+    /* keep the lists of facets around vertices up to date */
     for ( m = 0 ; m < n ; m++ )
     { vertex_id * fv = get_facet_vertices(f_ids[m]);
       for ( k = 0 ; k <= web.dimension ; k++ )
-         { if ( equal_id(fv[k],keepv) )
-            { free_element(f_ids[m]); break; }
-            if ( equal_id(fv[k],throwv) ) fv[k] = keepv;
-         }
-      } 
+        if ( equal_id(fv[k],keepv) ) break;
+      if ( k <= web.dimension )
+      { for ( i = 0 ; i <= web.dimension ; i++ )
+          remove_vertex_facet(fv[i],f_ids[m]);
+        free_element(f_ids[m]);
+      }
+      else
+      { for ( k = 0 ; k <= web.dimension ; k++ )
+          if ( equal_id(fv[k],throwv) )
+          { remove_vertex_facet(throwv,f_ids[m]);
+            fv[k] = keepv;
+            insert_vertex_facet(keepv,f_ids[m]);
+          }
+      }
+    } 
+    temp_free((char*)f_ids);
     free_element(throwv);
+    top_timestamp = vfacet_timestamp = ++global_timestamp;
     return 1;
 
 } // end simplex_delete_edge()
@@ -1360,10 +1378,10 @@ int simplex_delete_facet(facet_id f_id)
 
   v = get_facet_vertices(f_id);
   for ( m = 0,sscount = 0 ; m < web.dimension ; m++ )
-     for ( n = m+1 ; m <= web.dimension ; m++,sscount++ )
+     for ( n = m+1 ; n <= web.dimension ; n++,sscount++ )
      { REAL *x1 = get_coord(v[m]);
         REAL *x2 = get_coord(v[n]);
-        for (  k = 0, sum = 0.0 ; k < web.dimension ; k++ )
+        for (  k = 0, sum = 0.0 ; k < SDIM ; k++ )
           sum += (x1[k]-x2[k])*(x1[k]-x2[k]);
         for ( j = sscount ; j > 0 ; j-- )
           if ( sids[j-1].length < sum )  break;

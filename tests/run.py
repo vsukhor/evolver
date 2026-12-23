@@ -3280,6 +3280,40 @@ def long_history_case(exe):
     return r
 
 
+def simplex_delete_case(exe):
+    """Deleting several simplices used outdated lists of the facets at a vertex."""
+    script = "r\nr\ndelete facet where id < 60\n" \
+             'printf "@@ST after %g %g\\n",sum(vertex,valence)-4*facet_count,facet_count\nC\n'
+    r = evolver(exe, SAMPLES / "simplex3.fe", script)
+    after = r.state("after")
+    yield "survives", r.ended, r.why()
+    yield "lists", bool(after) and after[0] == 0, f"{after}"
+    yield "deleted", bool(after) and 0 < after[1] < 320, f"{after}"
+    return r
+
+
+def simplex_delete_shortest_case(exe):
+    """Only some edges were compared to find the shortest, and only in some coordinates."""
+    r = None
+    for facet in (1, 2, 5, 9, 14, 20):
+        shape = ("r\nset vertex x x+.02*sin(7*id)\nset vertex y y+.02*sin(11*id)\n"
+                 "set vertex z z+.02*sin(13*id)\nset vertex x[4] x[4]+.02*sin(17*id)\n")
+        places = 'foreach facet[%d].vertex vv do printf "@@AT %%d %%.12g %%.12g %%.12g %%.12g\\n",' \
+                 "vv.id,vv.x,vv.y,vv.z,vv.x[4]\n" % facet
+        r = evolver(exe, SAMPLES / "simplex3.fe", shape + places + mark("GO")
+                    + f"delete facet[{facet}]\n" + mark("LEFT")
+                    + 'foreach vertex vv do printf "@@ID %d\\n",vv.id\n')
+        yield f"survives_{facet}", r.ended, r.why()
+        points = {int(v[0]): [float(c) for c in v[1:]]
+                  for v in re.findall(r"@@AT (\S+) (\S+) (\S+) (\S+) (\S+)", r.out)}
+        left = {int(v) for v in re.findall(r"@@ID (\d+)", r.between("LEFT"))}
+        gone = set(points) - left
+        near = min(itertools.combinations(points, 2),
+                   key=lambda p: math.dist(points[p[0]], points[p[1]]), default=())
+        yield f"shortest_{facet}", len(gone) == 1 and gone <= set(near), f"{gone} gone, nearest {near}"
+    return r
+
+
 def recovery_cases():
     for name, setup, command, single in TRAPPED:
         yield f"recovery/{name}", lambda exe, a=(name, setup, command, single): trapped_case(exe, *a)
@@ -3646,6 +3680,8 @@ def recovery_cases():
             yield (f"recovery/long_line_{length}_{how}",
                    lambda exe, a=(length, how): long_line_case(exe, *a))
     yield "recovery/long_history", long_history_case
+    yield "recovery/simplex_delete", simplex_delete_case
+    yield "recovery/simplex_delete_shortest", simplex_delete_shortest_case
     for name, script in CONTEXTS.items():
         yield f"recovery/context_{name}", lambda exe, s=script: context_case(exe, s)
 
@@ -3707,7 +3743,7 @@ def asan_cases():
         try:
             while True:
                 check, ok, detail = next(gen)
-                if check in ("survives", "trap_fired", "error_raised"):
+                if check.startswith("survives") or check in ("trap_fired", "error_raised"):
                     yield check, ok, detail
         except StopIteration as stop:
             return stop.value
