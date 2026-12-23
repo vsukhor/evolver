@@ -1653,20 +1653,19 @@ void eval_second(
         break;
         
        case DOT_NODE:  /* dot product */
-        { struct array *a,*b;
-          int name1 = node->op2.name_id;
-          int name2 = node->op3.name_id;
-          REAL *datastart1,*datastart2;
-          REAL sum;
-          int i,count;
-          a = get_name_arrayptr(name1,NULL,localbase);
-          b = get_name_arrayptr(name2,NULL,localbase);
-          count = (a->datacount < b->datacount) ? a->datacount : b->datacount;
-          datastart1 = *(REAL**)(stacktop--);
-          datastart2 = *(REAL**)(stacktop--);
-          for ( sum = 0.0, i = 0 ; i < count ; i++ )
-            sum += datastart1[i]*datastart2[i];
-          (++stacktop)->value = sum;
+        { char *data1,*data2;
+          REAL inx1[MAXARRAYDIMS],inx2[MAXARRAYDIMS]; /* index values */
+          int count1 = dot_indexcount(node+node->left);
+          int count2 = dot_indexcount(node+node->right);
+          int n;
+
+          for ( n = count2-1 ; n >= 0 ; n-- )
+            inx2[n] = (stacktop--)->value;
+          data2 = *(char**)(stacktop--);
+          for ( n = count1-1 ; n >= 0 ; n-- )
+            inx1[n] = (stacktop--)->value;
+          data1 = *(char**)(stacktop--);
+          (++stacktop)->value = array_dot(node,data1,inx1,data2,inx2,localbase);
           zero_seconds(pcount,stacktop);
           break;
         }

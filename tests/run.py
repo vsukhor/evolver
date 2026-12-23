@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Headless regression runner for Surface Evolver. See README.md."""
-import argparse, concurrent.futures as cf, fnmatch, itertools, json, math, os, re, resource
+import argparse, concurrent.futures as cf, fnmatch, itertools, json, math, os, random, re, resource
 import shutil, struct, subprocess, sys, tempfile
 from pathlib import Path
 
@@ -3334,6 +3334,114 @@ def painter_sweeps_case(exe, setup, sweeps):
     return r
 
 
+def array_expressions_case(exe, kind, seed):
+    """Whole-array commands with some indices given, as in "c[2] += 2*(a[1]*b)", used the
+    sizes of the wrong indices, and "c += a*b" added the factors. Compared with Python."""
+    rand = random.Random(f"{kind}{seed}")
+    script, wanted = [], {}
+
+    def names(name, shape):
+        return [name + "".join(f"[{i}]" for i in index)
+                for index in itertools.product(*(range(1, n + 1) for n in shape))]
+
+    def array(name, shape):
+        """Define an array with up to two indices more; return text, values and position of
+        a part of it that has the given shape, and all its values."""
+        fixed = [rand.randint(1, 3) for _ in range(rand.choice((0, 1, 2)))]
+        at = [rand.randrange(n) for n in fixed]
+        size, start = math.prod(shape), 0
+        for n, i in zip(fixed, at):
+            start = start * n + i
+        values = [rand.choice((-7, -3, -2, 1, 2, 4, 5)) for _ in range(math.prod(fixed) * size)]
+        script.append(f"define {name} {rand.choice(('real', 'real', 'integer'))}"
+                      + "".join(f"[{n}]" for n in (*fixed, *shape)))
+        script.extend(f"{n} := {v}" for n, v in zip(names(name, (*fixed, *shape)), values))
+        start *= size
+        return (name + "".join(f"[{i + 1}]" for i in at), values[start:start + size], start,
+                values, names(name, (*fixed, *shape)))
+
+    def sizes(low, high):
+        return tuple(rand.randint(1, 4) for _ in range(rand.randint(low, high)))
+
+    for k in range(25):
+        if kind in ("product", "dot"):
+            inner = rand.randint(1, 4)
+            left, right = ((), ()) if kind == "dot" else (sizes(0, 2), sizes(1, 2))
+            a, b = array(f"aa{k}", (*left, inner)), array(f"bb{k}", (inner, *right))
+            shape, columns = left + right, math.prod(right)
+            result = [sum(a[1][i * inner + m] * b[1][m * columns + j] for m in range(inner))
+                      for i in range(math.prod(left)) for j in range(columns)]
+            text = f"{a[0]}*{b[0]}"
+        else:
+            shape = sizes(1, 3)
+            a, b = array(f"aa{k}", shape), array(f"bb{k}", shape)
+            text, result = {"copy": (a[0], a[1]), "scaled": (f"3*{a[0]}", [3 * x for x in a[1]]),
+                            "sum": (f"{a[0]}+{b[0]}", [x + y for x, y in zip(a[1], b[1])]),
+                            "difference": (f"{a[0]}-{b[0]}", [x - y for x, y in zip(a[1], b[1])]),
+                            }[kind]
+        if kind == "dot":
+            script.append(f'printf "@@ST e{k} %.17g\\n",{text}')
+            wanted[k] = (text, result)
+            continue
+        if kind != "copy" and k % 2:  # needs a temporary array
+            text, result = f"2*({text})", [2 * x for x in result]
+        c = array(f"cc{k}", shape)
+        op = rand.choice((":=", "+=", "-=", "*="))
+        change = {":=": lambda x, y: y, "+=": lambda x, y: x + y, "-=": lambda x, y: x - y,
+                  "*=": lambda x, y: x * y}[op]
+        after = list(c[3])
+        after[c[2]:c[2] + len(result)] = map(change, c[1], result)
+        script.append(f"{c[0]} {op} {text}")
+        for n, (name, _) in enumerate(zip(c[4], after)):
+            script.append(f'printf "@@ST e{k}_{n} %.17g\\n",{name}')
+        wanted[k] = (f"{c[0]} {op} {text}", after)
+    r = evolver(exe, SAMPLES / "cube.fe", "\n".join(script) + "\n")
+    yield "survives", r.ended, r.why()
+    states = {m[1]: float(m[2]) for m in re.finditer(r"@@ST (e\S+) ([-+.\de]+)\n", r.out)}
+    wrong = [text for k, (text, values) in wanted.items()
+             if [states.get(f"e{k}" if kind == "dot" else f"e{k}_{n}")
+                 for n in range(len(values))] != values]
+    yield "values", not wrong, f"{len(wrong)} of {len(wanted)} wrong: {wrong[:3]}"
+    return r
+
+
+def array_mismatch_case(exe):
+    """Results that do not fit the left side are refused, and leave it alone."""
+    script = ("define aa real[2][3]\ndefine bb real[3][4]\ndefine cc real[2][3]\ndefine dd real[3]\n"
+              "aa := 1; bb := 1; cc := 5; dd := 5\n")
+    bad = {"columns": "cc := aa*bb", "indices": "dd := aa*bb", "factors": "cc := 2*(bb*aa)",
+           "sum": "dd := aa+aa", "scaled": "dd := 3*aa", "copy": "dd := aa"}
+    for name, command in bad.items():
+        script += mark(name) + command + "\n" + mark("end_" + name)
+    r = evolver(exe, SAMPLES / "cube.fe", script
+                + 'printf "@@ST left %g %g %g\\n",cc[1][1],cc[2][3],dd[3]\n')
+    yield "survives", r.ended, r.why()
+    for name in bad:
+        yield name, "ERROR" in r.between(name, "end_" + name), r.between(name, "end_" + name)[-300:]
+    yield "left", *close(r.state("left"), [5, 5, 5], 0)
+    return r
+
+
+def array_dot_energy_case(exe, factors, value):
+    """Dot products of rows of arrays in an energy crashed when its forces were needed."""
+    head = ("define rv real[2][3] = {{1,2,3},{4,5,6}}\ndefine rw real[2][3] = {{7,8,9},{10,11,12}}\n"
+            "define iv integer[2][3] = {{1,2,3},{4,5,6}}\ndefine ru real[3] = {1,2,3}\n"
+            "quantity dots energy method vertex_scalar_integral global\n"
+            f"scalar_integrand: x^2*({factors})/2 + y^2 + z^2\n")
+    points = "vertices\n1 2 1 0\n2 0 1 1\n3 1 0 1\nedges\n1 1 2\n2 2 3\n3 3 1\nfaces\n1 1 2 3 tension 0\n"
+    with tempfile.TemporaryDirectory(prefix="evmodel_") as tmp:
+        model = Path(tmp) / "dots.fe"
+        model.write_text(head + points)
+        r = evolver(exe, model, 'printf "@@ST value %.17g\\n",dots.value\nm .001\ng\n'
+                    'printf "@@ST moved %.17g %.17g\\n",vertex[1].x,vertex[3].x\nhessian_normal off\nhessian\n'
+                    'printf "@@ST least %.17g\\n",sum(vertex,x^2+y^2+z^2)\n')
+    yield "survives", r.ended, r.why()
+    yield "value", *close(r.state("value"), [value * 5 / 2 + 4], 1e-12)
+    yield "force", *close(r.state("moved"), [2 - .002 * value, 1 - .001 * value], 1e-12)
+    yield "hessian", *close(r.state("least"), [0], 1e-20)
+    return r
+
+
 def recovery_cases():
     for name, setup, command, single in TRAPPED:
         yield f"recovery/{name}", lambda exe, a=(name, setup, command, single): trapped_case(exe, *a)
@@ -3707,6 +3815,15 @@ def recovery_cases():
                                 ("flat", "r\nr\nr\nset vertex x .5\n", 0)):
         yield (f"recovery/painter_sweeps_{name}",
                lambda exe, a=(setup, sweeps): painter_sweeps_case(exe, *a))
+    for kind in ("copy", "scaled", "sum", "difference", "product", "dot"):
+        for seed in (1, 2, 3):
+            yield (f"recovery/array_{kind}_{seed}",
+                   lambda exe, a=(kind, seed): array_expressions_case(exe, *a))
+    yield "recovery/array_mismatch", array_mismatch_case
+    for name, factors, value in (("whole", "ru*ru", 14), ("rows", "rv[1]*rw[2]", 68),
+                                 ("integer", "iv[1]*rw[2]", 68), ("mixed", "ru*iv[2]", 32)):
+        yield (f"recovery/array_dot_energy_{name}",
+               lambda exe, a=(factors, value): array_dot_energy_case(exe, *a))
     for name, script in CONTEXTS.items():
         yield f"recovery/context_{name}", lambda exe, s=script: context_case(exe, s)
 

@@ -970,6 +970,8 @@ void calc_constr_content_e (edge_id );
 void dump (void );
 void do_dump (char *);
 REAL eval (struct expnode *,REAL *,element_id,struct eval_frame*);
+int dot_indexcount (struct treenode *);
+REAL array_dot (struct treenode *,char *,REAL *,char *,REAL *,struct locallist_t *);
 void eval_all (struct expnode *,REAL *,int,REAL *,REAL *,element_id);
 void eval_second (struct expnode *,REAL *,int,REAL *,REAL *,
  REAL**,element_id);

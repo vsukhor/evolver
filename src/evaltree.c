@@ -45,6 +45,162 @@ struct eval_frame *subshell_frame[100];
 int current_debug_line;
 int debugging_flag;
 
+/*************************************************************************
+*
+* function: array_strides()
+*
+* purpose: Find distance in bytes between successive values of each index
+*          of an array, after the first indices have been fixed.
+*/
+static void array_strides(
+  struct array *a,
+  int fixed,    /* number of indices fixed */
+  int *stride   /* result, for remaining indices */
+)
+{ int i;
+  int dim = a->dim - fixed;
+
+  if ( dim < 1 ) return;
+  stride[dim-1] = a->itemsize;
+  for ( i = dim-2 ; i >= 0 ; i-- )
+    stride[i] = stride[i+1]*a->sizes[fixed+i+1];
+} // end array_strides()
+
+/*************************************************************************
+*
+* function: check_assign_dims()
+*
+* purpose: Error if the two sides of an array assignment have different
+*          numbers of indices.
+*/
+static void check_assign_dims(
+  int ldim, int rdim,
+  struct treenode *node  /* for error message */
+)
+{
+  if ( ldim == rdim ) return;
+  sprintf(errmsg,"Array assignment: left side has %d indices left, right side %d.\n",
+     ldim,rdim);
+  sprintf(errmsg+strlen(errmsg),"(source file %s, line %d)\n",
+     file_names[node->file_no],node->line_no);
+  kb_error(7766,errmsg,RECOVERABLE);
+} // end check_assign_dims()
+
+/*************************************************************************
+*
+* function: array_product()
+*
+* purpose: Matrix multiplication, like P[I][J][K] = Q[I][J][M]*R[M][K].
+*          The first indices of Q and R may be fixed. The remaining data
+*          is contiguous, so everything before M in Q counts as one index,
+*          and everything after M in R.
+*/
+static void array_product(
+  REAL *p,   /* result; must not overlap factors */
+  char *q, struct array *qa, int qfixed,  /* first factor: data, info, indices fixed */
+  char *r, struct array *ra, int rfixed,  /* second factor */
+  struct treenode *node  /* for error message */
+)
+{ int i,j,k,m;
+  int rows = 1, columns = 1;
+  int inner = qa->sizes[qa->dim-1];
+  int qint = (qa->datatype == INTEGER_TYPE);
+  int rint = (ra->datatype == INTEGER_TYPE);
+
+  if ( inner != ra->sizes[rfixed] )
+  { sprintf(errmsg,"Mismatched sizes in matrix multiplication, %d vs %d\n",
+        inner,ra->sizes[rfixed]);
+    sprintf(errmsg+strlen(errmsg),"(source file %s, line %d)\n",
+        file_names[node->file_no],node->line_no);
+    kb_error(1916,errmsg,RECOVERABLE);
+  }
+  for ( i = qfixed ; i < qa->dim-1 ; i++ ) rows *= qa->sizes[i];
+  for ( i = rfixed+1 ; i < ra->dim ; i++ ) columns *= ra->sizes[i];
+
+  for ( i = 0 ; i < rows ; i++ )
+    for ( j = 0 ; j < columns ; j++ )
+    { REAL sum = 0.0;
+      for ( m = 0, k = j ; m < inner ; m++, k += columns )
+        sum += (qint ? ((int*)q)[i*inner+m] : ((REAL*)q)[i*inner+m])
+             * (rint ? ((int*)r)[k] : ((REAL*)r)[k]);
+      *(p++) = sum;
+    }
+} // end array_product()
+
+/*************************************************************************
+*
+* function: dot_indexcount()
+*
+* purpose: Number of indices left on the stack by a factor of a dot product,
+*          for eval_all() and eval_second(), which do not apply them.
+*/
+int dot_indexcount(struct treenode *factor)
+{ 
+  if ( (factor->type == ARRAY_RVALUE_INDEXED_NODE) ||
+       (factor->type == ARRAY_LVALUE_INDEXED_NODE) )
+    return factor->op5.indexcount;
+  return 0;
+} // end dot_indexcount()
+
+/*************************************************************************
+*
+* function: array_dot()
+*
+* purpose: Dot product of two arrays, or rows of arrays, for eval_all() 
+*          and eval_second().
+*/
+REAL array_dot(
+  struct treenode *node,  /* DOT_NODE */
+  char *data1, REAL *inx1,  /* first factor, and values of its indices */
+  char *data2, REAL *inx2,  /* second factor */
+  struct locallist_t *localbase
+)
+{ struct treenode *factor[2];
+  int name[2];
+  char *data[2];
+  REAL *inx[2];
+  int size[2],isint[2];
+  int f,i;
+  REAL sum;
+
+  factor[0] = node + node->left; factor[1] = node + node->right;
+  name[0] = node->op2.name_id;   name[1] = node->op3.name_id;
+  data[0] = data1; data[1] = data2;
+  inx[0] = inx1;   inx[1] = inx2;
+
+  for ( f = 0 ; f < 2 ; f++ )
+  { if ( factor[f]->flags & IS_VIRTUAL_ATTR )
+    { size[f] = SDIM; 
+      isint[f] = 0;
+    }
+    else
+    { struct array *a = get_name_arrayptr(name[f],NULL,localbase);
+      int count = dot_indexcount(factor[f]);
+      int offset = 0;
+
+      for ( i = 0 ; i < a->dim ; i++ )
+      { int k = (i < count) ? (int)inx[f][i] : 1;
+        if ( (k < 1) || ((i < count) && (k > a->sizes[i])) )
+        { sprintf(errmsg,"Array index %d of array %s is %d; must be from 1 to %d.\n",
+             i+1,get_name_name(name[f],localbase),k,a->sizes[i]);
+          sprintf(errmsg+strlen(errmsg),"(source file %s, line %d)\n",
+             file_names[node->file_no],node->line_no);
+          kb_error(7767,errmsg,RECOVERABLE);
+        }
+        offset = offset*a->sizes[i] + k-1;
+      }
+      data[f] += offset*a->itemsize;
+      size[f] = a->sizes[a->dim-1];
+      isint[f] = (a->datatype == INTEGER_TYPE);
+    }
+  }
+
+  for ( sum = 0.0, i = 0 ; (i < size[0]) && (i < size[1]) ; i++ )
+    sum += (isint[0] ? ((int*)data[0])[i] : ((REAL*)data[0])[i])
+         * (isint[1] ? ((int*)data[1])[i] : ((REAL*)data[1])[i]);
+  return sum;
+} // end array_dot()
+
 /**************************************************************************
 *
 * function: debug_shell()
@@ -4794,7 +4950,8 @@ REAL eval (
         { struct array *a,*b;
           int name1 = node->op2.name_id;
           int name2 = node->op3.name_id;
-          REAL *datastart1,*datastart2;
+          char *datastart1,*datastart2;
+          int int1=0,int2=0;  /* whether integer data */
           REAL sum;
           int counta,countb,count;
           if ( node[node->left].flags & IS_VIRTUAL_ATTR )
@@ -4802,18 +4959,21 @@ REAL eval (
           else
           { a = get_name_arrayptr(name1,newstack+localstack,localbase);
             counta = a->sizes[a->dim-1];
+            int1 = (a->datatype == INTEGER_TYPE);
           }
           if ( node[node->right].flags & IS_VIRTUAL_ATTR )
             countb = SDIM;
           else
           { b = get_name_arrayptr(name2,newstack+localstack,localbase);
             countb = b->sizes[b->dim-1];
+            int2 = (b->datatype == INTEGER_TYPE);
           }
           count = (counta < countb) ? counta : countb;
-          datastart1 = *(REAL**)(stacktop--);
-          datastart2 = *(REAL**)(stacktop--);
+          datastart2 = *(char**)(stacktop--);  /* right side is on top */
+          datastart1 = *(char**)(stacktop--);
           for ( sum = 0.0, i = 0 ; i < count ; i++ )
-            sum += datastart1[i]*datastart2[i];
+            sum += (int1 ? ((int*)datastart1)[i] : ((REAL*)datastart1)[i])
+                 * (int2 ? ((int*)datastart2)[i] : ((REAL*)datastart2)[i]);
           *(++stacktop) = sum;
           break;
         }
@@ -4878,6 +5038,7 @@ adfadf:
           p = *(char**)(stacktop--);
 
           dim = arvalue->dim - rcount;
+          check_assign_dims(alvalue->dim - lcount,dim,node);
           for ( i = 0 ; i < dim ; i++ )
           { inx[i] = 0;
             minsize[i] = arvalue->sizes[rcount+i] < alvalue->sizes[lcount+i] ?
@@ -4885,15 +5046,8 @@ adfadf:
             pspots[i] = p;
             qspots[i] = q;
           }
-          if ( dim >= 2 )
-          {
-            pstride[dim-2] = alvalue->sizes[alvalue->dim-1]*alvalue->itemsize;
-            qstride[dim-2] = arvalue->sizes[arvalue->dim-1]*arvalue->itemsize;
-            for ( i = alvalue->dim - 3 ; i >= lcount ; i-- )
-              pstride[i] = pstride[i+1]*alvalue->sizes[i+1];
-            for ( i = arvalue->dim - 3 ; i >= rcount ; i-- )
-              qstride[i] = qstride[i+1]*arvalue->sizes[i+1];
-          }
+          array_strides(alvalue,lcount,pstride);
+          array_strides(arvalue,rcount,qstride);
           lastsize = minsize[dim-1];
 
           do
@@ -5305,7 +5459,8 @@ adfadf:
           int minsize[MAXARRAYDIMS],lastsize;
           REAL scalar;
           int lcount = node[node->left].op5.indexcount;
-          int rcount = node[node[node->right].right].op5.indexcount;
+          struct treenode *rvalue_node = node + node->right;
+          int rcount = rvalue_node[rvalue_node->right].op5.indexcount;
           int dim;
           int pint = (alvalue->datatype == INTEGER_TYPE);
           int qint = (arvalue->datatype == INTEGER_TYPE);
@@ -5319,6 +5474,7 @@ adfadf:
           p = *(char**)(stacktop--);
 
           dim = arvalue->dim - rcount;
+          check_assign_dims(alvalue->dim - lcount,dim,node);
           for ( i = 0 ; i < dim ; i++ )
           { inx[i] = 0;
             minsize[i] = arvalue->sizes[rcount+i] < alvalue->sizes[lcount+i] ?
@@ -5326,16 +5482,8 @@ adfadf:
             pspots[i] = p;
             qspots[i] = q;
           }
-          if ( dim >= 2 )
-          {
-            pstride[dim-2] = alvalue->sizes[alvalue->dim-1]*alvalue->itemsize;
-            qstride[dim-2] = arvalue->sizes[arvalue->dim-1]*arvalue->itemsize;
-            for ( i = alvalue->dim - 3 ; i >= lcount ; i-- )
-              pstride[i] = pstride[i+1]*alvalue->sizes[i+1];
-            for ( i = arvalue->dim - 3 ; i >= rcount ; i-- )
-              qstride[i] = qstride[i+1]*arvalue->sizes[i+1];
-            
-          }
+          array_strides(alvalue,lcount,pstride);
+          array_strides(arvalue,rcount,qstride);
           lastsize = minsize[dim-1];
 
           p = pspots[0];
@@ -5444,6 +5592,7 @@ adfadf:
           p = *(char**)(stacktop--);
           
           dim = arvalue->dim - rcount;
+          check_assign_dims(alvalue->dim - lcount,dim,node);
           for ( i = 0 ; i < dim ; i++ )
           { inx[i] = 0;
             minsize[i] = arvalue->sizes[rcount+i] < alvalue->sizes[lcount+i] ?
@@ -5454,17 +5603,9 @@ adfadf:
             qspots[i] = q;
             sspots[i] = s;
           }
-          if ( dim >= 2 )
-          {
-            pstride[dim-2] = alvalue->sizes[dim-1]*alvalue->itemsize;
-            qstride[dim-2] = arvalue->sizes[dim-1]*arvalue->itemsize;
-            sstride[dim-2] = asvalue->sizes[dim-1]*asvalue->itemsize;
-            for ( i = dim - 3 ; i >= 0 ; i-- )
-            { pstride[i] = pstride[i+1]*alvalue->sizes[lcount+i+1];
-              qstride[i] = qstride[i+1]*arvalue->sizes[rcount+i+1];
-              sstride[i] = sstride[i+1]*asvalue->sizes[scount+i+1];
-            }
-          }
+          array_strides(alvalue,lcount,pstride);
+          array_strides(arvalue,rcount,qstride);
+          array_strides(asvalue,scount,sstride);
           lastsize = minsize[dim-1];
 
           p = pspots[0];
@@ -5649,17 +5790,9 @@ adfadf:
             qspots[i] = q;
             sspots[i] = s;
           }
-          if ( dim >= 2 )
-          {
-            pstride[dim-2] = alvalue->sizes[dim-1]*alvalue->itemsize;
-            qstride[dim-2] = arvalue->sizes[dim-1]*arvalue->itemsize;
-            sstride[dim-2] = asvalue->sizes[dim-1]*asvalue->itemsize;
-            for ( i = dim - 3 ; i >= 0 ; i-- )
-            { pstride[i] = pstride[i+1]*alvalue->sizes[i+1];
-              qstride[i] = qstride[i+1]*arvalue->sizes[rcount+i+1];
-              sstride[i] = sstride[i+1]*asvalue->sizes[scount+i+1];
-            }
-          }
+          array_strides(alvalue,0,pstride);
+          array_strides(arvalue,rcount,qstride);
+          array_strides(asvalue,scount,sstride);
           lastsize = minsize[dim-1];
 
           p = pspots[0];
@@ -5791,15 +5924,8 @@ adfadf:
             pspots[i] = p;
             qspots[i] = q;
           }
-          if ( dim >= 2 )
-          {
-            pstride[dim-2] = alvalue->sizes[dim-1]*alvalue->itemsize;
-            qstride[dim-2] = arvalue->sizes[dim-1]*arvalue->itemsize;
-            for ( i = dim - 3 ; i >= 0 ; i-- )
-            { pstride[i] = pstride[i+1]*alvalue->sizes[i+1];
-              qstride[i] = qstride[i+1]*arvalue->sizes[rcount+i+1];
-            }
-          }
+          array_strides(alvalue,0,pstride);
+          array_strides(arvalue,rcount,qstride);
           lastsize = minsize[dim-1];
 
           p = pspots[0];
@@ -5846,16 +5972,12 @@ adfadf:
           struct array *alvalue= get_name_arrayptr(node->op2.name_id,newstack + localstack,localbase);
           struct array *arvalue= get_name_arrayptr(node->op3.name_id,newstack + localstack,localbase);
           struct array *asvalue= get_name_arrayptr(node->op4.name_id,newstack + localstack,localbase);
-          int inx[MAXARRAYDIMS]; /* keep track of indices */
           char *p = NULL,*q,*s;
-          int j,k;
-          char *pspots[MAXARRAYDIMS],*qspots[MAXARRAYDIMS],*sspots[MAXARRAYDIMS];
-          int pstride[MAXARRAYDIMS],qstride[MAXARRAYDIMS],sstride[MAXARRAYDIMS];
-          int lastsize;
+          int j;
           struct array **array_info; // temp array struct pointer on stack
           int rcount = node[node->left].op5.indexcount;
           int scount = node[node->right].op5.indexcount;
-          int dim,ldim,sdim,rdim;
+          int dim;
  
           /* Set up temp array for destination */
           g = globals(node->op2.name_id);
@@ -5902,7 +6024,7 @@ adfadf:
             alvalue->itemsize = sizeof(REAL);
             alvalue->datacount = size;
             for ( i = 0 ; i < dim ; i++ )
-              alvalue->sizes[i] = ta.sizes[rcount+i];
+              alvalue->sizes[i] = ta.sizes[i];
             localbase->flags |= LL_HAS_ARRAY;
           }
           else 
@@ -5915,102 +6037,7 @@ adfadf:
            // push result datastart on stack
           *(REAL**)(++stacktop) = (REAL*)p; 
           
-          ldim = alvalue->dim;
-          rdim = arvalue->dim - rcount;
-          sdim = asvalue->dim - scount;
-
-          for ( i = 0 ; i < ldim ; i++ ) 
-          { pspots[i] = p;
-            inx[i] = 0;
-          }
-          for ( i = 0 ; i < rdim ; i++ ) 
-            qspots[i] = q;
-          for ( i = 0 ; i < sdim ; i++ ) 
-            sspots[i] = s;
-          
-          if ( ldim >= 1 )
-          { pstride[ldim-1] = alvalue->itemsize;
-            for ( i = ldim - 2 ; i >= 0 ; i-- )
-              pstride[i] = pstride[i+1]*alvalue->sizes[i+1];
-          }
-          if ( rdim >= 1 )
-          {
-            qstride[rdim-1] = arvalue->itemsize;            
-            for ( i = rdim - 2 ; i >= 0 ; i-- )
-              qstride[i] = qstride[i+1]*arvalue->sizes[rcount+i+1];              
-          }
-          if ( sdim >= 1 )
-          {
-            sstride[sdim-1] = asvalue->itemsize;
-            for ( i = sdim - 2 ; i >= 0 ; i-- )
-              sstride[i] = sstride[i+1]*asvalue->sizes[scount+i+1];            
-          }
-          lastsize = arvalue->sizes[arvalue->dim-1];
-          if ( lastsize != asvalue->sizes[scount] )
-          { sprintf(errmsg,"Mismatched sizes in matrix multiplication, %d vs %d\n",
-                lastsize,asvalue->sizes[scount] );
-            sprintf(errmsg+strlen(errmsg),"(source file %s, line %d)\n",
-                          file_names[node->file_no],node->line_no);
-            kb_error(1916,errmsg,RECOVERABLE);
-          }
-
-          p = pspots[0];
-          q = qspots[0];
-          s = sspots[0];
-          do
-          { 
-            REAL *pp = (REAL*)p;
-            char *qq = q;
-            char *ss = s;
-            *pp = 0.0;
-             if ( (arvalue->datatype == INTEGER_TYPE) && (asvalue->datatype == INTEGER_TYPE) )
-               for ( i = 0 ; i < lastsize ; i++ ) 
-               { *pp += (*(int*)qq)*(*(int*)ss);
-                  qq += sizeof(int);
-                  ss += sstride[0];
-               }
-             else if ( arvalue->datatype == INTEGER_TYPE )
-               for ( i = 0 ; i < lastsize ; i++ ) 
-               { *pp += (*(int*)qq)*(*(REAL*)ss);
-                  qq += sizeof(int);
-                  ss += sstride[0];
-               }
-            else if ( asvalue->datatype == INTEGER_TYPE )
-               for ( i = 0 ; i < lastsize ; i++ ) 
-               { *pp += (*(REAL*)qq)*(*(int*)ss);
-                  qq += sizeof(REAL);
-                  ss += sstride[0];
-               }
-            else 
-               for ( i = 0 ; i < lastsize ; i++ ) 
-               { *pp += (*(REAL*)qq)*(*(REAL*)ss);
-                  qq += sizeof(REAL);
-                  ss += sstride[0];
-               }
-
-            /* increment pointers */
-            for ( j = ldim-1 ; j >= 0 ; j-- )
-            { pspots[j] += pstride[j];
-              if ( j < rdim-1 )
-                qspots[j] += qstride[j];
-              else
-                sspots[j-rdim+2] += sstride[j-rdim+2];
-              if ( ++inx[j] < alvalue->sizes[j] )
-              { p = pspots[j];                
-                q = qspots[j];
-                s = sspots[j-rdim+2];
-                for ( k = j+1 ; k < ldim ; k++ )
-                  pspots[k] = p;
-                for ( k = j+1 ; k < rdim ; k++ )
-                  qspots[k] = q;
-                for ( k = j-rdim+2 ; k < sdim ; k++ )
-                  sspots[k] = s;
-                 
-                break;
-              }
-              inx[j] = 0 ;
-            }  
-           } while ( j >= 0 );         
+          array_product((REAL*)p,q,arvalue,rcount,s,asvalue,scount,node);
 
           if ( node->flags & RECALC_FLAG )
             recalc_flag = 1;
@@ -6027,24 +6054,18 @@ adfadf:
           struct array *alvalue= get_name_arrayptr(node->op2.name_id,newstack + localstack,localbase);
           struct array *arvalue= get_name_arrayptr(node->op3.name_id,newstack + localstack,localbase);
           struct array *asvalue= get_name_arrayptr(node->op4.name_id,newstack + localstack,localbase);
-          int inx[MAXARRAYDIMS]; /* keep track of indices */
           char *p,*q,*s;
-          int j,k;
-          char *pspots[MAXARRAYDIMS],*qspots[MAXARRAYDIMS],*sspots[MAXARRAYDIMS];
-          int pstride[MAXARRAYDIMS],qstride[MAXARRAYDIMS],sstride[MAXARRAYDIMS];
-          int lastsize;
+          int j,lsize,psize;
+          int total;  /* number of elements in result */
           int lcount = node[node->left].op5.indexcount;
           struct treenode *rvalue_node = node + node->right;
           int rcount = rvalue_node[rvalue_node->left].op5.indexcount;
           int scount = rvalue_node[rvalue_node->right].op5.indexcount;
 
           int ldim,sdim,rdim;
-          REAL *ptemp = NULL,*rtemp = NULL,*stemp = NULL;
-          int *oldp = NULL; /* destination integer array */
- 
-          /* Was checked in parser that the arrays have the same number
-             of indices, but might be different sizes.  So do
-             intersection. */
+          int direct; /* whether product can go directly to destination */
+          REAL *product;
+
           /* pop datastarts off stack */
           s = *(char**)(stacktop--);
           q = *(char**)(stacktop--);
@@ -6054,173 +6075,42 @@ adfadf:
           rdim = arvalue->dim - rcount;
           sdim = asvalue->dim - scount;
 
-          /* Temp arrays in case of integer data */
-          if ( alvalue->datatype == INTEGER_TYPE )
-          { int count;
-            for ( count = 1, j = 0 ; j < ldim ; j++ )
-                count *= alvalue->sizes[lcount+j];
-            ptemp = (REAL*)temp_calloc(count,sizeof(REAL));
-            oldp = (int*)p;
-            if ( node->op1.assigntype != ASSIGN_OP )
-              for ( j = 0 ; j < count ; j++ )
-                ptemp[j] = ((int*)p)[j];
-            p = (char*)ptemp;
-          }
-
-          /* Temp arrays in case of integer data */
-          if ( arvalue->datatype == INTEGER_TYPE )
-          { int count;
-            for ( count = 1, j = 0 ; j < rdim ; j++ )
-                count *= arvalue->sizes[rcount+j];
-            rtemp = (REAL*)temp_calloc(count,sizeof(REAL));
-            for ( j = 0 ; j < count ; j++ )
-              rtemp[j] = ((int*)q)[j];
-            q = (char*)rtemp;
-          }
-
-          /* Temp arrays in case of integer data */
-          if ( asvalue->datatype == INTEGER_TYPE )
-          { int count;
-            for ( count = 1, j = 0 ; j < sdim ; j++ )
-                count *= asvalue->sizes[scount+j];
-            stemp = (REAL*)temp_calloc(count,sizeof(REAL));
-            for ( j = 0 ; j < count ; j++ )
-              stemp[j] = ((int*)s)[j];
-            s = (char*)stemp;
-          }
-
-          for ( i = 0 ; i < ldim ; i++ ) 
-          { pspots[i] = p;
-            inx[i] = 0;
-          }
-          for ( i = 0 ; i < rdim ; i++ ) 
-            qspots[i] = q;
-          for ( i = 0 ; i < sdim ; i++ ) 
-            sspots[i] = s;
-          
-          if ( ldim >= 1 )
-          { pstride[ldim-1] = sizeof(DOUBLE);
-            for ( i = ldim - 2 ; i >= 0 ; i-- )
-              pstride[i] = pstride[i+1]*alvalue->sizes[lcount+i+1];
-          }
-          if ( rdim >= 1 )
-          {
-            qstride[rdim-1] = sizeof(DOUBLE);            
-            for ( i = rdim - 2 ; i >= 0 ; i-- )
-              qstride[i] = qstride[i+1]*arvalue->sizes[rcount+i+1];              
-          }
-         if ( sdim >= 1 )
-          {
-            sstride[sdim-1] = sizeof(DOUBLE);
-            for ( i = sdim - 2 ; i >= 0 ; i-- )
-              sstride[i] = sstride[i+1]*asvalue->sizes[scount+i+1];            
-          }
-          lastsize = arvalue->sizes[arvalue->dim-1];
-          if ( lastsize != asvalue->sizes[scount] )
-          { sprintf(errmsg,"Mismatched sizes in matrix multiplication, %d vs %d.\n",lastsize,
-               asvalue->sizes[scount]);
-            sprintf(errmsg+strlen(errmsg),"(source file %s, line %d)\n",
-                          file_names[node->file_no],node->line_no);
-            kb_error(1917,errmsg,RECOVERABLE);
-          }
-          for ( j = 0 ; j < rdim-1 ; j++ )
-          { if ( alvalue->sizes[lcount+j] != arvalue->sizes[rcount+j] )
-            { sprintf(errmsg,"Mismatched sizes in matrix multiplication.  \n");
-              sprintf(errmsg+strlen(errmsg),"Index %d of left side is %d, index %d of first factor is %d\n",
-                lcount+j+1,alvalue->sizes[lcount+j],rcount+j+1,arvalue->sizes[rcount+j]);
+          /* Left side must have the size of the product */
+          check_assign_dims(ldim,rdim+sdim-2,node);
+          for ( j = 0, total = 1 ; j < ldim ; j++ )
+          { lsize = alvalue->sizes[lcount+j];
+            psize = (j < rdim-1) ? arvalue->sizes[rcount+j] : asvalue->sizes[scount+j-rdim+2];
+            if ( lsize != psize )
+            { sprintf(errmsg,"Mismatched sizes in matrix multiplication.\n");
+              sprintf(errmsg+strlen(errmsg),"Index %d of left side is %d, but product has %d\n",
+                lcount+j+1,lsize,psize);
               sprintf(errmsg+strlen(errmsg),"(source file %s, line %d)\n",
                           file_names[node->file_no],node->line_no);
               kb_error(4530,errmsg,RECOVERABLE);
             }
-          }
-          for ( j = 0 ; j < scount-1 ; j++ )
-          { if ( alvalue->sizes[lcount+rdim+j] != asvalue->sizes[scount+j+1] )
-            { sprintf(errmsg,"Mismatched sizes in matrix multiplication.\n");
-              sprintf(errmsg+strlen(errmsg),"Index %d of left side is %d, index %d of second factor is %d\n",
-                lcount+rdim+j+1,alvalue->sizes[lcount+j],scount+j+1,asvalue->sizes[scount+j]);
-              sprintf(errmsg+strlen(errmsg),"(source file %s, line %d)\n",
-                          file_names[node->file_no],node->line_no);
-              kb_error(1918,errmsg,RECOVERABLE);
-            }
+            total *= lsize;
           }
 
-          
-          p = pspots[0];
-          q = qspots[0];
-          s = sspots[0];
-          do
-          { 
-            
-                REAL *pp = (REAL*)p;
-                REAL *qq = (REAL*)q;
-                REAL *ss = (REAL*)s;
-                switch ( node->op1.assigntype )
-                { case ASSIGN_OP:
-                     { *pp = 0.0;
-                        for ( i = 0 ; i < lastsize ; i++ ) 
-                        { *pp += (*qq)*(*ss);
-                           qq++;
-                           ss = (REAL*)((char*)ss+sstride[0]);
-                        }
-                      }
-                     break;
-                  case PLUSASSIGN_OP:
-                     for ( i = 0 ; i < lastsize ; i++ ) 
-                       *(pp++) += *(qq++) + *(ss++);
-                     break;
-                  case SUBASSIGN_OP:
-                     for ( i = 0 ; i < lastsize ; i++ ) 
-                       *(pp++) -= *(qq++) + *(ss++);
-                     break;                        
-                  case MULTASSIGN_OP:
-                     for ( i = 0 ; i < lastsize ; i++ ) 
-                       *(pp++) *= *(qq++) + *(ss++);
-                     break;
-                  case DIVASSIGN_OP:
-                     for ( i = 0 ; i < lastsize ; i++ ) 
-                       *(pp++) /= *(qq++) + *(ss++);
-                     break;
-                }
-      
-
-            /* increment pointers */
-            for ( j = ldim-1 ; j >= 0 ; j-- )
-            { pspots[j] += pstride[j];
-              if ( j < rdim-1 )
-                qspots[j] += qstride[j];
-              else
-                sspots[j-rdim+2] += sstride[j-rdim+2];
-              if ( ++inx[j] < alvalue->sizes[lcount+j] )
-              { p = pspots[j];                
-                q = qspots[j];
-                s = sspots[j-rdim+2];
-                for ( k = j+1 ; k < ldim ; k++ )
-                  pspots[k] = p;
-                for ( k = j+1 ; k < rdim ; k++ )
-                  qspots[k] = q;
-                for ( k = j-rdim+2 ; k < sdim ; k++ )
-                  sspots[k] = s;
-                 
-                break;
+          direct = (node->op1.assigntype == ASSIGN_OP) && (alvalue->datatype != INTEGER_TYPE);
+          product = direct ? (REAL*)p : (REAL*)temp_calloc(total,sizeof(REAL));
+          array_product(product,q,arvalue,rcount,s,asvalue,scount,node);
+          if ( !direct )
+          { for ( j = 0 ; j < total ; j++ )
+            { REAL value = (alvalue->datatype == INTEGER_TYPE) ? ((int*)p)[j] : ((REAL*)p)[j];
+              switch ( node->op1.assigntype )
+              { case ASSIGN_OP:      value  = product[j]; break;
+                case PLUSASSIGN_OP:  value += product[j]; break;
+                case SUBASSIGN_OP:   value -= product[j]; break;
+                case MULTASSIGN_OP:  value *= product[j]; break;
+                case DIVASSIGN_OP:   value /= product[j]; break;
               }
-              inx[j] = 0 ;
-            }  
-           } while ( j >= 0 );    
-       
-          /* Temp arrays in case of integer data */
-          if ( alvalue->datatype == INTEGER_TYPE )
-          { int count;
-            for ( count = 1, j = 0 ; j < ldim ; j++ )
-                count *= alvalue->sizes[lcount+j];
-            for ( j = 0 ; j < count ; j++ )
-              oldp[j] = (int)(ptemp[j]);
-            temp_free((char*)ptemp);
+              if ( alvalue->datatype == INTEGER_TYPE )
+                ((int*)p)[j] = (int)value;
+              else
+                ((REAL*)p)[j] = value;
+            }
+            temp_free((char*)product);
           }
-          if ( arvalue->datatype == INTEGER_TYPE )
-            temp_free((char*)rtemp);
-          if ( asvalue->datatype == INTEGER_TYPE )
-            temp_free((char*)stemp);
-
 
          if ( node->flags & RECALC_FLAG )
            recalc_flag = 1;
