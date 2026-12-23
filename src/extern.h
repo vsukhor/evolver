@@ -259,7 +259,6 @@ extern REAL root8machine_eps;  /* eighth root, for RF and RD in userfunc.c  */
 extern char *typenames[NUMELEMENTS];
 
 /* silent linesplicing character */
-#define MOREIN 1
 
 /* free_discards() mode */
 #define DISCARDS_ALL 1
@@ -903,7 +902,7 @@ extern int  history_offsets[MAXHISTORY];
 #define NO_HISTORY 0
 #define ADD_TO_HISTORY 1
 
-#define MAXCMDSIZE 2000 
+#define MAXCMDSIZE 7900  /* less than HISTORYSPACE */
 extern char fulltext[MAXCMDSIZE+5]; /* for full text of commands */
 extern size_t  fulltextsize;              /* length of command */
 extern int aggrtype;  /* aggregate type being parsed */

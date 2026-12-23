@@ -715,6 +715,7 @@ void kusner_force(void);
 void sqgauss_energy(void);
 void sqgauss_force(void);
 int prompt (char*,char*,int);
+int prompt_long (char*,char**,size_t*);
 #ifdef USE_READLINE /* CSL */
 void save_readline_history(void);
 #endif
@@ -1162,6 +1163,7 @@ int ridge_notcher (REAL );
 void outstring ( char *);
 void erroutstring (char *);
 void getstring (char *,int);
+void getstring_long (char **,size_t *);
 void kb_error (int, char *,int );
 void catcher (int );
 void calc_edge (edge_id );

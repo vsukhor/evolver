@@ -47,12 +47,14 @@ void new_history(char *text)
   { kb_error(1585,"Command too long to save in history list.\n",WARNING);
     return;
   }
+  /* drop oldest commands that will not fit completely */
+  while ( (history_count > 0) && (history_offsets[history_count-1] + length +
+      strlen(history_space+history_offsets[history_count-1]) + 1 > HISTORYSPACE) )
+    history_offsets[--history_count] = -1;
   kb_memmove(history_space+length,history_space,HISTORYSPACE-length);
   for ( k = history_count-1 ; k >= 0 ; k-- )
   { /* adjust pointers in history list */
     history_offsets[k+1] = history_offsets[k] + (int)length;
-    if ( history_offsets[k+1] >= HISTORYSPACE )
-       { history_offsets[k+1] = -1; history_count--; }
   }
   strcpy(history_space,text);
   history_offsets[0] = 0;
@@ -118,9 +120,14 @@ do_old:
 * purpose:  catenates line to full text of command
 */
 
+static int fulltext_cut;  /* whether fulltext is incomplete */
+
 void catfulltext(char *stuff)
 {
-  if ( fulltextsize > MAXCMDSIZE-3 ) return; /* too long */
+  if ( fulltextsize+strlen(stuff)+3 > MAXCMDSIZE )
+  { fulltext_cut = 1; /* too long */
+    return;
+  }
   if ( fulltextsize > 0 ) 
      { strcat(fulltext,"  "); /* indentation */
         fulltextsize += 2;
@@ -191,6 +198,7 @@ int command(
   /* local_nest_depth = 0; */
   init_local_scope(0,0);
   fulltextsize = 0; 
+  fulltext_cut = 0;
   catfulltext(text);
 
   retval = yybegin();  /* 0 for accept, 1 for error */
@@ -237,7 +245,11 @@ int command(
 
   /* add to history list */
   if ( mode == ADD_TO_HISTORY ) 
-    new_history(fulltext);
+  { if ( !fulltext_cut )
+      new_history(fulltext);
+    else if ( !commandfd || (commandfd == stdin) )
+      kb_error(1585,"Command too long to save in history list.\n",WARNING);
+  }
 
   /* initialize current element to NULLID */
   aggregate_depth = 0; calc_quant_flag = 0;

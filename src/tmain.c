@@ -762,6 +762,9 @@ void my_exit(int code)
 *              pops command file stack whenever end of file.
 */
 
+static char *command_line;  /* command being read; not needed once parsed */
+static size_t command_line_size;
+
 int exec_commands(
   FILE *basefd,  /* stop when get back to this input source */
   char *promptstring  /* prompt to use */
@@ -769,19 +772,16 @@ int exec_commands(
 { /* main event loop of program */
   while ( commandfd && (commandfd != basefd))
   {
-    char response[200];
-
     datafile_flag = 0;  /* in case of error bailout sometimes */
     if ( !subshell_depth )
     {
       temp_free_all(); /* stray memory blocks */
       free_discards(DISCARDS_ALL); /* from previous cycle */
-      memset(response,0,sizeof(response));
     }
-    if ( prompt(promptstring,response,sizeof(response)) == EOF ) 
+    if ( prompt_long(promptstring,&command_line,&command_line_size) == EOF ) 
       pop_commandfd();
     else 
-      if ( old_menu(response) == END_COMMANDS )
+      if ( old_menu(command_line) == END_COMMANDS )
          return END_COMMANDS;
   }
   return 0;
@@ -896,15 +896,12 @@ void exec_file(
   push_commandfd(fd,name);
   do  /* main event loop of program */
   {
-    char response[200];
-
     temp_free_all(); /* stray memory blocks */
     free_discards(DISCARDS_SOME); /* from previous cycle */
-    memset(response,0,sizeof(response));
-    if ( prompt("Enter command: ",response,sizeof(response)) == EOF ) 
+    if ( prompt_long("Enter command: ",&command_line,&command_line_size) == EOF ) 
       pop_commandfd();
     else 
-      old_menu(response);
+      old_menu(command_line);
   }
   while ( read_depth > old_read_depth ); 
 } // end exec_file()

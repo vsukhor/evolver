@@ -109,28 +109,59 @@ char *my_fgets(
 
 /***********************************************************************
 *
-*  Function: getstring()
+* function: read_line()
 *
-*  Purpose: Gets string from user. 
+* purpose: Read a line with my_fgets().  If grow is set, the line is read
+*          whole, enlarging the buffer as needed; otherwise the rest of a
+*          line that is too long is left for the next read.
+*
+* return: *line, or NULL at end of file
 */
 
-void getstring(
-  char *inmsg,
-  int max
+static char *read_line(
+  char **line,   /* if grow, from my_list_calloc() as ETERNAL_BLOCK */
+  size_t *size,  /* of *line */
+  int grow,
+  FILE *stream
 )
-{ char *c;
-  max -= 2; /* ensure room */
+{ size_t len = 0;
+
+  for (;;)
+  { size_t room = *size - len;
+    if ( my_fgets(*line+len,(int)room,stream) == NULL )
+      return len ? *line : NULL;
+    if ( !grow ) return *line;
+    len += strlen(*line+len);
+    if ( (len < *size-1) || ((*line)[len-1] == '\n') ) return *line;
+    *line = my_list_realloc(*line,2*(*size),ETERNAL_BLOCK);
+    *size *= 2;
+  }
+} // end read_line()
+
+/***********************************************************************
+*
+*  Function: getstring(), getstring_long()
+*
+*  Purpose: Gets string from user.  getstring() gets at most as much as
+*           fits; getstring_long() gets the whole line, and allocates or
+*           enlarges the buffer.
+*/
+
+static void getstring_any(
+  char **line,
+  size_t *size,
+  int grow
+)
+{ char *c,*inmsg;
   while ( commandfd && (commandfd != stdin) )
   { /* from command input file */
-    if (my_fgets(inmsg,max,commandfd) == NULL) 
+    if ( read_line(line,size,grow,commandfd) == NULL ) 
     { pop_commandfd();
       continue;  /* will fall thru to stdin eventually */
     }
     else 
     {
-      if ( !topflag && !quiet_load_flag ) outstring(inmsg); /* echo */
-      if ( (int)strlen(inmsg) == max-1 ) 
-      {inmsg[max-1] = MOREIN; inmsg[max] = 0; }
+      if ( !topflag && !quiet_load_flag ) outstring(*line); /* echo */
       return;
     }
   }
@@ -139,17 +170,38 @@ void getstring(
   broken_pipe_flag = 0; /* in case left over */
 
 #if defined(MAC_APP) || defined(WIN32S) || defined(MAC_CW)
+  inmsg = *line;
   read_line_from_console(inmsg);
 #else
-  if ( my_fgets(inmsg,max,stdin) == NULL )
+  if ( read_line(line,size,grow,stdin) == NULL )
      my_exit(0);
-  c = inmsg + strlen(inmsg) - 1;
-  if ( *c == '\n' ) *c = 0;
+  inmsg = *line;
+  if ( (c = strchr(inmsg,'\n')) != NULL ) *c = 0;
   if ( echo_flag ) { outstring(inmsg);  outstring("\n"); }
 #endif
 
   if ( keylogfile_flag ) fprintf(keylogfilefd,"%s\n",inmsg);
+} // end getstring_any()
+
+void getstring(
+  char *inmsg,
+  int max
+)
+{ size_t size = max;
+  getstring_any(&inmsg,&size,0);
 } // end getstring()
+
+void getstring_long(
+  char **line,
+  size_t *size
+)
+{
+  if ( *line == NULL )
+  { *size = 1000;
+    *line = my_list_calloc(*size,1,ETERNAL_BLOCK);
+  }
+  getstring_any(line,size,1);
+} // end getstring_long()
 
 #ifdef OOGL
 /* Geomview picking stuff */
@@ -330,20 +382,24 @@ int check_pick(void)
 
 /***********************************************************************
 *
-*  Function: prompt()
+*  Function: prompt(), prompt_long()
 *
-*  Purpose: Displays prompt and gets response from user.
+*  Purpose: Displays prompt and gets response from user.  prompt() gets at
+*           most as much as fits; prompt_long() gets the whole line, and
+*           allocates or enlarges the buffer.
 */
 #ifdef USE_READLINE //CSL
 #include "readline.c"
 #endif
 
-int prompt(
+static int prompt_any(
   char *promptmsg, /* to user */
-  char *inmsg,    /* from user, space already allocated */
-  int max /* max char, including terminal null */
+  char **line,    /* from user, space already allocated */
+  size_t *size, /* max char, including terminal null */
+  int grow  /* whether to enlarge *line for a longer response */
 )
 { char *c,*ptr;
+  char *inmsg = *line;
   int oldquiet;
   
   inmsg[0] = 0;  /* in case no message */
@@ -388,10 +444,11 @@ if ( threadflag )
 
   if ( commandfd && (commandfd != stdin) )
   { /* from command input file */
-    if (my_fgets(inmsg,max,commandfd) == NULL) 
+    if ( read_line(line,size,grow,commandfd) == NULL ) 
     { return EOF; }
     else 
     { 
+      inmsg = *line;
       oldquiet = quiet_flag; /* quiet_flag = 0; */
 #ifdef USE_READLINE //CSL
      if(promptmsg == MOREPROMPT || promptmsg == CONTPROMPT)
@@ -405,8 +462,6 @@ if ( threadflag )
       { if ( strcmp(promptmsg,"Enter command: ") != 0 )
           *c = 0;
       }
-      else if ( (int)strlen(inmsg) == max-1 ) 
-        inmsg[max-1] = MOREIN; 
       quiet_flag = oldquiet;
       return 1; /* not EOF */         
     }
@@ -424,7 +479,7 @@ if ( threadflag )
   read_line_from_console(inmsg);
 #else
 #if defined(_READLINE_H_)
-  if(use_readline(promptmsg,inmsg,max) == EOF )
+  if(use_readline(promptmsg,inmsg,(int)*size) == EOF )
       return EOF;
   else
 #else
@@ -445,8 +500,9 @@ if ( threadflag )
         outstring(promptmsg);
 #endif
 
-  if ( my_fgets(inmsg,max,stdin) == NULL )
+  if ( read_line(line,size,grow,stdin) == NULL )
      return EOF;
+  inmsg = *line;
   if ( echo_flag ) { outstring(inmsg); outstring("\n"); }
   signal(SIGINT,catcher);
   }
@@ -462,13 +518,34 @@ if ( threadflag )
      *c = 0;
   }
   /* strip nl from end */
-  c = inmsg + strlen(inmsg) - 1;
-  if ( *c == '\n' ) *c = 0;
+  if ( (c = strchr(inmsg,'\n')) != NULL ) *c = 0;
   if ( logfile_flag ) fprintf(logfilefd,"%s\n",inmsg);
   if ( keylogfile_flag ) fprintf(keylogfilefd,"%s\n",inmsg);
 
   return 1; /* not EOF */
+} // end prompt_any()
+
+int prompt(
+  char *promptmsg, /* to user */
+  char *inmsg,    /* from user, space already allocated */
+  int max /* max char, including terminal null */
+)
+{ size_t size = max;
+  return prompt_any(promptmsg,&inmsg,&size,0);
 } // end prompt()
+
+int prompt_long(
+  char *promptmsg, /* to user */
+  char **line,    /* NULL at first */
+  size_t *size    /* of *line */
+)
+{
+  if ( *line == NULL )
+  { *size = 1000;
+    *line = my_list_calloc(*size,1,ETERNAL_BLOCK);
+  }
+  return prompt_any(promptmsg,line,size,1);
+} // end prompt_long()
 
 /***********************************************************************
 *

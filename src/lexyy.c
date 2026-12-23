@@ -3087,8 +3087,8 @@ void reset_inputbuffer(void)
   inputsave_flag = 1;
 }
 
-#define MOREMAX 1000
-char morebuff[MOREMAX+2];
+char *morebuff;  /* latest continuation line */
+static size_t morebuff_size;
 
 /*********************************************************************
 * function: rawinput()
@@ -3110,22 +3110,6 @@ int rawinput(void)
        goto rawreturn; 
      }
      c = *(cmdptr++);
-     if ( c == MOREIN ) /* for really long input lines */
-     { 
-#ifdef USE_READLINE  //CSL
-       prompt(CONTPROMPT,morebuff,MOREMAX);
-#else
-       getstring(morebuff,MOREMAX);
-#endif
-       cmdptr = morebuff;
-       if ( !*cmdptr ) 
-       { if (!in_quote && !in_comment) errbuff[errspot++] = '\n';  
-         retval = '\n'; 
-         savein(retval);
-         goto rawexit; 
-       }
-       c = *(cmdptr++);
-     }
    }
   else /* read from file */
    { for(;;)
@@ -3152,7 +3136,6 @@ int rawinput(void)
 
   savein(retval);
 
-rawexit:
   if ( errspot >= ERRBUFFSIZE ) /* need partial reset */
     { memcpy(errbuff,errbuff+ERRBUFFSIZE/2,ERRBUFFSIZE/2);
       errspot = ERRBUFFSIZE/2;
@@ -3170,16 +3153,21 @@ rawreturn:
 void get_more_input(void)
 {int n; 
  #ifdef USE_READLINE //CSL
-  prompt(MOREPROMPT,morebuff,MOREMAX);
+  prompt_long(MOREPROMPT,&morebuff,&morebuff_size);
  #else
   if ( !topflag && (!quiet_load_flag || (commandfd == stdin)) ) 
      outstring("more> ");
-  getstring(morebuff,MOREMAX);
+  getstring_long(&morebuff,&morebuff_size);
  #endif
   n = (int)strlen(morebuff); 
-  if ( (morebuff[n-1] != MOREIN) && (morebuff[n-1] != '\n') )
-  morebuff[n] = '\n';
-  morebuff[n+1] = 0;
+  if ( (n == 0) || (morebuff[n-1] != '\n') )
+  { if ( (size_t)n+2 > morebuff_size )
+    { morebuff_size = n+2;
+      morebuff = my_list_realloc(morebuff,morebuff_size,ETERNAL_BLOCK);
+    }
+    morebuff[n] = '\n';
+    morebuff[n+1] = 0;
+  }
   catfulltext(morebuff);
   cmdptr = morebuff;
 }

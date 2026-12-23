@@ -3241,6 +3241,45 @@ def bad_phase_file_case(exe):
     return r
 
 
+def long_line_case(exe, length, how):
+    """Lines were read in pieces of 200 characters, at the prompt and in command files."""
+    terms = length // 5
+    name = "v" * 40
+    # Continued lines and strings, which are read by the lexer, were cut as well.
+    lines = ("plain := 1" + "+1111" * terms + "\n"
+             + "cont := 1 + \\\n0" + "+1111" * terms + "\n"
+             + f'text := "{"ab" * (length // 2)}"\n'
+             + "{ if 1 then\n{ inner := 1" + "+1111" * terms + " }\n}\n"
+             + f"{name} := 7; " + f"{name} += 1; " * (length // 50) + "\n")
+    show = (f'printf "@@ST sums %d %d %d %d\\n",plain,cont,inner,{name}\n'
+            'printf "@@TEXT %s\\n",text\n')
+    with tempfile.TemporaryDirectory(prefix="evmodel_") as tmp:
+        if how == "file":
+            (Path(tmp) / "long.cmd").write_text(lines)
+            lines = f'read "{tmp}/long.cmd"\n'
+        r = evolver(exe, SAMPLES / "cube.fe", lines + show)
+    total = 1 + 1111 * terms
+    yield "survives", r.ended, r.why()
+    yield "sums", *close(r.state("sums"), [total] * 3 + [7 + length // 50], 0)
+    yield "text", f"@@TEXT {'ab' * (length // 2)}\n" in r.out, r.out[-300:]
+    return r
+
+
+def long_history_case(exe):
+    """The oldest command could lose its end, and "history" then read past the buffer."""
+    script = "".join(f'text{k} := "{str(k) * 3000}"\n' for k in range(1, 6))
+    r = evolver(exe, SAMPLES / "cube.fe", script + mark("LIST") + "history\n" + mark("DONE")
+                + f'text6 := "{"6" * 9000}"\n' + mark("AFTER") + "history\n")
+    listed = r.between("LIST", "DONE")
+    yield "survives", r.ended, r.why()
+    yield "newest", "5" * 3000 in listed, listed[-300:]
+    # Commands that no longer fit are dropped, not cut.
+    pieces = [m for m in re.findall(r'text\d := "(\d+)"?', listed) if len(m) != 3000]
+    yield "whole", not pieces, f"{len(pieces)} commands were cut"
+    yield "too_long", "WARNING 1585" in r.out and "6" * 100 not in r.between("AFTER"), r.out[-300:]
+    return r
+
+
 def recovery_cases():
     for name, setup, command, single in TRAPPED:
         yield f"recovery/{name}", lambda exe, a=(name, setup, command, single): trapped_case(exe, *a)
@@ -3602,6 +3641,11 @@ def recovery_cases():
     for case in (command_text_case, long_macro_case, long_transform_expr_case,
                  nested_file_error_case, bad_phase_file_case):
         yield f"recovery/{case.__name__.removesuffix('_case')}", case
+    for length in (190, 210, 1010, 2010, 20000):
+        for how in ("prompt", "file"):
+            yield (f"recovery/long_line_{length}_{how}",
+                   lambda exe, a=(length, how): long_line_case(exe, *a))
+    yield "recovery/long_history", long_history_case
     for name, script in CONTEXTS.items():
         yield f"recovery/context_{name}", lambda exe, s=script: context_case(exe, s)
 
