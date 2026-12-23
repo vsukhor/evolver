@@ -1286,7 +1286,7 @@ edge_id facet_crosscut(
   facet_id new_f;
   facet_id new_fe_old,new_fe_new;
   ATTR attr;
-  int wrap;
+  WRAPTYPE wrap = 0;
 
   // find appropriate fe so cross_cut can be used.
   // tail

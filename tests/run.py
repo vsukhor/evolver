@@ -3074,6 +3074,40 @@ def delete_facet_case(exe):
     return r
 
 
+SQUARE_LOOP = """string
+space_dimension 2
+vertices
+1 0 0
+2 1 0
+3 1 1
+4 0 1
+edges
+1 1 2
+2 2 3
+3 3 4
+4 4 1
+faces
+1 1 2 3 4
+bodies
+1 1 volume 1
+"""
+
+
+def facet_crosscut_case(exe, setup):
+    """Without a torus or symmetry group, the wrap of the new edge came from unset memory."""
+    with tempfile.TemporaryDirectory(prefix="evmodel_") as tmp:
+        model = Path(tmp) / "loop.fe"
+        model.write_text(SQUARE_LOOP)
+        r = evolver(exe, model, setup + "ne := facet_crosscut(1,1,3)\n"
+                    + 'printf "@@ST cut %g %g %.17g\\n",edge_count,facet_count,edge[ne].length\n'
+                    + mark("CHECK") + "C\n" + mark("CHECKEND"))
+    yield "survives", r.ended, r.why()
+    yield "cut", *close(r.state("cut"), [5, 2, math.sqrt(2)], 1e-12)
+    check = r.between("CHECK", "CHECKEND")  # a stray wrap damages the list of free edges
+    yield "consistent", "Checks completed" in check and "freelist" not in check, check
+    return r
+
+
 def recovery_cases():
     for name, setup, command, single in TRAPPED:
         yield f"recovery/{name}", lambda exe, a=(name, setup, command, single): trapped_case(exe, *a)
@@ -3424,6 +3458,8 @@ def recovery_cases():
         yield (f"recovery/square_grad_converges_{name}",
                lambda exe, a=args: square_grad_converges_case(exe, *a))
     yield "recovery/delete_facet", delete_facet_case
+    for name, setup in (("linear", ""), ("quadratic", "quadratic\n")):
+        yield f"recovery/facet_crosscut_{name}", lambda exe, a=setup: facet_crosscut_case(exe, a)
     for name, script in CONTEXTS.items():
         yield f"recovery/context_{name}", lambda exe, s=script: context_case(exe, s)
 
