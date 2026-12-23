@@ -69,24 +69,29 @@ void eval_all(
              break;  /* leave expression on stack */
  
       case FUNCTION_CALL_NODE:
-      { struct thread_data *td = GET_THREAD_DATA;
-        REAL value;
-        
-        /* push arguments on eval() stack */
-        for ( i = 0 ; i < node->op2.argcount ; i++ )
-          *(++(td->stack_top)) = stacktop[i-node->op2.argcount+1].value;
-        value = eval(&globals(node->op1.name_id)->value.proc,
-           NULL,NULLID,NULL);
-        td->stack_top -= node->op2.argcount; /* pop arguments */
-        stacktop -= node->op2.argcount;
-        (++stacktop)->value = value;
-        FIRST = 0.0;
+      { /* eval_function_second() works on stack items with second derivatives,
+           which are zero here. */
+        int argcount = node->op2.argcount;
+        struct dstack *args =
+          (struct dstack *)temp_calloc(argcount+1,sizeof(struct dstack));
+
+        stacktop -= argcount;
+        for ( n = 0 ; n < argcount ; n++ )
+        { args[n].value = stacktop[n+1].value;
+          for ( i = 0 ; i < pcount ; i++ )
+            args[n].deriv[i] = stacktop[n+1].deriv[i];
+        }
+        eval_function_second(node,args,pcount,0,args);
+        stacktop++;
+        stacktop->value = args[0].value;
+        FIRST = args[0].deriv[i];
+        temp_free((char*)args);
         break;
       }
-      
+
       case FUNCTION_CALL_RETURN_NODE:
         {
-          /* nothing to do here since FUNCTION_CALL used eval() */
+          /* nothing to do here since FUNCTION_CALL did it all */
           break;
         }
 

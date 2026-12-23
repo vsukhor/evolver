@@ -45,6 +45,552 @@ void zero_seconds (
 
 /*****************************************************************
 *
+*  Functions defined by the user, with the FUNCTION command.
+*
+*  To differentiate a call, the body of the function is run with
+*  local variables that hold derivatives as well as values.
+*  function_node() does the commands; eval_second_core() does the
+*  expressions in them, as for any formula.
+*/
+
+/* limit on calls within calls */
+#define MAXFUNCDEPTH 200
+
+struct dual_array {  /* local array */
+  int dim;
+  int sizes[MAXARRAYDIMS];
+  int datatype;
+  struct dstack *data;  /* NULL until defined */
+};
+
+struct dual_frame {
+  char *name;    /* of the function */
+  int depth;     /* number of calls we are in */
+  struct dstack *stack;       /* base of evaluation stack */
+  struct dstack *locals;      /* local variables */
+  struct dual_array *arrays;  /* local arrays, in order of local names */
+};
+
+static void no_derivative(struct treenode *, char *, char *);
+static void dual_multiply(int, struct dstack *, struct dstack *);
+static void dual_divide(int, struct dstack *, struct dstack *, struct treenode *);
+static void dual_add(int, struct dstack *, struct dstack *, int);
+static int dual_constant(int, struct dstack *);
+static void define_dual_array(struct dual_frame *, struct treenode *, int,
+   int, int *, int);
+static int dual_array_offset(struct dual_frame *, struct treenode *,
+   struct global *, int, struct dstack *, int);
+static void dual_assign(int, struct dstack *, struct dstack *, int, int,
+   struct treenode *);
+static int function_node(struct expnode *, int, struct dual_frame *,
+   struct treenode **, struct dstack **);
+static void eval_second_core(struct expnode *, REAL *, int, element_id,
+   struct dstack *, struct dstack *, struct dual_frame *, struct dstack *);
+
+/* error message for something in a function that has no derivative */
+static void no_derivative(
+  struct treenode *node,
+  char *name,  /* of the function */
+  char *what   /* it does */
+)
+{ sprintf(errmsg,"Cannot calculate derivatives of function \"%.100s\", since it %.200s.\n",
+     name,what);
+  sprintf(errmsg+strlen(errmsg),"(source file %s, line %d)\n",
+     file_names[node->file_no],node->line_no);
+  kb_error(7768,errmsg,RECOVERABLE);
+}
+
+/* a *= b */
+static void dual_multiply(
+  int pcount,
+  struct dstack *a,
+  struct dstack *b
+)
+{ int i,j;
+  for ( i = 0 ; i < pcount ; i++ )
+    for ( j = 0 ; j < pcount ; j++ )
+      a->second[i][j] = a->second[i][j]*b->value + a->deriv[i]*b->deriv[j]
+         + a->deriv[j]*b->deriv[i] + a->value*b->second[i][j];
+  for ( i = 0 ; i < pcount ; i++ )
+    a->deriv[i] = a->deriv[i]*b->value + a->value*b->deriv[i];
+  a->value *= b->value;
+}
+
+/* a /= b */
+static void dual_divide(
+  int pcount,
+  struct dstack *a,
+  struct dstack *b,
+  struct treenode *node
+)
+{ int i,j;
+  if ( b->value == 0.0 )
+  { sprintf(errmsg,"Division by zero.\n");
+    sprintf(errmsg+strlen(errmsg),"(source file %s, line %d)\n",
+       file_names[node->file_no],node->line_no);
+    kb_error(7769,errmsg,RECOVERABLE);
+  }
+  a->value /= b->value;
+  for ( i = 0 ; i < pcount ; i++ )
+    a->deriv[i] = (a->deriv[i] - a->value*b->deriv[i])/b->value;
+  for ( i = 0 ; i < pcount ; i++ )
+    for ( j = 0 ; j < pcount ; j++ )
+      a->second[i][j] = (a->second[i][j] - a->deriv[i]*b->deriv[j]
+         - a->deriv[j]*b->deriv[i] - a->value*b->second[i][j])/b->value;
+}
+
+/* a += sign*b */
+static void dual_add(
+  int pcount,
+  struct dstack *a,
+  struct dstack *b,
+  int sign
+)
+{ int i,j;
+  a->value += sign*b->value;
+  for ( i = 0 ; i < pcount ; i++ )
+  { a->deriv[i] += sign*b->deriv[i];
+    for ( j = 0 ; j < pcount ; j++ )
+      a->second[i][j] += sign*b->second[i][j];
+  }
+}
+
+/* whether all derivatives are zero */
+static int dual_constant(
+  int pcount,
+  struct dstack *a
+)
+{ int i,j;
+  for ( i = 0 ; i < pcount ; i++ )
+  { if ( a->deriv[i] != 0.0 ) return 0;
+    for ( j = 0 ; j < pcount ; j++ )
+      if ( a->second[i][j] != 0.0 ) return 0;
+  }
+  return 1;
+}
+
+/* allocates a local array, if it is not there from an earlier pass */
+static void define_dual_array(
+  struct dual_frame *frame,
+  struct treenode *node,
+  int name_id,
+  int dim,
+  int *sizes,
+  int datatype
+)
+{ struct dual_array *a = frame->arrays + (name_id & GLOBMASK);
+  int i,count = 1;
+
+  if ( a->data )
+  { for ( i = 0 ; i < dim ; i++ )
+      if ( a->sizes[i] != sizes[i] )
+        no_derivative(node,frame->name,"changes the size of an array");
+    return;
+  }
+  if ( datatype > MAX_NUMERIC_TYPE )
+    no_derivative(node,frame->name,"has an array that is not of numbers");
+  a->dim = dim;
+  a->datatype = datatype;
+  for ( i = 0 ; i < dim ; i++ )
+  { a->sizes[i] = sizes[i];
+    count *= (sizes[i] > 0) ? sizes[i] : 0;
+  }
+  a->data = (struct dstack *)temp_calloc(count+1,sizeof(struct dstack));
+}
+
+/* offset in a local array of the item, or of the part of the array if there
+   are fewer indexes than dimensions */
+static int dual_array_offset(
+  struct dual_frame *frame,
+  struct treenode *node,
+  struct global *g,
+  int name_id,
+  struct dstack *indexes,
+  int count
+)
+{ struct dual_array *a = frame->arrays + (name_id & GLOBMASK);
+  int i,offset = 0;
+
+  if ( a->data == NULL )
+    no_derivative(node,frame->name,"uses an array before it is defined");
+  for ( i = 0 ; i < a->dim ; i++ )
+  { offset *= a->sizes[i];
+    if ( i < count )
+    { int k = (int)indexes[i].value;
+      if ( (k < 1) || (k > a->sizes[i]) )
+      { sprintf(errmsg,"Array index %d of array %s is %d; must be between 1 and %d.\n",
+           i+1,g->name,k,a->sizes[i]);
+        sprintf(errmsg+strlen(errmsg),"(source file %s, line %d)\n",
+           file_names[node->file_no],node->line_no);
+        kb_error(7770,errmsg,RECOVERABLE);
+      }
+      offset += k-1;
+    }
+  }
+  return offset;
+}
+
+/* x op= y, for an item of a local array */
+static void dual_assign(
+  int pcount,
+  struct dstack *x,
+  struct dstack *y,
+  int op,
+  int datatype,
+  struct treenode *node
+)
+{ 
+  if ( datatype != REAL_TYPE )
+  { /* rounds as eval() does; the value is constant between jumps */
+    struct dstack whole = *y;
+    if ( (op != MULTASSIGN_OP) && (op != DIVASSIGN_OP) )
+      whole.value = floor(y->value);
+    zero_seconds(pcount,&whole);
+    dual_assign(pcount,x,&whole,op,REAL_TYPE,node);
+    x->value = (REAL)(int)x->value;
+    return;
+  }
+  switch ( op )
+  { case ASSIGN_OP:     *x = *y; break;
+    case PLUSASSIGN_OP: dual_add(pcount,x,y,1); break;
+    case SUBASSIGN_OP:  dual_add(pcount,x,y,-1); break;
+    case MULTASSIGN_OP: dual_multiply(pcount,x,y); break;
+    case DIVASSIGN_OP:  dual_divide(pcount,x,y,node); break;
+  }
+}
+
+/*****************************************************************
+*
+*  function: function_node()
+*
+*  purpose: do a node of the body of a function, if it is one that
+*           ordinary formulas do not have. Has to do the same as eval().
+*
+*  return: 0 if eval_second_core() is to do the node,
+*          1 if done, 2 if the function returns, with the result on
+*          top of the stack.
+*/
+
+static int function_node(
+  struct expnode *ex,
+  int pcount,
+  struct dual_frame *frame,
+  struct treenode **nodeptr,   /* changed by jumps */
+  struct dstack **stackptr     /* top of stack */
+)
+{ struct treenode *node = *nodeptr;
+  struct dstack *stacktop = *stackptr;
+  struct dstack *locals = frame->locals;
+  struct locallist_t *localbase = ex->locals;  /* for globals() */
+
+  switch ( node->type )
+  {
+    case FUNCTION_START_NODE:  /* arguments are in place already */
+    case FUNCTION_HEAD_NODE:
+    case ARGLIST_NODE:
+    case SET_ARGSPROC_NODE:
+    case SET_FUNCTION_NODE:   /* at the end */
+    case NOP_NODE:
+    case NULLBLOCK_NODE:
+    case NULLCMD_NODE:
+    case ELSE_NODE:
+    case CMDLIST_NODE:
+    case COMMAND_BLOCK_NODE:
+    case DECLARE_LOCAL_NODE:
+    case LOCAL_LIST_START_NODE:
+    case DIMENSIONSET_NODE:
+         break;
+
+    case RETURN_NODE:
+         return 2;
+
+    /* flow of control */
+
+    case IFTEST_NODE:
+         if ( (stacktop--)->value == 0.0 )
+           node += node->op1.skipsize;
+         break;
+
+    case IF_NODE:
+    case WHILE_END_NODE:
+    case FOR_TOP_NODE:
+    case FOR_END_NODE:
+         node += node->op1.skipsize;
+         break;
+
+    case CONTINUE_NODE:
+         node += node->op1.skipsize; /* to loop top */
+         stacktop = frame->stack + (int)locals[node->stackpos].value;
+         node += node->op4.contjump;
+         break;
+
+    case BREAK_NODE:
+         node += node->op1.skipsize; /* to loop top */
+         stacktop = frame->stack + (int)locals[node->stackpos].value;
+         node += node->op3.breakjump;
+         break;
+
+    case WHILE_TOP_NODE:
+         locals[node->stackpos].value = (REAL)(stacktop - frame->stack - 1);
+         if ( ((stacktop--)->value == 0.0) || breakflag )
+           node += node->op1.skipsize;
+         break;
+
+    case DO_TOP_NODE:
+    case DO_ENTRY_NODE:
+    case FOR_ENTRY_NODE:
+         locals[node->stackpos].value = (REAL)(stacktop - frame->stack);
+         break;
+
+    case DO_END_NODE:
+         if ( ((stacktop--)->value != 0.0) && !breakflag )
+           node += node->op1.skipsize;
+         break;
+
+    case FOR_HEAD_NODE:
+         if ( ((stacktop--)->value != 0.0) && !breakflag )
+           node += node->op1.skipsize;  /* loop body */
+         else
+           node += node->op2.jumpsize;  /* out of loop */
+         break;
+
+    case REPEAT_INIT_NODE:
+         (++stacktop)->value = 0.0; /* iterations done */
+         if ( (int)stacktop[-1].value <= 0 )
+         { stacktop -= 2;
+           node += node->op1.skipsize;
+         }
+         break;
+
+    case REPEAT_NODE:
+         stacktop->value += 1;
+         if ( ((int)(stacktop[-1].value - stacktop[0].value) > 0) && !breakflag )
+           node += node->left;
+         else
+           stacktop -= 2;
+         break;
+
+    /* variables */
+
+    case PUSHGLOBAL_NODE:
+       { struct global *g = globals(node->op1.name_id);
+         if ( !(g->flags & GLOB_LOCALVAR) ) return 0;
+         if ( g->flags & STRINGVAL )
+           no_derivative(node,frame->name,"uses a string");
+         *(++stacktop) = locals[g->value.offset];
+       }
+       break;
+
+    case SET_GLOBAL_NODE:
+    case PLUSASSIGN_NODE:
+    case SUBASSIGN_NODE:
+    case MULTASSIGN_NODE:
+    case DIVASSIGN_NODE:
+    case PRE_INCREMENT_NODE:
+    case POST_INCREMENT_NODE:
+       { struct global *g = globals(node->op1.name_id);
+         struct dstack global_value;
+         struct dstack *x;
+
+         if ( g->flags & STRINGVAL )
+           no_derivative(node,frame->name,"uses a string");
+         if ( g->flags & GLOB_LOCALVAR )
+           x = locals + g->value.offset;
+         else if ( g->flags & ORDINARY_PARAM )
+         { x = &global_value;
+           x->value = g->value.real;
+           zero_seconds(pcount,x);
+         }
+         else
+         { no_derivative(node,frame->name,"assigns to a read-only variable");
+           break;
+         }
+
+         switch ( node->type )
+         { case SET_GLOBAL_NODE: *x = *stacktop; break;
+           case PLUSASSIGN_NODE: dual_add(pcount,x,stacktop,1); break;
+           case SUBASSIGN_NODE:  dual_add(pcount,x,stacktop,-1); break;
+           case MULTASSIGN_NODE: dual_multiply(pcount,x,stacktop); break;
+           case DIVASSIGN_NODE:  dual_divide(pcount,x,stacktop,node); break;
+           default: /* increments */
+             x->value += (node->op2.assigntype == PLUSPLUS_OP) ? 1 : -1;
+             stacktop++; /* balance pop below */
+         }
+         stacktop--;
+
+         if ( x == &global_value )
+         { if ( !dual_constant(pcount,x) )
+             no_derivative(node,frame->name,
+  "puts a value that depends on its arguments in a global variable; use a local one");
+           g->value.real = x->value;
+           if ( g->attr.varstuff.on_assign_call )
+             eval(&globals(g->attr.varstuff.on_assign_call)->value.proc,NULL,NULLID,NULL);
+         }
+       }
+       break;
+
+    /* local arrays */
+
+    case DEFINE_FIXED_LOCAL_ARRAY_NODE:
+       { struct global *g = globals(node->op1.name_id);
+         define_dual_array(frame,node,node->op1.name_id,g->attr.arrayptr->dim,
+            g->attr.arrayptr->sizes,node->op2.valtype);
+       }
+       break;
+
+    case DEFINE_ARRAY_NODE:
+       { struct global *g = globals(node->op1.name_id);
+         int sizes[MAXARRAYDIMS];
+         int i,dim = g->attr.arrayptr->dim;
+         if ( !(g->flags & GLOB_LOCALVAR) )
+           no_derivative(node,frame->name,"defines a global array");
+         for ( i = 0 ; i < dim ; i++ )
+           sizes[i] = (int)stacktop[1-dim+i].value;
+         stacktop -= dim;
+         define_dual_array(frame,node,node->op1.name_id,dim,sizes,node->op2.valtype);
+       }
+       break;
+
+    case ARRAYEVAL_NODE:
+       { struct global *g = globals(node->op2.name_id);
+         int dim;
+         if ( !(g->flags & GLOB_LOCALVAR) ) return 0;
+         dim = g->attr.arrayptr->dim;
+         stacktop -= dim-1;
+         *stacktop = frame->arrays[node->op2.name_id & GLOBMASK].data[
+            dual_array_offset(frame,node,g,node->op2.name_id,stacktop,dim)];
+       }
+       break;
+
+    /* In place of the address of a local array, its offset is on the stack. */
+
+    case ARRAYIDENT_NODE:
+         if ( (node->op2.name_id & GTYPEMASK) != LOCALVAR ) return 0;
+         (++stacktop)->value = 0.0;
+         zero_seconds(pcount,stacktop);
+         break;
+
+    case ARRAY_LVALUE_INDEXED_NODE:
+    case ARRAY_RVALUE_INDEXED_NODE:
+       { int count = node->op5.indexcount;
+         if ( (node->op2.name_id & GTYPEMASK) != LOCALVAR ) return 0;
+         stacktop -= count;
+         stacktop->value = dual_array_offset(frame,node,
+            globals(node->op2.name_id),node->op2.name_id,stacktop+1,count);
+       }
+       break;
+
+    case ARRAY_EVAL_NODE:
+         if ( (node->op2.name_id & GTYPEMASK) != LOCALVAR ) return 0;
+         *stacktop = frame->arrays[node->op2.name_id & GLOBMASK].data[
+            (int)stacktop->value];
+         break;
+
+    case ARRAY_ASSIGNOP_SCALAR_NODE:
+       { struct dual_array *a;
+         struct dstack *x;
+         int i,items = 1;
+         if ( (node->op2.name_id & GTYPEMASK) != LOCALVAR )
+           no_derivative(node,frame->name,"assigns to a global array or an attribute");
+         a = frame->arrays + (node->op2.name_id & GLOBMASK);
+         if ( a->data == NULL )
+           no_derivative(node,frame->name,"uses an array before it is defined");
+         i = (node[node->left].type == ARRAY_LVALUE_INDEXED_NODE) ?
+                node[node->left].op5.indexcount : 0;
+         for ( ; i < a->dim ; i++ )
+           items *= a->sizes[i];
+         x = a->data + (int)stacktop[-1].value;
+         for ( i = 0 ; i < items ; i++ )
+           dual_assign(pcount,x+i,stacktop,node->op1.assigntype,a->datatype,node);
+         stacktop -= 2;
+       }
+       break;
+
+    case DOT_NODE:
+         if ( ((node->op2.name_id & GTYPEMASK) == LOCALVAR) ||
+              ((node->op3.name_id & GTYPEMASK) == LOCALVAR) )
+           no_derivative(node,frame->name,"has a dot product of a local array");
+         return 0;
+
+    case BACKQUOTE_START_NODE:
+         no_derivative(node,frame->name,"has commands in an expression");
+         break;
+
+    default:
+         return 0;
+  }
+
+  *nodeptr = node;
+  *stackptr = stacktop;
+  return 1;
+} /* end function_node() */
+
+/*****************************************************************
+*
+*  function: eval_function_second()
+*
+*  purpose: value and derivatives of a call of a function defined
+*           by the user. Called from eval_all() and eval_second().
+*
+*/
+
+void eval_function_second(
+  struct treenode *node,   /* FUNCTION_CALL_NODE */
+  struct dstack *args,     /* arguments */
+  int pcount,              /* number of variables */
+  int depth,               /* number of function calls we are in */
+  struct dstack *result    /* may be the same as args */
+)
+{ struct global *g = globals(node->op1.name_id);
+  struct expnode *proc = &g->value.proc;
+  int argcount = node->op2.argcount;
+  int i,constant = 1;
+
+  for ( i = 0 ; (i < argcount) && constant ; i++ )
+    constant = dual_constant(pcount,args+i);
+
+  if ( constant || (proc->start == NULL) )
+  { /* no derivatives, so just need the value. */
+    struct thread_data *td = GET_THREAD_DATA;
+    REAL value;
+    for ( i = 0 ; i < argcount ; i++ )
+      *(++(td->stack_top)) = args[i].value;
+    value = eval(proc,NULL,NULLID,NULL);
+    td->stack_top -= argcount; /* pop arguments */
+    result->value = value;
+    zero_seconds(pcount,result);
+  }
+  else
+  { struct dual_frame frame;
+    int localcount = proc->locals ? proc->locals->totalsize : 0;
+    int namecount = proc->locals ? proc->locals->count : 0;
+
+    if ( depth >= MAXFUNCDEPTH )
+    { sprintf(errmsg,"Function \"%.100s\" calls itself more than %d deep.\n",
+         g->name,MAXFUNCDEPTH);
+      kb_error(7771,errmsg,RECOVERABLE);
+    }
+    frame.name = g->name;
+    frame.depth = depth+1;
+    frame.locals = (struct dstack *)temp_calloc(
+        localcount + argcount + proc->stack_max + 20,sizeof(struct dstack));
+    frame.stack = frame.locals + localcount + argcount;
+    frame.arrays = (struct dual_array *)temp_calloc(namecount+1,
+        sizeof(struct dual_array));
+    memcpy(frame.locals,args,argcount*sizeof(struct dstack));
+
+    eval_second_core(proc,NULL,pcount,NULLID,frame.stack,frame.locals,&frame,result);
+
+    for ( i = 0 ; i < namecount ; i++ )
+      if ( frame.arrays[i].data )
+        temp_free((char*)frame.arrays[i].data);
+    temp_free((char*)frame.arrays);
+    temp_free((char*)frame.locals);
+  }
+} /* end eval_function_second() */
+
+/*****************************************************************
+*
 *  Function eval_second()
 *
 *  Purpose: runtime tree_evaluation of expression and all of its
@@ -62,16 +608,49 @@ void eval_second(
   element_id q_id    /* reference element, if any */
 )
 {
-  int n,m;   /* i, j missing since want them local for optimization */
-  REAL x,y;
+  int n,m;
   struct dstack localstack[ESTACKSIZE];
-  struct dstack *stacktop = localstack;
-  struct treenode *node;
-  element_id id;
-  struct locallist_t *localbase = ex->locals;
+  struct dstack result;
 
   if ( pcount > 2*MAXCOORD )
       kb_error(1009,"More variables than 2*MAXCOORD in eval_second().\n",RECOVERABLE);
+
+  eval_second_core(ex,params,pcount,q_id,localstack,localstack,NULL,&result);
+
+  *fval = result.value;
+  for ( n = 0 ; n < pcount ; n++ )
+  { partials[n] = result.deriv[n]; 
+    for ( m = 0 ; m < pcount ; m++ )
+      seconds[n][m] = result.second[n][m];
+  }
+} /* end eval_second() */
+
+/*****************************************************************
+*
+*  Function eval_second_core()
+*
+*  Purpose: does the work of eval_second(), for a formula or for the
+*           body of a function.
+*
+*/
+
+static void eval_second_core(
+  struct expnode *ex, /* expression tree */
+  REAL *params,       /* vector of paramters */
+  int  pcount,        /* number of variables */
+  element_id q_id,    /* reference element, if any */
+  struct dstack *stackbase,   /* evaluation stack */
+  struct dstack *localstack,  /* local variables, for get_localp() */
+  struct dual_frame *frame,   /* of a function; NULL for a formula */
+  struct dstack *result
+)
+{
+  int n;   /* i, j missing since want them local for optimization */
+  REAL x,y;
+  struct dstack *stacktop = stackbase;
+  struct treenode *node;
+  element_id id;
+  struct locallist_t *localbase = ex->locals;
 
   stacktop->value = 0.0;  /* in case of empty expression */
   zero_seconds(pcount,stacktop);
@@ -79,6 +658,20 @@ void eval_second(
   if ( ex )
    for ( node = ex->start+1 ; ; node++ )
    {
+     if ( frame )
+     { int done = function_node(ex,pcount,frame,&node,&stacktop);
+       if ( done == 2 ) break;
+       if ( done )
+       { if ( node == ex->root )
+         { /* Ended without RETURN. The value is that of the last local
+              variable, as in eval(). */
+           if ( localbase && (localbase->totalsize > 0) )
+             stacktop = localstack + localbase->totalsize - 1;
+           break;
+         }
+         continue;
+       }
+     }
      switch ( node->type )
      {
      
@@ -89,27 +682,15 @@ void eval_second(
              break;  /* leave expression on stack */
 
        case FUNCTION_CALL_NODE:
-       { struct thread_data *td = GET_THREAD_DATA;
-         REAL value;
-         int i,j;
-        
-         /* push arguments on eval() stack */
-         for ( i = 0 ; i < node->op2.argcount ; i++ )
-          *(++(td->stack_top)) = stacktop[i-node->op2.argcount+1].value;
-
-         value = eval(&globals(node->op1.name_id)->value.proc,
-           NULL,NULLID,NULL);
-         td->stack_top -= node->op2.argcount; /* pop arguments */
          stacktop -= node->op2.argcount;
-         (++stacktop)->value = value;
-         FIRST = 0.0;
-         SECOND = 0.0;
+         stacktop++;
+         eval_function_second(node,stacktop,pcount,frame ? frame->depth : 0,
+            stacktop);
          break;
-       }
 
        case FUNCTION_CALL_RETURN_NODE:
         {
-          /* nothing to do here since FUNCTION_CALL used eval() */
+          /* nothing to do here since FUNCTION_CALL did it all */
           break;
         }
 
@@ -1785,6 +2366,9 @@ void eval_second(
          }
 
           default:
+             if ( frame )
+               no_derivative(node,frame->name,
+"has a command or expression that cannot be differentiated, such as printing or a loop over elements");
              sprintf(errmsg,"Bad expression eval_second() node type: %s.",
                    tokname(node->type));
              sprintf(errmsg+strlen(errmsg),"(source file %s, line %d)\n",
@@ -1795,15 +2379,8 @@ void eval_second(
     if ( node == ex->root ) break;
   }      
 
-  *fval = stacktop->value;
-  for ( n = 0 ; n < pcount ; n++ )
-  { partials[n] = stacktop->deriv[n]; 
-    for ( m = 0 ; m < pcount ; m++ )
-      seconds[n][m] = stacktop->second[n][m];
-  }
-
-  return;
-} /* end eval_second() */
+  *result = *stacktop;
+} /* end eval_second_core() */
 
 
 

@@ -3457,18 +3457,26 @@ def derivatives_case(exe, group, stiffness=30, step=1e-3):
     """Forces and Hessians of energies given by formulas, against numerical derivatives of the
     same formulas in Python. Each formula has its own vertices. A stiff spring to where a vertex
     starts does not change the forces, but keeps the Hessian far from singular."""
-    text, vertices, wanted = formulas.DEFINITIONS, [], []
-    for formula, python, *points in formulas.FORMULAS[group]:
+    text, vertices, wanted, later = formulas.DEFINITIONS, [], [], ""
+    calls = group == "calls"  # of functions, which only exist after the surface is loaded
+    for formula, python, *points in formulas.CALLS if calls else formulas.FORMULAS[group]:
         for p in (points[0] if points else formulas.POINTS):
             n = len(vertices) + 1
             spring = "+".join(f"({x}-({v}))^2" for x, v in zip("xyz", p))
-            text += (f"quantity quant{n} energy method vertex_scalar_integral\n"
-                     f"scalar_integrand: ({formula}) + {stiffness / 2}*({spring})\n")
-            vertices.append(f"{n} {p[0]} {p[1]} {p[2]} at .7 quant{n}\n")
+            quantity = (f"quantity quant{n} energy method vertex_scalar_integral\n"
+                        f"scalar_integrand: ({formula}) + {stiffness / 2}*({spring})\n")
+            if calls:
+                later += ("define " + quantity.replace("\n", " ", 1)
+                          + f"set vertex quantity quant{n} where id == {n}\n")
+            else:
+                text += quantity
+            vertices.append(f"{n} {p[0]} {p[1]} {p[2]} at .7{'' if calls else f' quant{n}'}\n")
             wanted.append((formula, p, *formulas.derivatives(python, p)))
     count = len(vertices)
     text += "vertices\n" + "".join(vertices) + "edges\n" + "".join(
         f"{i} {i} {i % count + 1} tension 0\n" for i in range(1, count + 1))
+    if calls:
+        text += "read\ncalls := 0\n" + formulas.FUNCTIONS + later
     show = "".join(f'printf "@@ST v{i} %.17g %.17g %.17g\\n",'
                    f"vertex[{i}].x,vertex[{i}].y,vertex[{i}].z\n" for i in range(1, count + 1))
     forces = written_model(exe, text, f"hessian_normal off\nm\n{step}\ng\n" + show)
@@ -3514,6 +3522,83 @@ def function_formula_case(exe):
     dx, dy = (30 * .6 - .8) / 899, (30 * .8 - .6) / 899
     yield ("right Hessian", *close(r.state("newton"), [.8 - dx, .6 - dy, .5 - slope / 30], 1e-12))
     return r
+
+
+# Bodies of functions that cannot be differentiated, and what the message has to say.
+NOT_DIFFERENTIABLE = {
+    "print": ('print uu; return uu;', "printing"),
+    "loop": ('local ss; ss := 0; foreach vertex vv do ss += uu; return ss;', "loop over elements"),
+    "global": ("last := uu; return uu;", "global variable"),
+    "global_array": ("kept[1] := uu; return uu;", "global array"),
+    "attribute": ("vertex[2].x := uu; return uu;", "cannot be differentiated"),
+    "dot": ("local mm; define mm real[2]; mm := uu; return mm*mm;", "dot product"),
+    "runaway": ("if uu < -1 then return uu; return fn1(uu+1);", "more than 200 deep"),
+}
+
+
+def function_refused_case(exe, body, message):
+    """A function that cannot be differentiated has to stop the calculation of forces with a
+    message, not give wrong ones. With constant arguments it has no derivatives, so may be used."""
+    text = ("parameter last = 0\ndefine kept real[2]\nfunction real fn1(real uu);\n"
+            "vertices\n1 .8 .6 .5\n2 1 1 1 fixed\nedges\n1 1 2 tension 0\nread\n"
+            f"function real fn1(real uu) {{ {body} }}\n"
+            "define quantity quant energy method vertex_scalar_integral global "
+            "scalar_integrand: x*y+{}*z\n")
+    code = "7771" if "deep" in message else "7768"
+    show = 'printf "@@ST vertex %.17g %.17g %.17g\\n",vertex[1].x,vertex[1].y,vertex[1].z\n'
+    out = ""
+    # hessian first calculates the energy, where endless recursion overflows the stack
+    for command in ("g",) if "deep" in message else ("g", "hessian"):
+        r = written_model(exe, text.replace("{}", "fn1(x)"), f"m\n.001\n{command}\n" + show)
+        out += r.out
+        yield f"survives {command}", r.ended, r.why()
+        yield (f"{command} is refused", f"ERROR {code}" in r.out and message in r.out,
+               "no such message")
+        yield (f"{command} leaves the vertex in place", *close(r.state("vertex"), [.8, .6, .5], 0))
+    # Two do not end with a constant either: endless recursion, and changing the surface
+    # while its energy is calculated.
+    if "deep" not in message and "vertex[2]" not in body:
+        r = written_model(exe, text.replace("{}", "fn1(2)"), "m\n.001\ng\n" + show)
+        out += r.out
+        yield "survives constant arguments", r.ended, r.why()
+        yield "constant arguments are accepted", "ERROR" not in r.out, "stopped with an error"
+    return Run(0, out)
+
+
+def function_integrals_case(exe, script, args=()):
+    """Functions in a constraint and in edge and facet integrals, against the formulas written
+    out."""
+    names = {"fn1(x,y)": "(x^2*sin(y)+x*y)", "fn1(y,z)": "(y^2*sin(z)+y*z)",
+             "fn2(x,y,z)": "(x^2+y^2+z^2)"}
+    model = (FIXTURES / "trap_cube.fe").read_text()
+    states, out = [], ""
+    for inline in (False, True):
+        extra = ("function real fn1(real uu, real vv) { local ss; ss := uu*vv; "
+                 "return uu^2*sin(vv) + ss; }\n"
+                 "function real fn2(real uu, real vv, real ww) { return uu^2 + vv^2 + ww^2; }\n"
+                 "define quantity quant1 energy modulus .1 method facet_scalar_integral global "
+                 "scalar_integrand: fn1(x,y)*z\n"
+                 "define quantity quant2 energy modulus .1 method edge_scalar_integral global "
+                 "scalar_integrand: fn1(y,z)+x\n"
+                 "define constraint 77 formula: fn2(x,y,z) = 5\n"
+                 "set vertex constraint 77 where id == 1\n")
+        if inline:
+            for call, formula in names.items():
+                extra = extra.replace(call, formula)
+        show = ('foreach vertex vv do printf "@@ST v%d %.15g %.15g %.15g\\n",vv.id,vv.x,vv.y,vv.z\n'
+                'printf "@@ST total %.15g\\n",total_energy\n')
+        r = written_model(exe, model, extra + script + show, args=list(args))
+        out += r.out
+        yield f"survives {'formulas' if inline else 'functions'}", r.ended, r.why()
+        yield f"no errors with {'formulas' if inline else 'functions'}", "ERROR" not in r.out, r.why()
+        states.append([v for l in r.out.splitlines() if "@@ST" in l
+                       for v in map(float, l.split("@@ST", 1)[1].split()[1:])])
+    yield "enough results", len(states[0]) > 20, str(len(states[0]))
+    yield ("same results as the formulas", *close(states[0], states[1], 1e-9))
+    return Run(0, out)
+
+
+FUNCTION_SCRIPTS = {"forces": "r\nm\n.01\ng 5\n", "hessian": "r\nm\n.01\ng 5\nhessian\n"}
 
 
 def indexed_coordinate_case(exe):
@@ -4120,9 +4205,15 @@ def recovery_cases():
                                  ("integer", "iv[1]*rw[2]", 68), ("mixed", "ru*iv[2]", 32)):
         yield (f"recovery/array_dot_energy_{name}",
                lambda exe, a=(factors, value): array_dot_energy_case(exe, *a))
-    for group in formulas.FORMULAS:
+    for group in (*formulas.FORMULAS, "calls"):
         yield f"recovery/derivatives_{group}", lambda exe, g=group: derivatives_case(exe, g)
     yield "recovery/derivatives_function", function_formula_case
+    for name, a in NOT_DIFFERENTIABLE.items():
+        yield (f"recovery/derivatives_refused_{name}",
+               lambda exe, a=a: function_refused_case(exe, *a))
+    for name, script in FUNCTION_SCRIPTS.items():
+        yield (f"recovery/derivatives_integrals_{name}",
+               lambda exe, s=script: function_integrals_case(exe, s))
     yield "recovery/indexed_coordinate", indexed_coordinate_case
     for name, *args in surface_cases():
         yield f"recovery/surface/{name}", lambda exe, a=args: surface_case(exe, *a)
@@ -4311,6 +4402,9 @@ def threads_cases(counts, repeats):
         yield (f"threads/plane_quadratic_{name}",
                lambda exe, f=f"plane_{name}.fe": plane_quadratic_case(exe, f, ["-p4"]))
     yield "threads/sq_torsion", lambda exe: sq_torsion_case(exe, "torsion_torus.fe", ["-p4"])
+    for name, script in FUNCTION_SCRIPTS.items():
+        yield (f"threads/function_{name}",
+               lambda exe, s=script: function_integrals_case(exe, s, [f"-p{max(counts)}"]))
     for a in (("knot_energy", "vertex", "closed"), ("writhe", "edge", "link"),
               ("facet_knot_energy", "vertex", "apart_surface")):
         yield (f"threads/torus_pairs/{a[0]}",

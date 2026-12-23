@@ -60,6 +60,117 @@ FORMULAS = {
         ("x[1]*x[2]^2", "x*y*y"), ("x[one]*x[one+1]*x[3]", "x*y*z")],
 }
 
+# Functions defined in Evolver, for the formulas of group "calls", and the same in Python.
+FUNCTIONS = """
+function real product(real uu, real vv) { return uu^2*sin(vv); }
+function real constant(real uu) { return 3; }
+function real renamed(real uu, real vv)
+{ local ss, tt; ss := uu*vv; tt := ss + uu/vv; ss := tt*tt - ss; return ss; }
+function real assigned(real uu, real vv)
+{ local ss; ss := uu; ss += vv*uu; ss *= vv + 2; ss -= uu*uu; ss /= 1 + vv*vv; return ss; }
+function real branch(real uu, real vv)
+{ if uu > vv then return uu*uu*vv; if uu*vv > 9 then { return 0; } else { vv := vv^3; };
+  return vv*uu; }
+function real power_sum(real uu, integer nn)
+{ local ss, tt, kk; ss := 0; tt := 1;
+  for ( kk := 0 ; kk < nn ; kk++ ) { tt *= uu; ss += tt/(kk+1); }; return ss; }
+function real newton_root(real uu)
+{ local rr, kk; rr := uu; kk := 0; while ( kk < 40 ) do { rr := (rr + uu/rr)/2; kk += 1; };
+  return rr; }
+function real jumps(real uu)
+{ local kk, ss; ss := uu; for ( kk := 0 ; kk < 9 ; kk++ )
+  { if kk < 3 then continue; ss *= uu + kk; if kk == 5 then break; }; return ss; }
+function real do_loop(real uu)
+{ local ss; ss := uu; do { ss := ss*uu + 1; if ss > 50 then break; } while ( ss < 4 ); return ss; }
+function real factorial_like(real uu, integer nn)
+{ if nn <= 0 then return uu; return (uu + nn)*factorial_like(uu*uu, nn - 1); }
+function real matrix(real uu, real vv)
+{ local mm; define mm real[2][3]; local ii; for ( ii := 1 ; ii <= 3 ; ii += 1 )
+  { mm[1][ii] := uu^ii; mm[2][ii] := vv*ii; mm[2][ii] += uu; }; return mm[1][3]*mm[2][2] + mm[1][1]; }
+function real sized(real uu, integer nn)
+{ local mm; define mm real[nn]; local ii; mm[1] := uu; ii := 2;
+  while ( ii <= nn ) do { mm[ii] := mm[ii-1]*uu + ii; ii += 1; }; return mm[nn]; }
+function real parts(real uu, real vv)
+{ local mm; define mm real[2][2]; local kk; define kk integer[2]; mm := uu; mm[2] *= vv;
+  mm[1][2]++; kk := 2.7; kk[1] += uu; return mm[1][2]*mm[2][1]*kk[2] + kk[1]*uu; }
+function real repeated(real uu) { local ss; ss := uu; { ss := ss*uu + 1; } 3; return ss; }
+function real nested(real uu, real vv) { return product(uu, renamed(uu, vv)) + pp*product(vv, uu); }
+function real globals_read(real uu) { return aa[2]*uu^2 + qq*uu; }
+function real counted(real uu) { calls += 1; return uu*uu*uu; }
+function real no_return(real uu) { uu := uu*uu; }
+"""
+
+
+def product(u, v):
+    return u ** 2 * math.sin(v)
+
+
+def renamed(u, v):
+    return (u * v + u / v) ** 2 - u * v
+
+
+def assigned(u, v):
+    return ((u + v * u) * (v + 2) - u * u) / (1 + v * v)
+
+
+def branch(u, v):
+    return u * u * v if u > v else v ** 3 * u
+
+
+def power_sum(u, n):
+    return sum(u ** (k + 1) / (k + 1) for k in range(n))
+
+
+def jumps(u):
+    return u * (u + 3) * (u + 4) * (u + 5)
+
+
+def do_loop(u):
+    s = u
+    while True:
+        s = s * u + 1
+        if s > 50 or not s < 4:
+            return s
+
+
+def factorial_like(u, n):
+    return u if n <= 0 else (u + n) * factorial_like(u * u, n - 1)
+
+
+def matrix(u, v):
+    return u ** 3 * (2 * v + u) + u
+
+
+def parts(u, v):
+    return (u + 1) * u * v * 2 + (2 + math.floor(u)) * u
+
+
+def repeated(u):
+    return ((u * u + 1) * u + 1) * u + 1
+
+
+def sized(u, n):
+    s = u
+    for i in range(2, n + 1):
+        s = s * u + i
+    return s
+
+
+CALLS = [
+    ("product(x*y,z)", "product(x*y,z)"), ("x*product(x*y,product(x,z))-z*z",
+                                           "x*product(x*y,product(x,z))-z*z"),
+    ("constant(x*y)*x*y", "3*x*y"), ("product(pp,2)*x*y+z^2", "product(PP,2)*x*y+z*z"),
+    ("renamed(x+z,y)", "renamed(x+z,y)"), ("assigned(x*z,y)", "assigned(x*z,y)"),
+    ("branch(x,y*z)", "branch(x,y*z)"), ("branch(x-1,y)", "branch(x-1,y)"),
+    ("power_sum(x*y,5)+y*z", "power_sum(x*y,5)+y*z"), ("newton_root(x*y+z)", "sqrt(x*y+z)"),
+    ("jumps(x*y)", "jumps(x*y)"), ("do_loop(x+y*z)", "do_loop(x+y*z)"),
+    ("factorial_like(x*y*z,3)", "factorial_like(x*y*z,3)"), ("matrix(x*y,z)", "matrix(x*y,z)"),
+    ("sized(x*y+z,4)", "sized(x*y+z,4)"), ("parts(x*y,z)", "parts(x*y,z)"),
+    ("repeated(x*y)+z", "repeated(x*y)+z"),
+    ("nested(x,y*z)", "product(x,renamed(x,y*z))+PP*product(y*z,x)"),
+    ("globals_read(x*y)*z", "(2.5*(x*y)**2+QQ*x*y)*z"), ("counted(x*z)*y", "(x*z)**3*y"),
+    ("no_return(x*y)*z", "(x*y)**2*z")]
+
 
 def simpson(f, end, steps=200):
     h = end / steps
@@ -68,6 +179,9 @@ def simpson(f, end, steps=200):
 
 
 NAMES = {**{k: v for k, v in vars(math).items() if k[0] != "_"}, "PP": PP, "QQ": QQ,
+         **{f.__name__: f for f in (product, renamed, assigned, branch, power_sum, jumps, do_loop,
+                                    factorial_like, matrix, sized, parts,
+                                    repeated)},
          "F": lambda phi, m: simpson(lambda t: 1 / math.sqrt(1 - m * math.sin(t) ** 2), phi),
          "E": lambda phi, m: simpson(lambda t: math.sqrt(1 - m * math.sin(t) ** 2), phi)}
 

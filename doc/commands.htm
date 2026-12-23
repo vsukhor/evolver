@@ -300,6 +300,16 @@ with a semicolon. Prototype syntax:
 </pre>
 Note that a procedure is used as a command, and a function is used in
 a numerical expression.
+<p>
+A function may be used in the formula of an energy or constraint, with
+arguments that depend on the coordinates.  Evolver then differentiates the
+commands in its body, so these should be calculations with numbers: local
+variables and arrays, conditions, loops with a counter, and calls of other
+functions. If the body does anything else, such as printing, looping over
+elements, or assigning a value that depends on the arguments to a global
+variable, <code>g</code> and <code>hessian</code> stop with ERROR 7768.
+As the function must be defined first, define such a quantity in the
+<code>read</code> section of the datafile.
 
 <hr>
 <a id="variable-assignment"></a><h2>Variable assignment</h2>

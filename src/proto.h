@@ -973,6 +973,8 @@ REAL eval (struct expnode *,REAL *,element_id,struct eval_frame*);
 int dot_indexcount (struct treenode *);
 REAL array_dot (struct treenode *,char *,REAL *,char *,REAL *,struct locallist_t *);
 void eval_all (struct expnode *,REAL *,int,REAL *,REAL *,element_id);
+void eval_function_second (struct treenode *,struct dstack *,int,int,
+                 struct dstack *);
 void eval_second (struct expnode *,REAL *,int,REAL *,REAL *,
  REAL**,element_id);
 REAL tree_eval (struct treenode *,REAL *);
