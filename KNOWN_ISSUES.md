@@ -11,19 +11,7 @@ were not affected.
 
 Every quantity method was checked in two ways: that its forces match the slope of its
 energy, and that a surface has the same value on a torus as in ordinary space. The faults
-found that way are fixed. These faults remain:
-
-- **An extra attribute with a formula is refused in a datafile** with ERROR 2099, also the
-  example in the manual (`define facet attribute minz real function {...}`). The original does
-  the same. The definition is accepted at the command prompt.
-
-These were found by reading the code, after compiler warnings. No wrong result has been seen
-from them yet:
-
-- **Two checks of edge attributes never take effect**, because `!x & FLAG` is written for
-  `!(x & FLAG)`. One is for edges without content, when a facet is given to a body
-  (`skeleton.c`), the other for edges off the boundary, in vertex averaging (`veravg.c`,
-  twice). Correcting them could change results.
+found that way are fixed. No other faults are known now.
 
 ## Limitations, not bugs
 
@@ -100,6 +88,8 @@ from them yet:
 | A `define` command with an error, such as an unknown name in an integrand, left a half-defined quantity or method instance. Using it crashed, later commands could print repeated values, and the name could not be defined again. Such a definition is now dropped as a whole | `fcfc9f1` |
 | Setting the `modulus` of a method instance to 0 left its last value in the total energy | `d295a3a` |
 | A `define constraint` or `define boundary` with an error left it half defined, and using it then crashed. Such a definition is now dropped as a whole, and an older one of the same name is kept | `8cb0dd1` |
+| An extra attribute with a formula was refused in a datafile with ERROR 2099, also the examples in the manual, and a surface with such an attribute could not be loaded again after `dump` | `c542f70` |
+| `print` of one such attribute, as in `print vertex[3].newx`, showed the value stored last, or 0, without using the formula | `8ab7cbb` |
 | `binary_printf` with `%f` wrote wrong bytes in the byte order that the machine does not use, which is `big_endian` on PCs | `0f97ffc` |
 | After `convert_to_quantities`, redefining a constraint without the energy it had gave WARNING 1253 at every evaluation | `6ca370d` |
 | `set ... boundary` crashed for a boundary with an energy defined by a command, and after `convert_to_quantities` the energy was left out. Defining a boundary with an energy or content now converts to named quantities, as loading a datafile does | `ed0747c` |
@@ -229,9 +219,10 @@ All fixed in `be8e2c4`, except the last.
 | Deleting a facet, as with `delete facet`, wrote past the end of an array on the stack. No wrong result is known | `ebe5261` |
 | With the symmetry group `genus2`, reading a point went past its coordinates, and the copy past the end of its array. Results were not affected | `c9522f1` |
 | `facet_crosscut` without a torus or symmetry group used unset memory as the wrap of the new edge, which could damage the list of free edges | `c6ea611` |
-| In a datafile, an attribute with a formula and a name of more than 44 characters overflowed a buffer, before the definition was refused (see "Open") | `4231a04` |
+| In a datafile, an attribute with a formula and a name of more than 44 characters overflowed a buffer, before the definition was refused | `4231a04` |
 | `geomview` with a datafile name of more than about 85 characters, and `geompipe` with a command of 100 or more, overflowed a buffer | `cbe4a24` |
 | The message for an internal error in freeing memory could use an unset string | `bc3ad32` |
+| Two checks of edge attributes never took effect, because `!x & FLAG` was written for `!(x & FLAG)`: in vertex averaging of strings, and when a facet is given to a body. Neither affected results, and the second was not needed | `44d6c73` |
 
 ### Samples
 
