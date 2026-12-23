@@ -32,6 +32,7 @@ void curvature_forces_init(
   struct method_instance *mi
 )
 { 
+  (void)mode; (void)mi;
   vertex_id v[3];
   edge_id e_id;
   facet_id f_id;
@@ -104,7 +105,8 @@ void curvature_forces_init(
 * purpose: Dummy energy for curvature_forces method
 */
 REAL curvature_forces_energy(struct qinfo *v_info)
-{ return 0.0; /* fake it */
+{ (void)v_info;
+  return 0.0; /* fake it */
 }
 
 /*********************************************************************
@@ -339,7 +341,8 @@ void laplacian_mean_curvature_init(
   int mode,
   struct method_instance *mi
 )
-{ int one = 1;
+{ (void)mode; (void)mi;
+  int one = 1;
   vertex_id v_id;
 
   if ( (web.representation != STRING)  && (web.representation != SOAPFILM) )
@@ -615,7 +618,7 @@ int lambda_count;
 
 static REAL  omega = 0.25; /* "strong" connection cutoff ratio */
 
-void print_lambda_lists()
+void print_lambda_lists(void)
 { int n;
   struct lambda_s *p;
   
@@ -628,7 +631,7 @@ void print_lambda_lists()
     }
 } // end print_lambda_lists()
 
-void lambda_init()
+void lambda_init(void)
 { lambda_count = 0;
   lambdamax = -1;
   memset(lambda_heads,0,sizeof(lambda_heads));  
@@ -683,7 +686,7 @@ void decrement_lambda(int spot /* in list */)
  
 }
 
-int get_highest_lambda()
+int get_highest_lambda(void)
 { 
 
   int ret = (int)(lambda_heads[lambdamax] - lambda_list);

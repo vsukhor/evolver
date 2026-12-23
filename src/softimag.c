@@ -21,7 +21,7 @@ static FILE *fd;
 *  Purpose:  Write Softimage format files.
 */
 
-void softimage()
+void softimage(void)
 {
   char file_name[100];
   char name[100];

@@ -48,13 +48,13 @@ void list_forwards (void);
 *
 */
 
-void dump()
+void dump(void)
 {
   char name[200];
   char defaultname[200];
 
   /* construct default name */
-  strncpy(defaultname,datafilename,sizeof(defaultname)-5);
+  kb_strncpy(defaultname,datafilename,sizeof(defaultname)-4);
   strcat(defaultname,".dmp");
   sprintf(msg,"Enter name of dump file (%s): ",defaultname);
   prompt(msg,name,sizeof(name));
@@ -82,13 +82,12 @@ void print_data_value(
 
     switch ( type )
     { case REAL_TYPE:
-          sprintf(dest,
 #ifdef FLOAT128
-              "%2.*Qg",DPREC,*(REAL *)src);
+          sprintf(dest,"%2.*Qg",DPREC,*(REAL *)src);
 #elif defined(LONGDOUBLE)
-              "%2.*Lg",DPREC,*(REAL *)src);
+          sprintf(dest,"%2.*Lg",DPREC,*(REAL *)src);
 #else
-              "%2.15g",*(REAL *)src);
+          sprintf(dest,"%2.15g",*(REAL *)src);
 #endif
           break; 
        case INTEGER_TYPE:
@@ -121,7 +120,7 @@ void print_data_value(
             else if ( mode == PRINT_DUMP )
               convert_string(*(char**)src,dest,maxspace);
             else
-            { if ( strlen(*(char**)src) > maxspace-5 )
+            { if ( (int)strlen(*(char**)src) > maxspace-5 )
                 kb_error(6222,"String length exceeds maximum length.\n",RECOVERABLE);
               sprintf(dest,"\"%s\"",*(char**)src);
             }
@@ -335,7 +334,8 @@ void top_dump(FILE *fd  /* destination file */)
   }
 
   if ( warnings_suppressed_count ) 
-    outstring("\n");for ( i = 0 ; i < warnings_suppressed_count ; i++ )
+    outstring("\n");
+  for ( i = 0 ; i < warnings_suppressed_count ; i++ )
   { sprintf(msg,"suppress_warning %d\n",warnings_suppressed[i]);
     outstring(msg);
   }
@@ -903,7 +903,7 @@ void top_dump(FILE *fd  /* destination file */)
 *
 */
 
-void dump_macros()
+void dump_macros(void)
 { int n;
 
   if ( !keep_macros_flag ) return;
@@ -1461,16 +1461,19 @@ void body_dump(
   }
   bvol = get_body_volume(b_id);
   if ( get_battr(b_id) & FIXEDVOL )
-    { sprintf(msg,
+    {
 #ifdef FLOAT128
+      sprintf(msg,
         "  volume %1.*Qg  /*actual: %1.*Qg*/ lagrange_multiplier %1.*Qg ",
                      DPREC,get_body_fixvol(b_id), DPREC,
                      bvol,DPREC,get_body_pressure(b_id));
 #elif defined(LONGDOUBLE)
+      sprintf(msg,
         "  volume %1.*Lg  /*actual: %1.*Lg*/ lagrange_multiplier %1.*Lg ",
                      DPREC,get_body_fixvol(b_id), DPREC,
                      bvol,DPREC,get_body_pressure(b_id));
 #else
+      sprintf(msg,
         "  volume %1.15g  /*actual: %1.15g*/ lagrange_multiplier %1.15g ",
                     get_body_fixvol(b_id), 
                     bvol,get_body_pressure(b_id));
@@ -1609,7 +1612,7 @@ void do_dump(char *name)
 
   if ( name == NULL )
     { /* construct default name */
-      strncpy(defaultname,datafilename,sizeof(defaultname)-5);
+      kb_strncpy(defaultname,datafilename,sizeof(defaultname)-4);
 #ifdef MPI_EVOLVER
       sprintf(defaultname+strlen(defaultname),".task%d",this_task);
 #endif
@@ -2317,7 +2320,7 @@ void facetedge_dump(
 *  Purpose:    List forces at vertices for debugging purposes.
 */
 
-void dump_force()
+void dump_force(void)
 {
   char name[400];
 
@@ -2433,7 +2436,7 @@ void dump_force()
 *
 */
 
-void list_attributes()
+void list_attributes(void)
 { int n,k,j;
   struct extra *ex;
 
@@ -2675,7 +2678,7 @@ void list_boundary(int bnum /* boundary number */)
 *
 * Purpose: list forward declared names
 */
-void list_forwards()
+void list_forwards(void)
 { int i;
   int title_flag = 0;
 

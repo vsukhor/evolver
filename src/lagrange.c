@@ -1003,6 +1003,7 @@ void edge_k_vector_integral_init(
   struct method_instance *mi
 )
 {
+  (void)mode;
   if ( (web.representation == SIMPLEX) && (web.modeltype == QUADRATIC) ) 
      kb_error(6110,
        "edge_k_vector_integral method cannot do the QUADRATIC simplex model.\n",

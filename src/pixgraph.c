@@ -34,7 +34,7 @@ static  REAL **verts; /* for adjusted triangle vertices */
 
 char pix_file_name[150];         /* base picture name  */
 
-void pix_start()
+void pix_start(void)
 {
   char quadname[160];    /* quadrilateral file */
   char response[120];
@@ -54,6 +54,7 @@ void pix_start()
            case 'N': normflag = 0; break;
            case '0': 
               kb_error(3223,"Pixar file aborted.\n",RECOVERABLE);
+              break;
            default: outstring("Unintelligible response. Try again.\n");
          }
     }
@@ -201,7 +202,7 @@ void pix_facet(
 *
 */
 
-void pix_end()
+void pix_end(void)
 {
   fclose(pfd);
   free_matrix(verts);

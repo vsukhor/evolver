@@ -42,6 +42,51 @@ struct eval_frame *subshell_frame[100];
 
 
 
+int current_debug_line;
+int debugging_flag;
+
+/**************************************************************************
+*
+* function: debug_shell()
+*
+* purpose: Execute commands at a breakpoint or while single stepping.  Errors
+*          in the commands return here.  This and subcommand_shell() are
+*          separate functions so that eval() can keep its variables in
+*          registers.
+*/
+
+static void debug_shell(
+  char *prompt,
+  int end_stepping  /* whether to turn single stepping off */
+)
+{
+  setjmp(jumpbuf[subshell_depth]);
+  debugging_flag = 1;
+  if ( end_stepping ) single_step_debugging = 0;
+  exec_commands(NULL,prompt);
+} // end debug_shell()
+
+/**************************************************************************
+*
+* function: subcommand_shell()
+*
+* purpose: Execute commands for the "subcommand" command.  Errors in them
+*          return here.
+*/
+
+static void subcommand_shell(
+  char *prompt,
+  struct treenode *node  /* for the stack trace */
+)
+{ struct thread_data *td = GET_THREAD_DATA;
+  REAL *subshell_stack = td->stack_top;
+
+  setjmp(jumpbuf[subshell_depth]);
+  td->stack_top = subshell_stack;  // set stack properly on return from error
+  PUSH_TRACE;
+  exec_commands(NULL,prompt);
+} // end subcommand_shell()
+
 /*****************************************************************
 *
 *  Function eval()
@@ -63,9 +108,6 @@ struct eval_frame *subshell_frame[100];
 *  Uses one permanent stack per thread.  Recursive calls to eval()
 *  wind up using same stack (but progressively, of course).
 */
-
-int current_debug_line;
-int debugging_flag;
 
 /* Number of stack slots occupied by a frame structure */
 #define FRAME_SPACE ((int)((sizeof(struct eval_frame)+sizeof(REAL)-1)/sizeof(REAL)))
@@ -94,12 +136,12 @@ REAL eval (
   /* variables that act like registers for stack gymnastics */
   struct expnode ex_current = *ex_original;
 
-  struct locallist_t *localbase;
-  int localcount;
+  struct locallist_t *localbase = NULL;
+  int localcount = 0;
   element_id q_id = self_id;  /* innermost loop element */
-  REAL return_value;
+  REAL return_value = 0.0;
   struct treenode *return_node = NULL;
-  int localstack; /* offset of base of local stack, after frame structure */
+  int localstack = 0; /* offset of base of local stack, after frame structure */
 
   /* miscellaneous local variables useful in executing nodes */
   int k,n,i;
@@ -114,13 +156,13 @@ REAL eval (
   facet_id f_id;
   REAL vect[MAXCOORD];
   facetedge_id fe;
-  vertex_id v_id;
+  vertex_id v_id = NULLID;
   int recalc_flag = 0;
   int update_display_flag = 0;
   struct boundary *bdry;
-  REAL *histo_data;
-  int histo_max;
-  int histo_count;
+  REAL *histo_data = NULL;
+  int histo_max = 0;
+  int histo_count = 0;
   struct global *g;
   int oldquiet;
 #ifdef PROF_EVALS
@@ -158,16 +200,13 @@ REAL eval (
       current_debug_line = node->line_no;
       subshell_depth++;
       subshell_frame[subshell_depth] = this_frame;
-      setjmp(jumpbuf[subshell_depth]);
       if ( subshell_depth == 1 )
         sprintf(prompt_string,"Debug (\"%s\" line %d): ",ex_current.name,node->line_no);
       else
       { sprintf(prompt_string,"Debug command(%d): ",subshell_depth);
       }
       /* command read and execute loop */
-      debugging_flag = 1;
-      single_step_debugging = 0;
-      exec_commands(NULL,prompt_string);
+      debug_shell(prompt_string,1);
       subshell_depth--;
       debugging_flag = 0;
     }  
@@ -178,15 +217,13 @@ REAL eval (
       current_debug_line = node->line_no;
       subshell_depth++;
       subshell_frame[subshell_depth] = this_frame;
-      setjmp(jumpbuf[subshell_depth]);
       if ( subshell_depth == 1 )
         sprintf(prompt_string,"Debug (\"%s\" line %d): ",ex_current.name,node->line_no);
       else
       { sprintf(prompt_string,"Debug command(%d): ",subshell_depth);
       }
       /* command read and execute loop */
-      debugging_flag = 1;
-      exec_commands(NULL,prompt_string);
+      debug_shell(prompt_string,0);
       subshell_depth--;
       debugging_flag = 0;
     }
@@ -267,21 +304,16 @@ REAL eval (
     { char prompt_string[100];
       char *pmpt;
       int old_trace_spot = eval_stack_trace_spot;
-      REAL *subshell_stack;
       subshell_depth++;
       subshell_frame[subshell_depth] = this_frame;
-      subshell_stack = stacktop;
-      setjmp(jumpbuf[subshell_depth]);
-      stacktop = subshell_stack;  // set stack properly on return from error
       if ( subshell_depth == 1 )
        pmpt = "Subcommand: ";
       else
       { sprintf(prompt_string,"Subcommand(%d): ",subshell_depth);
         pmpt = prompt_string;
       }
-      PUSH_TRACE;
       /* command read and execute loop */
-      exec_commands(NULL,pmpt);
+      subcommand_shell(pmpt,node);
       subshell_depth--;
       eval_stack_trace_spot = old_trace_spot;
       break;
@@ -2012,12 +2044,11 @@ REAL eval (
          { MAT2D(normal,MAXCOORD,MAXCOORD);
            REAL mag;
            int i;
-           int normcount;
 
            if ( node->op1.localnum ) 
              id = *(element_id*)get_localp(node->op1.localnum);
            else id = q_id;
-           normcount = new_calc_vertex_normal(id,normal); 
+           new_calc_vertex_normal(id,normal); 
         //   project_vertex_normals(id,normal,normcount);
            mag = sqrt(SDIM_dot(normal[0],normal[0]));
            if ( mag == 0.0 ) 
@@ -2042,7 +2073,6 @@ REAL eval (
          { MAT2D(normal,MAXCOORD,MAXCOORD);
            int k = (int)*stacktop - 1;  /* 1 based indexing */
            REAL mag;
-           int normcount;
 
            if ( k < 0 || k >= SDIM )
              { sprintf(errmsg,
@@ -2055,7 +2085,7 @@ REAL eval (
            if ( node->op1.localnum ) 
              id = *(element_id*)get_localp(node->op1.localnum);
            else id = q_id;
-           normcount = new_calc_vertex_normal(id,normal); 
+           new_calc_vertex_normal(id,normal); 
       //     project_vertex_normals(id,normal,normcount);
            mag = sqrt(SDIM_dot(normal[0],normal[0]));
            *stacktop = mag == 0.0 ? 0.0 : normal[0][k]/mag;
@@ -4490,7 +4520,7 @@ REAL eval (
           case ULONG_TYPE: value = *(unsigned long int*)(lvalue); break;
           case CHAR_TYPE: value = *(char*)(lvalue); break;
           case UCHAR_TYPE: value = *(unsigned char*)(lvalue); break;
-          case PTR_TYPE: value = (unsigned long int)*(char**)(lvalue); break;
+          case PTR_TYPE: value = (REAL)(size_t)*(char**)(lvalue); break;
           case VERTEX_TYPE:
           case EDGE_TYPE:
           case FACET_TYPE:
@@ -4588,7 +4618,7 @@ REAL eval (
           case USHORT_TYPE: value = *(unsigned short int*)(lvalue);    break;
           case LONG_TYPE: value = *(long*)(lvalue);    break;
           case ULONG_TYPE: value = *(unsigned long*)(lvalue);    break;
-          case PTR_TYPE: value = (unsigned long)*(char**)(lvalue);    break;
+          case PTR_TYPE: value = (REAL)(size_t)*(char**)(lvalue);    break;
           case VERTEX_TYPE:
           case EDGE_TYPE:
           case FACET_TYPE:
@@ -4649,9 +4679,8 @@ REAL eval (
             { case ARRAY_VERTEX_NORMAL_NODE:
                { MAT2D(normal,MAXCOORD,MAXCOORD);
                  REAL mag;
-                 int normcount;
 
-                 normcount = new_calc_vertex_normal(id,normal);
+                 new_calc_vertex_normal(id,normal);
            //      project_vertex_normals(id,normal,normcount);
                  mag = sqrt(SDIM_dot(normal[0],normal[0]));
                  if ( mag == 0.0 ) mag = 1;
@@ -4809,7 +4838,7 @@ REAL eval (
           case ULONG_TYPE: value = *(unsigned long int*)(lvalue); break;
           case CHAR_TYPE: value = *(char*)(lvalue); break;
           case UCHAR_TYPE: value = *(unsigned char*)(lvalue); break;
-          case PTR_TYPE: value = (unsigned long int)*(char**)(lvalue); break;
+          case PTR_TYPE: value = (REAL)(size_t)*(char**)(lvalue); break;
           case VERTEX_TYPE:
           case EDGE_TYPE:
           case FACET_TYPE:
@@ -6010,8 +6039,8 @@ adfadf:
           int scount = rvalue_node[rvalue_node->right].op5.indexcount;
 
           int ldim,sdim,rdim;
-          REAL *ptemp,*rtemp,*stemp;
-          int *oldp; /* destination integer array */
+          REAL *ptemp = NULL,*rtemp = NULL,*stemp = NULL;
+          int *oldp = NULL; /* destination integer array */
  
           /* Was checked in parser that the arrays have the same number
              of indices, but might be different sizes.  So do
@@ -6436,7 +6465,7 @@ the_exit:
 * purpose: print pending counts
 */
 
-void flush_counts()
+void flush_counts(void)
 {
      if ( web.counts_changed & fix_count_bit )
      { sprintf(msg,"Fixed: %d\n",web.fix_count); outstring(msg); }
@@ -6512,7 +6541,7 @@ void flush_counts()
 * purpose: set counts to 0 for event counts and profiling counts.
 */
 
-void reset_counts()
+void reset_counts(void)
 {
      web.equi_count = 0;
      web.edge_delete_count = 0;

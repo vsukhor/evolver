@@ -35,6 +35,7 @@ void facet_2form_integral_init(
   struct method_instance *mi
 )
 {
+  (void)mode; (void)mi;
   if ( web.dimension != 2 )
      kb_error(1778,"facet_2form_integral method only for 2D facets.\n",RECOVERABLE);
 
@@ -432,6 +433,7 @@ void facet_2form_sq_integral_init(
   struct method_instance *mi
 )
 {
+  (void)mode; (void)mi;
   if ( web.dimension != 2 )
      kb_error(2412,"facet_2form_sq_integral method only for 2D facets.\n",RECOVERABLE);
 
@@ -542,6 +544,7 @@ void gravity_init(
   struct method_instance *mi
 )
 {
+  (void)mode; (void)mi;
   /* method modulus is gravitation constant */
   if ( gravity_quantity_num >= 0 )
      GEN_QUANT(gravity_quantity_num)->modulus = 
@@ -560,6 +563,7 @@ void full_gravity_init(
   struct method_instance *mi
 )
 {
+  (void)mode;
   /* the gravitational constant is applied in gravity_density() */
   mi->flags |= FAKE_IMPLICIT;
 } // end full_gravity_init()
@@ -928,7 +932,8 @@ void pos_area_hess_init(
   int mode,
   struct method_instance *mi
 )
-{ int k;
+{ (void)mode; (void)mi;
+  int k;
 
   k = lookup_global("gga_coeff");
   if ( k >= 0 )
@@ -1014,6 +1019,7 @@ void sobolev_area_init(
   struct method_instance *mi
 ) 
 {
+  (void)mode; (void)mi;
   if ( web.modeltype != LINEAR ) 
      kb_error(2146,"Sobolev_area only for LINEAR model.\n",RECOVERABLE);
 } // end sobolev_area_init()
@@ -1072,6 +1078,7 @@ void dirichlet_area_init(
   struct method_instance *mi
 )
 {
+  (void)mode; (void)mi;
   if ( web.modeltype != LINEAR ) 
      kb_error(2147,"dirichlet_area only for LINEAR model.\n",RECOVERABLE);
 } // end dirichlet_area_init()
@@ -1139,6 +1146,7 @@ void stress_integral_init(
   struct method_instance *mi
 )
 {
+  (void)mode;
   struct treenode *node;
 
   if ( web.dimension != 2 )
@@ -1237,6 +1245,7 @@ REAL stress_integral(struct qinfo *f_info)
 
 REAL stress_integral_grad(struct qinfo *f_info)
 {
+  (void)f_info;
   return 0.0;
 } // end stress_integral_grad()
 
@@ -1257,6 +1266,7 @@ void q_facet_volume_init(
   struct method_instance *mi
 )
 {
+  (void)mode; (void)mi;
 
   if ( (web.representation == SIMPLEX) && !(web.modeltype == LAGRANGE) )
   { kb_error(1454,"Use Lagrange model for simplex volumes.\n",RECOVERABLE);
@@ -1381,6 +1391,7 @@ int mode,
 struct method_instance *mi
 )
 { 
+  (void)mode; (void)mi;
   if ( web.gauss2D_order < 5 ) 
      { web.gauss2D_order = 5; gauss_setup(); }
 } // end q_facet_tension_u_init()
@@ -1441,6 +1452,7 @@ void facet_general_init(
   struct method_instance *mi
 )
 { 
+  (void)mode; (void)mi;
   if ( web.dimension != 2 )
      kb_error(1788,"facet_general_integral method only for surface dimension 2.\n",RECOVERABLE);
 
@@ -1802,6 +1814,7 @@ void facet_general_hi_d_init(
   struct method_instance *mi
 )
 { 
+  (void)mode; (void)mi;
   if ( web.dimension != 2 )
      kb_error(3788,"facet_general_hi_d_integral method only for surface dimension 2.\n",RECOVERABLE);
   

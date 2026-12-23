@@ -36,6 +36,7 @@ void gauss_integral_init(
   struct method_instance *mi
 )
 {
+  (void)mode; (void)mi;
   if ( web.dimension != 2 )
      kb_error(1590,"gauss_integral method only for 2D facets.\n",RECOVERABLE);
 
@@ -161,7 +162,7 @@ REAL gauss_int_gradient(struct qinfo *f_info)
 *
 */
 
-void sqgauss_energy()
+void sqgauss_energy(void)
 { 
   REAL modulus = globals(sqgauss_param)->value.real;
   vertex_id v_id,v[3];
@@ -277,7 +278,7 @@ REAL wedge_angle(vertex_id v_id)
 *
 */
 
-void sqgauss_force()
+void sqgauss_force(void)
 { 
   REAL modulus = globals(sqgauss_param)->value.real;
   vertex_id v_id,v[3];
@@ -448,6 +449,7 @@ void sqgauss_method_init(
   struct method_instance *mi
 )
 {
+  (void)mi;
   vertex_id v[3];
   edge_id e_id,e[3];
   facet_id f_id;
@@ -563,7 +565,7 @@ void sqgauss_method_init(
 * purpose: free memory allocated in initialization.
 */
 
-void sqgauss_method_cleanup()
+void sqgauss_method_cleanup(void)
 {
   temp_free((char*)gverts);
   temp_free((char*)gedges);
@@ -662,6 +664,7 @@ void star_gauss_method_init(
   struct method_instance *mi
 )
 {
+  (void)mode; (void)mi;
   if ( web.modeltype != LINEAR )
     kb_error(2869,"Method gauss_curvature only for LINEAR model.\n",
        RECOVERABLE);
@@ -764,16 +767,13 @@ REAL star_gauss_method_all(
 *
 * purpose: wrappers for star_gauss_method functions
 */
-REAL star_gauss_method_value(v_info)
-struct qinfo *v_info;
+REAL star_gauss_method_value(struct qinfo *v_info)
 { return star_gauss_method_all(v_info,METHOD_VALUE);
 }
-REAL star_gauss_method_grad(v_info)
-struct qinfo *v_info;
+REAL star_gauss_method_grad(struct qinfo *v_info)
 { return star_gauss_method_all(v_info,METHOD_GRADIENT);
 }
-REAL star_gauss_method_hess(v_info)
-struct qinfo *v_info;
+REAL star_gauss_method_hess(struct qinfo *v_info)
 { return star_gauss_method_all(v_info,METHOD_HESSIAN);
 }
 
@@ -794,6 +794,7 @@ void star_sqgauss_method_init(
   struct method_instance *mi
 )
 {
+  (void)mode; (void)mi;
   if ( web.modeltype != LINEAR )
     kb_error(2867,"Method sq_gauss_curvature only for LINEAR model.\n",
        RECOVERABLE);
@@ -979,16 +980,13 @@ REAL star_sqgauss_method_all(
 *
 * wrappers for star_sqgauss_method
 */
-REAL star_sqgauss_method_value(v_info)
-struct qinfo *v_info;
+REAL star_sqgauss_method_value(struct qinfo *v_info)
 { return star_sqgauss_method_all(v_info,METHOD_VALUE);
 }
-REAL star_sqgauss_method_grad(v_info)
-struct qinfo *v_info;
+REAL star_sqgauss_method_grad(struct qinfo *v_info)
 { return star_sqgauss_method_all(v_info,METHOD_GRADIENT);
 }
-REAL star_sqgauss_method_hess(v_info)
-struct qinfo *v_info;
+REAL star_sqgauss_method_hess(struct qinfo *v_info)
 { return star_sqgauss_method_all(v_info,METHOD_HESSIAN);
 }
 
@@ -1020,7 +1018,8 @@ void levine_energy_init(
   int mode,
   struct method_instance *meth
 )
-{ int k;
+{ (void)mode; (void)meth;
+  int k;
 
   /* the normal is a cross product of three coordinates */
   if ( SDIM != 3 )
@@ -1349,13 +1348,11 @@ REAL levine_energy_all(
 * wrappers for levine_energy
 */
 
-REAL levine_energy_value(v_info)
-struct qinfo *v_info;
+REAL levine_energy_value(struct qinfo *v_info)
 { return levine_energy_all(v_info,METHOD_VALUE);
 }
 
-REAL levine_energy_grad(v_info)
-struct qinfo *v_info;
+REAL levine_energy_grad(struct qinfo *v_info)
 { return levine_energy_all(v_info,METHOD_GRADIENT);
 }
 

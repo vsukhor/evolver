@@ -139,7 +139,8 @@ void do_gfile(
        if ( web.representation != SOAPFILM )
           kb_error(1001,"Will do Pixar file only for SOAPFILM model.\n",
                 RECOVERABLE);
-       /* fall through, since MinneView same as Pixar */
+       /* MinneView same as Pixar */
+       /* fall through */
   case '2':
   case 'M':  /* OOGL file */
        if ( web.representation != SOAPFILM )
@@ -723,7 +724,7 @@ void transform_gen_expr(char *expr)
 
 skip_stuff:
     
-  strncpy(transform_expr,expr,sizeof(transform_expr));
+  kb_strncpy(transform_expr,expr,sizeof(transform_expr));
 
   // Make sure identity matrix is first, if present
   if ( matcomp(stack[1].mats+0,&identmat) != 0 )

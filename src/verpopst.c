@@ -28,7 +28,7 @@
 *  Return:  Number of vertices popped.
 */
 
-int verpop_str()
+int verpop_str(void)
 { vertex_id v_id;
   int popcount = 0;
 
@@ -952,7 +952,7 @@ edge_id *autochop_list;  /* list of long edges found */
 *
 * Purpose:  Allocates lists for accumulating poppable or choppable edges.
 */
-void autopop_init()
+void autopop_init(void)
 {
   if ( autopop_flag )
   {
@@ -971,7 +971,7 @@ void autopop_init()
 *
 * Purpose: deallocate lists
 */
-void autopop_cleanup()
+void autopop_cleanup(void)
 { if ( autochop_list )
   { temp_free((char*)autochop_list);
     autochop_list = NULL;
@@ -1106,7 +1106,7 @@ void autopop_detect(REAL scale  /* scale factor for motion */)
 *           In soapfilm model, can also delete facets.
 */
 
-void autopop_pop()
+void autopop_pop(void)
 {
   int k;
   int popped = 0;
@@ -1169,7 +1169,7 @@ void autopop_pop()
 *
 */
 
-void autochop_chop()
+void autochop_chop(void)
 {
   int k;
 

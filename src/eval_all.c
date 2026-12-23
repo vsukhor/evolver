@@ -131,7 +131,7 @@ void eval_all(
           case USHORT_TYPE: value = *(unsigned short int*)(lvalue);    break;
           case LONG_TYPE: value = *(long*)(lvalue);    break;
           case ULONG_TYPE: value = *(unsigned long*)(lvalue);    break;
-          case PTR_TYPE: value = (unsigned long)*(char**)(lvalue);    break;
+          case PTR_TYPE: value = (REAL)(size_t)*(char**)(lvalue);    break;
           case VERTEX_TYPE:
           case EDGE_TYPE:
           case FACET_TYPE:
@@ -367,8 +367,10 @@ void eval_all(
            break;
 
       case INDEXED_ELEMENT_NODE:
-         { element_id partid = *(element_id*)&((stacktop--)->value);
+         { element_id partid;
            element_id id;
+           memcpy(&partid,&stacktop->value,sizeof(partid));
+           stacktop--;
            id = get_full_id(node->op1.eltype,partid);
            if ( !valid_id(id) ) 
            { sprintf(errmsg,"%s index %d is not valid.\n",
@@ -1260,7 +1262,7 @@ void eval_all(
             (++stacktop)->value = (REAL)((char*)get_extra(id,n))[spot];
               break;
            case PTR_TYPE: 
-            (++stacktop)->value = (REAL)(unsigned long int)((char**)get_extra(id,n))[spot];
+            (++stacktop)->value = (REAL)(size_t)((char**)get_extra(id,n))[spot];
               break;
            case ELEMENTID_TYPE: 
            case VERTEX_TYPE: 
@@ -1492,7 +1494,7 @@ void eval_all(
           case ULONG_TYPE: value = *(unsigned long int*)(lvalue); break;
           case CHAR_TYPE: value = *(char*)(lvalue); break;
           case UCHAR_TYPE: value = *(unsigned char*)(lvalue); break;
-          case PTR_TYPE: value = (unsigned long int)*(char**)(lvalue); break;
+          case PTR_TYPE: value = (REAL)(size_t)*(char**)(lvalue); break;
           case VERTEX_TYPE:
           case EDGE_TYPE:
           case FACET_TYPE:
@@ -1538,7 +1540,7 @@ void eval_all(
          }
 #endif
           
-           *(element_id *)&(stacktop->value) = id;
+           memcpy(&stacktop->value,&id,sizeof(id));
            break;
          }
 

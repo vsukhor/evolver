@@ -70,7 +70,7 @@ char *qhelp[]={
 *
 */
 
-void main_help()
+void main_help(void)
 {
   int n = sizeof(help_strings)/sizeof(char *);
   int i,j;
@@ -138,7 +138,7 @@ char *ghelp_strings[] =
 " x,q Exit to main menu."
 };
                           
-void graph_help()
+void graph_help(void)
 {
   int n = sizeof(ghelp_strings)/sizeof(char *);
   int i;
@@ -161,7 +161,7 @@ static char buff[30000];  /* text buffer */
 static int pre_flag;
 void printbuff (void);
 
-void printbuff()
+void printbuff(void)
 { char *spot,*s,*d;
   /* do HTML special characters */
   if ( buff[0] == 0 ) return;
@@ -748,7 +748,7 @@ void keyword_help(char *keyword)
   }
    
   /* search built-in datatypes */
-  for ( i = 0 ; i < sizeof(datatype_name)/sizeof(char*) ; i++ )
+  for ( i = 0 ; i < (int)(sizeof(datatype_name)/sizeof(char*)) ; i++ )
     if ( stricmp(keyword,datatype_name[i]) == 0 )
     { sprintf(msg,"\n%s: reserved type name.\n\n",keyword);
       outstring(msg);
@@ -791,6 +791,7 @@ void error_help(
   char *keyword  /* with error number as string */
 )
 { 
+  (void)keyword;
   outstring("Help by error number not available.\n");
 #ifdef HAVEHLP
   FILE *fd;

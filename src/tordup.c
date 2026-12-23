@@ -511,7 +511,7 @@ element_id upgrade(element_id id)
 *             and recreates whole structure.
 */
 
-void reconvert_bodies_to_quantities()
+void reconvert_bodies_to_quantities(void)
 { int type;
   int k;
   struct method_instance *mi;
@@ -588,7 +588,7 @@ void detorus_soapfilm_cleanup(void);
 void detorus_soapfilm_generate(void);
 
 // for debugging, print lists
-void detorus_dump()
+void detorus_dump(void)
 { int i;
   printf("\ndetorus vertices\n");
   printf("  N    v_id   orig         x           y           z\n");
@@ -745,7 +745,7 @@ int dt_fcompare(struct dt_facet *a,struct dt_facet *b)
 * function: detorus()
 * purpose: Implementation of detorus command to expand symmetries 
 */
-void detorus() 
+void detorus(void) 
 { int old_box_flag = box_flag;
 
   if ( web.representation == SIMPLEX )
@@ -777,7 +777,7 @@ void detorus()
 * function: detorus_start()
 * purpose: start function for do_gfile() generation of elements.
 */
-void detorus_start()
+void detorus_start(void)
 { int i;
   int ctrl_pts = web.skel[EDGE].ctrlpts;
   
@@ -852,6 +852,7 @@ void detorus_edge(
   edge_id e_id
 )
 {
+  (void)e_id;
   struct dt_edge   *es;
    
   if ( dt_ecount >= dt_ealloc )
@@ -931,7 +932,7 @@ void detorus_facet(
 * function: detorus_end()
 * purpose: ending function for do_gfile() generation of elements.
 */
-void detorus_end()
+void detorus_end(void)
 { int *translate;
   int i,j,keep;
   vertex_id v_id;
@@ -1031,7 +1032,7 @@ printf("After edge list\n");
 *          allocate new vertices if needed.
 * return: translation list from original positions to merged.
 */
-int * detorus_unify_vertices()
+int * detorus_unify_vertices(void)
 { int i,j,k,keep;
   int *translate;
   int tcount;
@@ -1135,7 +1136,7 @@ int * detorus_unify_vertices()
 * return: pointer to list of merged edges indexed by old edge numbers.
 */
 
-int *detorus_unify_edges()
+int *detorus_unify_edges(void)
 { int i,j,keep;
   int ctrl_pts = web.skel[EDGE].ctrlpts;
   int headinx = (web.modeltype == LAGRANGE) ? ctrl_pts-1 : 1;
@@ -1517,7 +1518,7 @@ void detorus_handle_facet(struct dt_facet *fs)
 * purpose: General cleanup after all elements generated.
 */
 
-void detorus_string_cleanup()
+void detorus_string_cleanup(void)
 { int i;
   edge_id e_id;
   vertex_id v_id;
@@ -1601,7 +1602,7 @@ void detorus_string_cleanup()
 * purpose: General cleanup after all elements generated.
 */
 
-void detorus_soapfilm_cleanup()
+void detorus_soapfilm_cleanup(void)
 { int i;
   edge_id e_id;
   vertex_id v_id;
@@ -1709,7 +1710,7 @@ void detorus_soapfilm_cleanup()
 *
 */
 
-void detorus_soapfilm_generate()
+void detorus_soapfilm_generate(void)
 { int *vstarts,*estarts;
   vertex_id v_id;
   edge_id e_id;
@@ -1869,7 +1870,7 @@ void detorus_soapfilm_generate()
 *
 */
 
-void detorus_string_generate()
+void detorus_string_generate(void)
 { int *vstarts,*estarts;
   vertex_id v_id;
   edge_id e_id;

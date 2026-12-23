@@ -41,15 +41,6 @@ int assignbacktrack (void);
 int temp_array_number = 1;
 
 
-#ifndef __GNUC__TOK
-#ifdef YYBISON
-/* for Bison */
-#ifndef __yy_memcpy
-static void __yy_memcpy (char *, char *, int );
-#endif
-#endif
-#endif
-
 /* for bison version 2.1 output */
 #define __STDC__TOK 1
 
@@ -70,7 +61,7 @@ int help_flag; /* avoid error message while doing help */
       }
 
 /* Backtrack to previous := in inputbuffer */
-int assignbacktrack ()
+int assignbacktrack (void)
 { int spot;
   for ( spot = inputbufferspot - 1; spot > 0 ; spot-- )
     if ( inputbuffer[spot-1] == ':' && inputbuffer[spot] == '=' )
@@ -1852,7 +1843,7 @@ vcommand : DEFINE_TOK error { kb_error(2379,
    "Syntax: DEFINE name [REAL|INTEGER]\n or:    DEFINE elementtype ATTRIBUTE name REAL|INTEGER  [ dimension ]   \n",Q_ERROR); /* qapj */}
 
 newlvalue : NEWIDENT_TOK  ASSIGN_TOK {                           /* qapj */
-           strncpy($$.lexeme,$1.lexeme,31);
+           kb_strncpy($$.lexeme,$1.lexeme,sizeof($$.lexeme));
           /*  if ( $$.i == 0 )  ?? */
           // $$.i = add_global($1.lexeme);  // wait until successful right side
           /*  else $$.i = $1.i; */ /* local ?? */
@@ -1860,7 +1851,7 @@ newlvalue : NEWIDENT_TOK  ASSIGN_TOK {                           /* qapj */
           } 
 
 new_permlvalue : NEWIDENT_TOK PERM_ASSIGN_TOK {                    /* qapk */
-           strncpy($$.lexeme,$1.lexeme,31);
+           kb_strncpy($$.lexeme,$1.lexeme,sizeof($$.lexeme));
   //           $$.i = add_perm_global($1.lexeme);  
    //          perm_globals($$.i)->flags |= PERMANENT;   
              perm_flag++;
@@ -1868,14 +1859,14 @@ new_permlvalue : NEWIDENT_TOK PERM_ASSIGN_TOK {                    /* qapk */
             }
 
 newlvalue : SET_TOK NEWIDENT_TOK {                                /* qapl */
-           strncpy($$.lexeme,$2.lexeme,31);
+           kb_strncpy($$.lexeme,$2.lexeme,sizeof($$.lexeme));
            /* if ( $$.i == 0 )  ??  */
 //                $$.i = add_global($2.lexeme);  
            /*  else $$.i = $2.i; ?? */ /* local */
-         } ASSIGN_TOK { $$.i = $2.i;$$.qnum = assignbacktrack(); }
+         } ASSIGN_TOK { $$.i = $2.i; kb_strncpy($$.lexeme,$2.lexeme,sizeof($$.lexeme)); $$.qnum = assignbacktrack(); }
 
 newlvalue : SET_TOK NEWIDENT_TOK {                                  /* qapm */
-           strncpy($$.lexeme,$2.lexeme,31);
+           kb_strncpy($$.lexeme,$2.lexeme,sizeof($$.lexeme));
             /* if ( $$.i == 0 )  ?? */
  //              $$.i = add_global($2.lexeme);
              /* else $$.i = $2.i;  ?? */
@@ -3621,10 +3612,10 @@ vcommand : set element_gen  array_attr indexset  rexpr
                  subtree_swap(&$4.i,&kk); /* so datastart before indexset */
                  mm = makenode(ARRAY_LVALUE_INDEXED_NODE,kk,$4.i);
                  subtree_swap(&$5.i,&mm); /* so index applied before rexpr */
-                 if ( $5.datatype == REAL_TYPE || $5.datatype == INTEGER_TYPE )
-                   nn = makenode(ARRAY_ASSIGNOP_SCALAR_NODE,mm,$5.i);
-                 else if ( $5.datatype == ARRAY_TYPE )
+                 if ( $5.datatype == ARRAY_TYPE )
                    nn = makenode(ARRAY_ASSIGNOP_ARRAY_NODE,mm,$5.i);
+                 else // scalar on right
+                   nn = makenode(ARRAY_ASSIGNOP_SCALAR_NODE,mm,$5.i);
 
                  list[nn].flags |= SET_ASSIGNOP;
                  list[nn].op1.assigntype = ASSIGN_OP;
@@ -3645,10 +3636,10 @@ vcommand : set element_gen  array_attr  rexpr
                  list[kk].op1.localnum = 0;
                  list[kk].op2.name_id = set_name_eltype($3.qnum,$3.etype);
                  subtree_swap(&$4.i,&kk); /* so rexpr before datastart */
-                 if ( $4.datatype == REAL_TYPE || $4.datatype == INTEGER_TYPE )
-                   nn = makenode(ARRAY_ASSIGNOP_SCALAR_NODE,kk,$4.i);
-                 else if ( $4.datatype == ARRAY_TYPE )
+                 if ( $4.datatype == ARRAY_TYPE )
                    nn = makenode(ARRAY_ASSIGNOP_ARRAY_NODE,kk,$4.i);
+                 else // scalar on right
+                   nn = makenode(ARRAY_ASSIGNOP_SCALAR_NODE,kk,$4.i);
                  list[nn].op1.assigntype = ASSIGN_OP;
                  list[nn].op2.name_id = set_name_eltype($3.qnum,$3.etype);
                  list[nn].flags |= SET_ASSIGNOP;
@@ -3724,10 +3715,10 @@ vcommand : set element_gen  array_attr indexset  rexpr WHERE_TOK rexpr
                  mm = makenode(ARRAY_LVALUE_INDEXED_NODE,kk,$4.i);
                  list[mm].op2.name_id = attr_name_id;
                  subtree_swap(&$5.i,&mm); /* so rexpr after offsetting */
-				 if ( $5.datatype == REAL_TYPE || $5.datatype == INTEGER_TYPE  )
-                   nn = makenode(ARRAY_ASSIGNOP_SCALAR_NODE,mm,$4.i);
-                 else if ( $5.datatype == ARRAY_TYPE )
+                 if ( $5.datatype == ARRAY_TYPE )
                    nn = makenode(ARRAY_ASSIGNOP_ARRAY_NODE,mm,$4.i);
+                 else // scalar on right
+                   nn = makenode(ARRAY_ASSIGNOP_SCALAR_NODE,mm,$4.i);
                  list[nn].flags |= SET_ASSIGNOP;
                  list[nn].op1.assigntype = ASSIGN_OP;
                  list[nn].op2.name_id = attr_name_id;
@@ -4209,7 +4200,7 @@ vcommand : HELP_TOK  error { $$.i = makenode(HELP_KEYWORD_NODE,0,0); help_flag =
 * function: yybegin()
 * purpose: entry point for parsing
 */
-int yybegin()
+int yybegin(void)
 { int retval;
 
   PROF_START(yyparse);

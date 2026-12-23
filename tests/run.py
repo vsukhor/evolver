@@ -9,7 +9,7 @@ ROOT = HERE.parent
 FIXTURES = HERE / "fixtures"
 SAMPLES = ROOT / "fe"
 
-BASE_FLAGS = ["-std=gnu89", "-w", "-g", "-DLINUX", "-DPTHREADS"]
+BASE_FLAGS = ["-std=gnu99", "-w", "-g", "-DLINUX", "-DPTHREADS"]
 # The linker turns "add errmsg@gottpoff(%rip),%rax" into an lea, which sets no flags, but gcc
 # tests the flags to see if the address is null. So ubsan may report a null errmsg, depending
 # on what ran before. With local-exec the linker has nothing to rewrite.
@@ -3177,6 +3177,70 @@ def attribute_bad_formula_case(exe):
     return r
 
 
+def command_text_case(exe):
+    """Formats without arguments lost "%" or read arguments that were not there, and
+    "set name := value" defined a variable called "set"."""
+    long_a, long_b = "v" * 40 + "a", "v" * 40 + "b"
+    # In a literal format, the parser refuses conversions without arguments.
+    script = ('fmt := "@@PC 100%% %d %s\\n"\nprintf fmt\nprintf "@@LC 7%%\\n"\nerrprintf "@@EC 5%%\\n"\n'
+              f"set foo := 3\nset {long_a} := 4\nset {long_b} := 5\n{long_a}c := 6\n{long_b}c ::= 7\n"
+              + "".join(f'printf "@@ST v{k} %g\\n",{v}\n' for k, v in enumerate(
+                  ("foo", long_a, long_b, long_a + "c", long_b + "c"))))
+    r = evolver(exe, SAMPLES / "cube.fe", script)
+    yield "survives", r.ended, r.why()
+    yield "printf", "@@PC 100% %d %s\n" in r.out, r.out[-300:]
+    yield "literal", "@@LC 7%\n" in r.out, r.out[-300:]
+    yield "errprintf", "@@EC 5%\n" in r.out, r.out[-300:]
+    yield "set", *close([v for k in range(5) for v in r.state(f"v{k}") or [None]], [3, 4, 5, 6, 7], 0)
+    return r
+
+
+def long_macro_case(exe):
+    """Macros with names of 30 characters or more were never recognised."""
+    names = ["M" * 29 + "x", "M" * 45 + "y", "M" * 45 + "z"]
+    text = "".join(f"#define {n} {k}\n" for k, n in enumerate(names, 3))
+    text += "".join(f"parameter par{k} = {n}\n" for k, n in enumerate(names))
+    r = evolver(exe, SAMPLES / "cube.fe", 'printf "@@ST pars %g %g %g\\n",par0,par1,par2\n',
+                prepend=text)
+    yield "survives", r.ended, r.why()
+    yield "values", *close(r.state("pars"), [3, 4, 5], 0)
+    return r
+
+
+def long_transform_expr_case(exe):
+    """Only the first 100 characters of transform_expr were kept, without an end."""
+    text = "|".join("a" * 100)  # 199 characters
+    head = "view_transform_generators 1\n-1 0 0 0\n0 1 0 0\n0 0 1 0\n0 0 0 1\n"
+    r = evolver(exe, SAMPLES / "cube.fe", f'transform_expr "{text}"\n' + mark("EXPR")
+                + "print transform_expr\n" + mark("SHOWN"), prepend=head)
+    yield "survives", r.ended, r.why()
+    yield "kept", text in r.between("EXPR", "SHOWN"), r.out[-300:]
+    return r
+
+
+def nested_file_error_case(exe):
+    """The message for an error in nested command files overflowed when a name was long."""
+    with tempfile.TemporaryDirectory(prefix="evmodel_") as tmp:
+        inner, outer = Path(tmp) / "inner.cmd", Path(tmp) / ("o" * 150 + ".cmd")
+        inner.write_text("foo := := 3\n")
+        outer.write_text(f'read "{inner}"\n')
+        r = evolver(exe, SAMPLES / "cube.fe", f'read "{outer}"\n' + state("end"))
+    yield "survives", r.ended, r.why()
+    yield "message", f"called from file {outer} at line" in r.out, r.out[-300:]
+    return r
+
+
+def bad_phase_file_case(exe):
+    """A phase file without the number of phases made the size of the table arbitrary."""
+    with tempfile.TemporaryDirectory(prefix="evmodel_") as tmp:
+        phases = Path(tmp) / "phases.dat"
+        phases.write_text("no number here\n")
+        r = evolver(exe, SAMPLES / "cube.fe", "", prepend=f'PHASEFILE "{phases}"\n')
+    yield "survives", r.rc is not None and r.rc >= 0, r.why()
+    yield "refused", "ERROR 7765" in r.out, r.out[-300:]
+    return r
+
+
 def recovery_cases():
     for name, setup, command, single in TRAPPED:
         yield f"recovery/{name}", lambda exe, a=(name, setup, command, single): trapped_case(exe, *a)
@@ -3535,6 +3599,9 @@ def recovery_cases():
         yield (f"recovery/attribute_formula_{where}",
                lambda exe, a=where: attribute_formula_case(exe, a))
     yield "recovery/attribute_bad_formula", attribute_bad_formula_case
+    for case in (command_text_case, long_macro_case, long_transform_expr_case,
+                 nested_file_error_case, bad_phase_file_case):
+        yield f"recovery/{case.__name__.removesuffix('_case')}", case
     for name, script in CONTEXTS.items():
         yield f"recovery/context_{name}", lambda exe, s=script: context_case(exe, s)
 

@@ -24,7 +24,7 @@
 * purpose: set up torus period arrays.
 */
 
-void torus_period_init()
+void torus_period_init(void)
 { int i;
 
   if ( web.torus_period ) return;
@@ -46,7 +46,7 @@ void torus_period_init()
 * purpose: set up torus period arrays.
 */
 
-void torus_display_period_init()
+void torus_display_period_init(void)
 { int i;
 
   if ( web.torus_display_period ) return;
@@ -64,7 +64,7 @@ void torus_display_period_init()
 *  Purpose:  Reads torus periods.
 */
 
-void read_periods()
+void read_periods(void)
 {
   int i,j;
 
@@ -95,7 +95,7 @@ void read_periods()
 *  Purpose:  Reads torus periods for display.
 */
 
-void read_display_periods()
+void read_display_periods(void)
 {
   int i,j;
 
@@ -125,7 +125,7 @@ void read_display_periods()
 *  Purpose:  Reads one parameter. 
 */
 
-void read_parameter()
+void read_parameter(void)
 {
   int n=0;
   struct global *p;
@@ -283,7 +283,7 @@ void read_parameter()
 * Returns boundary number, or -1 in case of early error.
 */
 
-int read_boundary()
+int read_boundary(void)
 {
   int bnum=0;  /* boundary number */
   int pcount; /* number of parameters */
@@ -457,7 +457,7 @@ int read_boundary()
        tok = yylex();
        break;
       case CONTENT_RANK_TOK:
-        { REAL rank;
+        { REAL rank = 0;
           if ( read_const(&rank) < 0 )
             kb_error(3467,"Need integer value for content_rank.\n",
               DATAFILE_ERROR); 
@@ -572,7 +572,7 @@ read_coord_funcs:
       { if ( (i != 1) && (i != SDIM) )
          kb_error(1449,"Illegal number of components in content integrand.\n",
                    DATAFILE_ERROR);
-         bdry->compcount = i;
+        bdry->compcount = i;
       }
       bdry->attr |= CON_CONTENT;
       break;
@@ -593,7 +593,7 @@ berr:
 * Returns constraint number.
 */
 
-int read_constraint()
+int read_constraint(void)
 {
   int cnum=0;  /* constraint number */
   int i,k;
@@ -732,7 +732,7 @@ int read_constraint()
     switch ( tok )
     {
       case CONTENT_RANK_TOK:
-        { REAL rank;
+        { REAL rank = 0;
           if ( read_const(&rank) < 0 )
             kb_error(1911,"Need integer value for content_rank.\n",
               DATAFILE_ERROR); 
@@ -885,7 +885,7 @@ int read_constraint()
 * Optional GLOBAL keyword.  OBSOLETE and now an error as of version 2.17.
 */
 
-void read_surface_energy()
+void read_surface_energy(void)
 {
   kb_error(1702,
    "Numbered surface energies are obsolete. Please use named quantity.\n",
@@ -901,7 +901,7 @@ void read_surface_energy()
 *  return: instance number
 */
 
-int read_method_instance()
+int read_method_instance(void)
 { char mname[40];
   int mi = -1;
 
@@ -913,7 +913,7 @@ int read_method_instance()
   { mi = yylval.i;  /* redefinition or was forward */
   }
  
-  strncpy(mname,yytext,sizeof(mname));
+  kb_strncpy(mname,yytext,sizeof(mname));
   tok = yylex();
   if ( tok == ';' ) /* forward definition */
   { verb_flag = 0;
@@ -1183,7 +1183,7 @@ void read_instance_attr(int mnum  /* number of method instance */)
 * Optional GLOBAL keyword.
 */
 
-int read_quantity()
+int read_quantity(void)
 {
   tok = gettok(INTEGER_TOK);
   if ( tok != INTEGER_TOK ) 
@@ -1204,7 +1204,7 @@ int read_quantity()
 *  return: quantity number.
 */
 
-int read_named_quantity()
+int read_named_quantity(void)
 {
   int n;
   int gnum; /* quantity number */
@@ -1221,7 +1221,7 @@ int read_named_quantity()
   { kb_error(1733,"Need quantity name.\n",DATAFILE_ERROR);
     return -1;
   }
-  strncpy(qname,yytext,sizeof(qname));
+  kb_strncpy(qname,yytext,sizeof(qname));
   /* check not already defined and add to list */
   tok = yylex();
   if ( tok == ';' ) 
@@ -1380,7 +1380,7 @@ named_exit:
 *                dynamic pressure calculations.
 */
 
-void add_outside()
+void add_outside(void)
 {
 
 return; /* temporary turn off */
@@ -1448,7 +1448,7 @@ return; /* temporary turn off */
 *                torus volume of their true value
 */
 
-void fix_volconst()
+void fix_volconst(void)
 {
   REAL adjust;
   body_id b_id;
@@ -1491,14 +1491,6 @@ void fix_volconst()
 struct fsort { facetedge_id fe;
                     REAL angle;
              };
-
-static int fcompare(a,b)
-struct fsort *a,*b;
-{
-  if ( a->angle < b->angle ) return -1;
-  if ( a->angle > b->angle ) return 1;
-  return 0;
-} // end fcompare()
 
 void fe_reorder(edge_id e_id)
 { int fcount = 0;
@@ -1591,9 +1583,6 @@ void fe_reorder(edge_id e_id)
   }
 
   /* sort by angle */
-/* Bombed in IRIX 6 long double mode
-  qsort((char *)&fe_list[1],fcount-1,sizeof(struct fsort),FCAST fcompare);
-*/
   for ( j = 0 ; j < fcount-1 ; j++ )
     for ( k = j+1 ; k < fcount ; k++ )
        if ( fe_list[k].angle < fe_list[j].angle )
@@ -1882,7 +1871,7 @@ int const_expr(
 *
 */
 
-void string_fixup()
+void string_fixup(void)
 {
   edge_id e_id;
   facetedge_id fe;
@@ -1942,7 +1931,13 @@ void phase_initialize(char *phasename)
     return;
   }
 
-  fscanf(pfd,"%d",&phasemax);
+  if ( (fscanf(pfd,"%d",&phasemax) != 1) || (phasemax < 0) )
+  { sprintf(errmsg,"Phase file %.500s should start with the number of phases.\n",
+      phasename);
+    fclose(pfd);
+    kb_error(7765,errmsg,DATAFILE_ERROR);
+    return;
+  }
   phase_data = dmatrix(0,phasemax,0,phasemax);
   for ( i = 0 ; i <= phasemax ; i++ )
      for ( j = 0 ; j <= phasemax ; j++ ) 
@@ -1968,6 +1963,7 @@ void phase_initialize(char *phasename)
     { if ( (i < 0) || (i > phasemax) || (j < 0) || (j > phasemax) )
       { sprintf(errmsg,"Bad phase numbers: %d %d\n",i,j);
         kb_error(1747,errmsg,DATAFILE_ERROR);
+        continue;
       }
       phase_data[i][j] = phase_data[j][i] = value;
     }
@@ -2316,13 +2312,13 @@ void apply_edge_tension(edge_id e_id)
 *             Used in everything_quantities mode.
 */
 
-void convert_to_quantities()
+void convert_to_quantities(void)
 {
   int gq;
   int meth;
   char inst_name[40];
   char qname[100];
-  int i,j;
+  int i;
   body_id b_id;
   edge_id e_id; 
   int q;
@@ -3127,7 +3123,7 @@ void apply_boundary_content_methods(element_id id)
 * purpose: Apply all body quantity method instances to elements.
 */
 
-void convert_bodies_to_quantities()
+void convert_bodies_to_quantities(void)
 {
   body_id b_id;
   int meth1;
@@ -3560,7 +3556,7 @@ void define_array(void)
   g->attr.arrayptr = (struct array*)mycalloc(1,sizeof(struct array));
   g->attr.arrayptr->dim = 0;
   while ( tok == '[' )
-  {  REAL val;
+  {  REAL val = 0;
      if ( read_const(&val) < 0 )
        kb_error(1057,"Need dimension number.\n",DATAFILE_ERROR);
      sizes[g->attr.arrayptr->dim] = (int)val;
@@ -3606,7 +3602,7 @@ void define_array(void)
 * Purpose: Make sure all forward declarations have been implemented.
 */
 
-void check_forwards()
+void check_forwards(void)
 { int i;
 
   /* constraints */

@@ -40,6 +40,7 @@ int mode, /* energy or gradient */
 struct method_instance *mi
 )
 {
+  (void)mode; (void)mi;
   /* if ( everything_quantities_flag && (mode==METHOD_VALUE) ) web.total_area = 0.0; */
 }
 
@@ -355,7 +356,8 @@ void facet_scalar_integral_init(
   int mode,
   struct method_instance *mi
 )
-{ if ( web.dimension != 2 )
+{ (void)mode; (void)mi;
+  if ( web.dimension != 2 )
     kb_error(1768,"facet_scalar_integral method only for SOAPFILM model.\n",
        RECOVERABLE);
 } // end facet_scalar_integral_init()
@@ -887,6 +889,7 @@ void facet_vector_integral_init(
   struct method_instance *mi
 )
 {
+  (void)mode; (void)mi;
   if ( web.dimension != 2 )
      kb_error(1772,"facet_vector_integral method only for 2D facets.\n",RECOVERABLE);
 
@@ -946,26 +949,26 @@ REAL facet_vector_integral_grad(struct qinfo *f_info)
   for ( j = 0 ; j < SDIM ; j++ ) 
     for ( m = 0 ; m < FACET_VERTS ; m++ )
        f_info->grad[m][j] = 0.0;
-    for ( m = 0 ; m < gauss2D_num ; m++ )
-    { REAL weight = sign*gauss2Dwt[m];
-      f_info->gauss_pt[m][2*SDIM] = m; /* kludge for attr interpolation. */
-      for ( j = 0 ; j < SDIM ; j++ ) 
-        eval_all(mi->expr[j],f_info->gauss_pt[m],SDIM,val+j,
-                                                        derivs[j],f_info->id);
-      value += weight*SDIM_dot(val,f_info->normal);
-      cross_prod(val,f_info->sides[0][0],cross0);
-      cross_prod(val,f_info->sides[0][1],cross1);
-      for ( k = 0 ; k < SDIM ; k++ )
-      { for ( sum = 0.0, j = 0 ; j < SDIM ; j++ )
-          sum += derivs[j][k]*f_info->normal[j];
-        f_info->grad[0][k] += weight*(gauss2Dpt[m][0]*sum
-                    + cross1[k] - cross0[k])/2;
-        f_info->grad[1][k] += weight*(gauss2Dpt[m][1]*sum
-                    - cross1[k])/2;
-        f_info->grad[2][k] += weight*(gauss2Dpt[m][2]*sum
-                    + cross0[k])/2;
-       }
+  for ( m = 0 ; m < gauss2D_num ; m++ )
+  { REAL weight = sign*gauss2Dwt[m];
+    f_info->gauss_pt[m][2*SDIM] = m; /* kludge for attr interpolation. */
+    for ( j = 0 ; j < SDIM ; j++ ) 
+      eval_all(mi->expr[j],f_info->gauss_pt[m],SDIM,val+j,
+                                                      derivs[j],f_info->id);
+    value += weight*SDIM_dot(val,f_info->normal);
+    cross_prod(val,f_info->sides[0][0],cross0);
+    cross_prod(val,f_info->sides[0][1],cross1);
+    for ( k = 0 ; k < SDIM ; k++ )
+    { for ( sum = 0.0, j = 0 ; j < SDIM ; j++ )
+        sum += derivs[j][k]*f_info->normal[j];
+      f_info->grad[0][k] += weight*(gauss2Dpt[m][0]*sum
+                  + cross1[k] - cross0[k])/2;
+      f_info->grad[1][k] += weight*(gauss2Dpt[m][1]*sum
+                  - cross1[k])/2;
+      f_info->grad[2][k] += weight*(gauss2Dpt[m][2]*sum
+                  + cross0[k])/2;
      }
+   }
 
   return value/2;
 } // end facet_vector_integral_grad()

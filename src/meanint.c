@@ -50,6 +50,7 @@ void mean_int_init(
   struct method_instance *mi
 )
 {
+  (void)mode; (void)mi;
   if ( web.dimension != 2 )
      kb_error(1594,"mean_curvature_integral method only for 2D facets.\n",RECOVERABLE);
 
@@ -936,6 +937,7 @@ void mean_int_a_init(
   struct method_instance *mi
 )
 {
+  (void)mode; (void)mi;
   if ( web.dimension != 2 )
      kb_error(4594,"mean_curvature_integral_a method only for 2D facets.\n",RECOVERABLE);
 
@@ -993,27 +995,27 @@ REAL mean_int_a_all(
     return value;
 
     
-    e_info->grad[1][0] = (aa*(-(ab*ac) + aa*bc)*(bz*cy - by*cz) + 
-         2*ax*(ab*ac - aa*bc)*det + aa*(2*ax*bc - ac*bx - ab*cx)*det)/
-       Power(ab*ac - aa*bc,2);
-    e_info->grad[1][1] = (aa*(ab*ac - aa*bc)*(bz*cx - bx*cz) + 
-         2*ay*(ab*ac - aa*bc)*det + aa*(2*ay*bc - ac*by - ab*cy)*det)/
-       Power(ab*ac - aa*bc,2);
-    e_info->grad[1][2] = (aa*(-(ab*ac) + aa*bc)*(by*cx - bx*cy) + 
-         2*az*(ab*ac - aa*bc)*det + aa*(2*az*bc - ac*bz - ab*cz)*det)/
-       Power(ab*ac - aa*bc,2);
-    e_info->grad[2][0] = (aa*((ab*ac - aa*bc)*(az*cy - ay*cz) - 
-           (ac*ax - aa*cx)*det))/Power(ab*ac - aa*bc,2);
-    e_info->grad[2][1] = (aa*((ab*ac - aa*bc)*(-(az*cx) + ax*cz) - 
-           (ac*ay - aa*cy)*det))/Power(ab*ac - aa*bc,2);
-    e_info->grad[2][2] = (aa*((ab*ac - aa*bc)*(ay*cx - ax*cy) - 
-           (ac*az - aa*cz)*det))/Power(ab*ac - aa*bc,2);
-    e_info->grad[3][0] = (aa*((ab*ac - aa*bc)*(-(az*by) + ay*bz) - 
-           (ab*ax - aa*bx)*det))/Power(ab*ac - aa*bc,2);
-    e_info->grad[3][1] = (aa*((ab*ac - aa*bc)*(az*bx - ax*bz) - 
-           (ab*ay - aa*by)*det))/Power(ab*ac - aa*bc,2);
-    e_info->grad[3][2] = (aa*((ab*ac - aa*bc)*(-(ay*bx) + ax*by) - 
-           (ab*az - aa*bz)*det))/Power(ab*ac - aa*bc,2);
+  e_info->grad[1][0] = (aa*(-(ab*ac) + aa*bc)*(bz*cy - by*cz) + 
+       2*ax*(ab*ac - aa*bc)*det + aa*(2*ax*bc - ac*bx - ab*cx)*det)/
+     Power(ab*ac - aa*bc,2);
+  e_info->grad[1][1] = (aa*(ab*ac - aa*bc)*(bz*cx - bx*cz) + 
+       2*ay*(ab*ac - aa*bc)*det + aa*(2*ay*bc - ac*by - ab*cy)*det)/
+     Power(ab*ac - aa*bc,2);
+  e_info->grad[1][2] = (aa*(-(ab*ac) + aa*bc)*(by*cx - bx*cy) + 
+       2*az*(ab*ac - aa*bc)*det + aa*(2*az*bc - ac*bz - ab*cz)*det)/
+     Power(ab*ac - aa*bc,2);
+  e_info->grad[2][0] = (aa*((ab*ac - aa*bc)*(az*cy - ay*cz) - 
+         (ac*ax - aa*cx)*det))/Power(ab*ac - aa*bc,2);
+  e_info->grad[2][1] = (aa*((ab*ac - aa*bc)*(-(az*cx) + ax*cz) - 
+         (ac*ay - aa*cy)*det))/Power(ab*ac - aa*bc,2);
+  e_info->grad[2][2] = (aa*((ab*ac - aa*bc)*(ay*cx - ax*cy) - 
+         (ac*az - aa*cz)*det))/Power(ab*ac - aa*bc,2);
+  e_info->grad[3][0] = (aa*((ab*ac - aa*bc)*(-(az*by) + ay*bz) - 
+         (ab*ax - aa*bx)*det))/Power(ab*ac - aa*bc,2);
+  e_info->grad[3][1] = (aa*((ab*ac - aa*bc)*(az*bx - ax*bz) - 
+         (ab*ay - aa*by)*det))/Power(ab*ac - aa*bc,2);
+  e_info->grad[3][2] = (aa*((ab*ac - aa*bc)*(-(ay*bx) + ax*by) - 
+         (ab*az - aa*bz)*det))/Power(ab*ac - aa*bc,2);
 
 
 
@@ -1032,326 +1034,326 @@ REAL mean_int_a_all(
 
 
 
-    e_info->hess[1][1][0][0] = (-2*aa*(-(ab*ac) + aa*bc)*
-          (-2*ax*bc + ac*bx + ab*cx)*(bz*cy - by*cz) + 
-         4*ax*Power(ab*ac - aa*bc,2)*(-(bz*cy) + by*cz) + 
-         2*Power(ab*ac - aa*bc,2)*det + 
-         4*ax*(ab*ac - aa*bc)*(2*ax*bc - ac*bx - ab*cx)*det + 
-         2*aa*Power(-2*ax*bc + ac*bx + ab*cx,2)*det - 
-         2*aa*(-(ab*ac) + aa*bc)*(bc - bx*cx)*det)/Power(ab*ac - aa*bc,3);
-    e_info->hess[1][1][0][1] = (2*ax*Power(ab*ac - aa*bc,2)*(bz*cx - bx*cz) - 
-         aa*(-(ab*ac) + aa*bc)*(-2*ax*bc + ac*bx + ab*cx)*(-(bz*cx) + bx*cz) + 
-         2*ay*Power(ab*ac - aa*bc,2)*(-(bz*cy) + by*cz) + 
-         aa*(-(ab*ac) + aa*bc)*(-2*ay*bc + ac*by + ab*cy)*(-(bz*cy) + by*cz) - 
-         2*ay*(ab*ac - aa*bc)*(-2*ax*bc + ac*bx + ab*cx)*det - 
-         2*ax*(ab*ac - aa*bc)*(-2*ay*bc + ac*by + ab*cy)*det + 
-         2*aa*(-2*ax*bc + ac*bx + ab*cx)*(-2*ay*bc + ac*by + ab*cy)*det + 
-         aa*(-(ab*ac) + aa*bc)*(by*cx + bx*cy)*det)/Power(ab*ac - aa*bc,3);
-    e_info->hess[1][1][0][2] = (2*ax*Power(ab*ac - aa*bc,2)*
-          (-(by*cx) + bx*cy) + aa*(-(ab*ac) + aa*bc)*(-2*ax*bc + ac*bx + ab*cx)*
-          (-(by*cx) + bx*cy) - aa*(-(ab*ac) + aa*bc)*(-2*az*bc + ac*bz + ab*cz)*
-          (bz*cy - by*cz) + 2*az*Power(ab*ac - aa*bc,2)*(-(bz*cy) + by*cz) - 
-         2*az*(ab*ac - aa*bc)*(-2*ax*bc + ac*bx + ab*cx)*det - 
-         2*ax*(ab*ac - aa*bc)*(-2*az*bc + ac*bz + ab*cz)*det + 
-         2*aa*(-2*ax*bc + ac*bx + ab*cx)*(-2*az*bc + ac*bz + ab*cz)*det + 
-         aa*(-(ab*ac) + aa*bc)*(bz*cx + bx*cz)*det)/Power(ab*ac - aa*bc,3);
-    e_info->hess[1][1][1][0] = (2*ax*Power(ab*ac - aa*bc,2)*(bz*cx - bx*cz) - 
-         aa*(-(ab*ac) + aa*bc)*(-2*ax*bc + ac*bx + ab*cx)*(-(bz*cx) + bx*cz) + 
-         2*ay*Power(ab*ac - aa*bc,2)*(-(bz*cy) + by*cz) + 
-         aa*(-(ab*ac) + aa*bc)*(-2*ay*bc + ac*by + ab*cy)*(-(bz*cy) + by*cz) - 
-         2*ay*(ab*ac - aa*bc)*(-2*ax*bc + ac*bx + ab*cx)*det - 
-         2*ax*(ab*ac - aa*bc)*(-2*ay*bc + ac*by + ab*cy)*det + 
-         2*aa*(-2*ax*bc + ac*bx + ab*cx)*(-2*ay*bc + ac*by + ab*cy)*det + 
-         aa*(-(ab*ac) + aa*bc)*(by*cx + bx*cy)*det)/Power(ab*ac - aa*bc,3);
-    e_info->hess[1][1][1][1] = (2*
-         (2*ay*Power(ab*ac - aa*bc,2)*(bz*cx - bx*cz) + 
-           aa*(-(ab*ac) + aa*bc)*(-2*ay*bc + ac*by + ab*cy)*(bz*cx - bx*cz) + 
-           Power(ab*ac - aa*bc,2)*det + 
-           2*ay*(ab*ac - aa*bc)*(2*ay*bc - ac*by - ab*cy)*det + 
-           aa*Power(-2*ay*bc + ac*by + ab*cy,2)*det - 
-           aa*(-(ab*ac) + aa*bc)*(bc - by*cy)*det))/Power(ab*ac - aa*bc,3);
-    e_info->hess[1][1][1][2] = (-(aa*(-(ab*ac) + aa*bc)*
-            (-2*ay*bc + ac*by + ab*cy)*(by*cx - bx*cy)) + 
-         2*ay*Power(ab*ac - aa*bc,2)*(-(by*cx) + bx*cy) + 
-         2*az*Power(ab*ac - aa*bc,2)*(bz*cx - bx*cz) + 
-         aa*(-(ab*ac) + aa*bc)*(-2*az*bc + ac*bz + ab*cz)*(bz*cx - bx*cz) - 
-         2*az*(ab*ac - aa*bc)*(-2*ay*bc + ac*by + ab*cy)*det - 
-         2*ay*(ab*ac - aa*bc)*(-2*az*bc + ac*bz + ab*cz)*det + 
-         2*aa*(-2*ay*bc + ac*by + ab*cy)*(-2*az*bc + ac*bz + ab*cz)*det + 
-         aa*(-(ab*ac) + aa*bc)*(bz*cy + by*cz)*det)/Power(ab*ac - aa*bc,3);
-    e_info->hess[1][1][2][0] = (2*ax*Power(ab*ac - aa*bc,2)*
-          (-(by*cx) + bx*cy) + aa*(-(ab*ac) + aa*bc)*(-2*ax*bc + ac*bx + ab*cx)*
-          (-(by*cx) + bx*cy) - aa*(-(ab*ac) + aa*bc)*(-2*az*bc + ac*bz + ab*cz)*
-          (bz*cy - by*cz) + 2*az*Power(ab*ac - aa*bc,2)*(-(bz*cy) + by*cz) - 
-         2*az*(ab*ac - aa*bc)*(-2*ax*bc + ac*bx + ab*cx)*det - 
-         2*ax*(ab*ac - aa*bc)*(-2*az*bc + ac*bz + ab*cz)*det + 
-         2*aa*(-2*ax*bc + ac*bx + ab*cx)*(-2*az*bc + ac*bz + ab*cz)*det + 
-         aa*(-(ab*ac) + aa*bc)*(bz*cx + bx*cz)*det)/Power(ab*ac - aa*bc,3);
-    e_info->hess[1][1][2][1] = (-(aa*(-(ab*ac) + aa*bc)*
-            (-2*ay*bc + ac*by + ab*cy)*(by*cx - bx*cy)) + 
-         2*ay*Power(ab*ac - aa*bc,2)*(-(by*cx) + bx*cy) + 
-         2*az*Power(ab*ac - aa*bc,2)*(bz*cx - bx*cz) + 
-         aa*(-(ab*ac) + aa*bc)*(-2*az*bc + ac*bz + ab*cz)*(bz*cx - bx*cz) - 
-         2*az*(ab*ac - aa*bc)*(-2*ay*bc + ac*by + ab*cy)*det - 
-         2*ay*(ab*ac - aa*bc)*(-2*az*bc + ac*bz + ab*cz)*det + 
-         2*aa*(-2*ay*bc + ac*by + ab*cy)*(-2*az*bc + ac*bz + ab*cz)*det + 
-         aa*(-(ab*ac) + aa*bc)*(bz*cy + by*cz)*det)/Power(ab*ac - aa*bc,3);
-    e_info->hess[1][1][2][2] = (4*az*Power(ab*ac - aa*bc,2)*
-          (-(by*cx) + bx*cy) - 2*aa*(-(ab*ac) + aa*bc)*(by*cx - bx*cy)*
-          (-2*az*bc + ac*bz + ab*cz) + 2*Power(ab*ac - aa*bc,2)*det + 
-         4*az*(ab*ac - aa*bc)*(2*az*bc - ac*bz - ab*cz)*det + 
-         2*aa*Power(-2*az*bc + ac*bz + ab*cz,2)*det - 
-         2*aa*(-(ab*ac) + aa*bc)*(bc - bz*cz)*det)/Power(ab*ac - aa*bc,3);
-    e_info->hess[1][2][0][0] = (2*ax*Power(ab*ac - aa*bc,2)*(az*cy - ay*cz) + 
-         aa*(-(ab*ac) + aa*bc)*(-2*ax*bc + ac*bx + ab*cx)*(az*cy - ay*cz) + 
-         aa*(-(ab*ac) + aa*bc)*(-(ac*ax) + aa*cx)*(bz*cy - by*cz) - 
-         2*ax*(ab*ac - aa*bc)*(ac*ax - aa*cx)*det - 
-         2*aa*(-(ac*ax) + aa*cx)*(-2*ax*bc + ac*bx + ab*cx)*det + 
-         aa*(-(ab*ac) + aa*bc)*(ay*cy + az*cz)*det)/Power(ab*ac - aa*bc,3);
-    e_info->hess[1][2][0][1] = (aa*Power(ab*ac - aa*bc,2)*cz + 
-         2*ax*Power(ab*ac - aa*bc,2)*(-(az*cx) + ax*cz) + 
-         aa*(-(ab*ac) + aa*bc)*(-2*ax*bc + ac*bx + ab*cx)*(-(az*cx) + ax*cz) + 
-         aa*(-(ab*ac) + aa*bc)*(-(ac*ay) + aa*cy)*(bz*cy - by*cz) - 
-         2*ax*(ab*ac - aa*bc)*(ac*ay - aa*cy)*det + 
-         2*aa*(-2*ax*bc + ac*bx + ab*cx)*(ac*ay - aa*cy)*det + 
-         aa*(-(ab*ac) + aa*bc)*(ay*cx - 2*ax*cy)*det)/Power(ab*ac - aa*bc,3);
-    e_info->hess[1][2][0][2] = -((aa*Power(ab*ac - aa*bc,2)*cy + 
-           2*ax*Power(ab*ac - aa*bc,2)*(-(ay*cx) + ax*cy) + 
-           aa*(-(ab*ac) + aa*bc)*(-2*ax*bc + ac*bx + ab*cx)*(-(ay*cx) + ax*cy) + 
-           aa*(-(ab*ac) + aa*bc)*(-(ac*az) + aa*cz)*(-(bz*cy) + by*cz) + 
-           2*ax*(ab*ac - aa*bc)*(ac*az - aa*cz)*det - 
-           2*aa*(2*ax*bc - ac*bx - ab*cx)*(-(ac*az) + aa*cz)*det - 
-           aa*(-(ab*ac) + aa*bc)*(az*cx - 2*ax*cz)*det)/Power(ab*ac - aa*bc,3));
-    e_info->hess[1][2][1][0] = -((aa*Power(ab*ac - aa*bc,2)*cz + 
-           2*ay*Power(ab*ac - aa*bc,2)*(-(az*cy) + ay*cz) + 
-           aa*(-(ab*ac) + aa*bc)*(-2*ay*bc + ac*by + ab*cy)*(-(az*cy) + ay*cz) + 
-           aa*(-(ab*ac) + aa*bc)*(-(ac*ax) + aa*cx)*(bz*cx - bx*cz) + 
-           2*ay*(ab*ac - aa*bc)*(ac*ax - aa*cx)*det + 
-           2*aa*(-(ac*ax) + aa*cx)*(-2*ay*bc + ac*by + ab*cy)*det + 
-           aa*(-(ab*ac) + aa*bc)*(2*ay*cx - ax*cy)*det)/Power(ab*ac - aa*bc,3));
-    e_info->hess[1][2][1][1] = -((2*ay*Power(ab*ac - aa*bc,2)*
-            (az*cx - ax*cz) + aa*(-(ab*ac) + aa*bc)*(-2*ay*bc + ac*by + ab*cy)*
-            (az*cx - ax*cz) + aa*(-(ab*ac) + aa*bc)*(-(ac*ay) + aa*cy)*
-            (bz*cx - bx*cz) + 2*ay*(ab*ac - aa*bc)*(ac*ay - aa*cy)*det + 
-           2*aa*(-(ac*ay) + aa*cy)*(-2*ay*bc + ac*by + ab*cy)*det - 
-           aa*(-(ab*ac) + aa*bc)*(ax*cx + az*cz)*det)/Power(ab*ac - aa*bc,3));
-    e_info->hess[1][2][1][2] = (aa*Power(ab*ac - aa*bc,2)*cx + 
-         2*ay*Power(ab*ac - aa*bc,2)*(ay*cx - ax*cy) + 
-         aa*(-(ab*ac) + aa*bc)*(-2*ay*bc + ac*by + ab*cy)*(ay*cx - ax*cy) + 
-         aa*(-(ab*ac) + aa*bc)*(-(ac*az) + aa*cz)*(-(bz*cx) + bx*cz) - 
-         2*ay*(ab*ac - aa*bc)*(ac*az - aa*cz)*det + 
-         2*aa*(-2*ay*bc + ac*by + ab*cy)*(ac*az - aa*cz)*det + 
-         aa*(-(ab*ac) + aa*bc)*(az*cy - 2*ay*cz)*det)/Power(ab*ac - aa*bc,3);
-    e_info->hess[1][2][2][0] = (aa*Power(ab*ac - aa*bc,2)*cy + 
-         aa*(-(ab*ac) + aa*bc)*(-(ac*ax) + aa*cx)*(by*cx - bx*cy) + 
-         2*az*Power(ab*ac - aa*bc,2)*(az*cy - ay*cz) + 
-         aa*(-(ab*ac) + aa*bc)*(-2*az*bc + ac*bz + ab*cz)*(az*cy - ay*cz) - 
-         2*az*(ab*ac - aa*bc)*(ac*ax - aa*cx)*det - 
-         2*aa*(-(ac*ax) + aa*cx)*(-2*az*bc + ac*bz + ab*cz)*det - 
-         aa*(-(ab*ac) + aa*bc)*(2*az*cx - ax*cz)*det)/Power(ab*ac - aa*bc,3);
-    e_info->hess[1][2][2][1] = -((aa*Power(ab*ac - aa*bc,2)*cx + 
-           aa*(-(ab*ac) + aa*bc)*(-(ac*ay) + aa*cy)*(-(by*cx) + bx*cy) + 
-           2*az*Power(ab*ac - aa*bc,2)*(az*cx - ax*cz) + 
-           aa*(-(ab*ac) + aa*bc)*(-2*az*bc + ac*bz + ab*cz)*(az*cx - ax*cz) + 
-           2*az*(ab*ac - aa*bc)*(ac*ay - aa*cy)*det + 
-           2*aa*(-(ac*ay) + aa*cy)*(-2*az*bc + ac*bz + ab*cz)*det + 
-           aa*(-(ab*ac) + aa*bc)*(2*az*cy - ay*cz)*det)/Power(ab*ac - aa*bc,3));
-    e_info->hess[1][2][2][2] = (2*az*Power(ab*ac - aa*bc,2)*(ay*cx - ax*cy) + 
-         aa*(-(ab*ac) + aa*bc)*(by*cx - bx*cy)*(-(ac*az) + aa*cz) + 
-         aa*(-(ab*ac) + aa*bc)*(ay*cx - ax*cy)*(-2*az*bc + ac*bz + ab*cz) + 
-         aa*(-(ab*ac) + aa*bc)*(ax*cx + ay*cy)*det - 
-         2*az*(ab*ac - aa*bc)*(ac*az - aa*cz)*det - 
-         2*aa*(-(ac*az) + aa*cz)*(-2*az*bc + ac*bz + ab*cz)*det)/
-       Power(ab*ac - aa*bc,3);
-    e_info->hess[1][3][0][0] = (2*ax*Power(ab*ac - aa*bc,2)*
-          (-(az*by) + ay*bz) - aa*(-(ab*ac) + aa*bc)*(az*by - ay*bz)*
-          (-2*ax*bc + ac*bx + ab*cx) + 
-         aa*(-(ab*ac) + aa*bc)*(-(ab*ax) + aa*bx)*(bz*cy - by*cz) - 
-         2*ax*(ab*ac - aa*bc)*(ab*ax - aa*bx)*det + 
-         aa*(-(ab*ac) + aa*bc)*(ay*by + az*bz)*det - 
-         2*aa*(-(ab*ax) + aa*bx)*(-2*ax*bc + ac*bx + ab*cx)*det)/
-       Power(ab*ac - aa*bc,3);
-    e_info->hess[1][3][0][1] = -((aa*Power(ab*ac - aa*bc,2)*bz + 
-           2*ax*Power(ab*ac - aa*bc,2)*(-(az*bx) + ax*bz) - 
-           aa*(-(ab*ac) + aa*bc)*(az*bx - ax*bz)*(-2*ax*bc + ac*bx + ab*cx) + 
-           aa*(-(ab*ac) + aa*bc)*(-(ab*ay) + aa*by)*(-(bz*cy) + by*cz) + 
-           2*ax*(ab*ac - aa*bc)*(ab*ay - aa*by)*det - 
-           aa*(-(ab*ac) + aa*bc)*(ay*bx - 2*ax*by)*det + 
-           2*aa*(-(ab*ay) + aa*by)*(-2*ax*bc + ac*bx + ab*cx)*det)/
-         Power(ab*ac - aa*bc,3));
-    e_info->hess[1][3][0][2] = (aa*Power(ab*ac - aa*bc,2)*by + 
-         2*ax*Power(ab*ac - aa*bc,2)*(-(ay*bx) + ax*by) - 
-         aa*(-(ab*ac) + aa*bc)*(ay*bx - ax*by)*(-2*ax*bc + ac*bx + ab*cx) + 
-         aa*(-(ab*ac) + aa*bc)*(-(ab*az) + aa*bz)*(bz*cy - by*cz) - 
-         2*ax*(ab*ac - aa*bc)*(ab*az - aa*bz)*det + 
-         aa*(-(ab*ac) + aa*bc)*(az*bx - 2*ax*bz)*det - 
-         2*aa*(-(ab*az) + aa*bz)*(-2*ax*bc + ac*bx + ab*cx)*det)/
-       Power(ab*ac - aa*bc,3);
-    e_info->hess[1][3][1][0] = (aa*Power(ab*ac - aa*bc,2)*bz + 
-         2*ay*Power(ab*ac - aa*bc,2)*(-(az*by) + ay*bz) - 
-         aa*(-(ab*ac) + aa*bc)*(az*by - ay*bz)*(-2*ay*bc + ac*by + ab*cy) + 
-         aa*(-(ab*ac) + aa*bc)*(-(ab*ax) + aa*bx)*(-(bz*cx) + bx*cz) - 
-         2*ay*(ab*ac - aa*bc)*(ab*ax - aa*bx)*det - 
-         aa*(-(ab*ac) + aa*bc)*(2*ay*bx - ax*by)*det - 
-         2*aa*(-(ab*ax) + aa*bx)*(-2*ay*bc + ac*by + ab*cy)*det)/
-       Power(ab*ac - aa*bc,3);
-    e_info->hess[1][3][1][1] = -((-2*ay*Power(ab*ac - aa*bc,2)*
-            (az*bx - ax*bz) - aa*(-(ab*ac) + aa*bc)*(az*bx - ax*bz)*
-            (-2*ay*bc + ac*by + ab*cy) + 
-           aa*(-(ab*ac) + aa*bc)*(-(ab*ay) + aa*by)*(bz*cx - bx*cz) + 
-           2*ay*(ab*ac - aa*bc)*(ab*ay - aa*by)*det - 
-           aa*(-(ab*ac) + aa*bc)*(ax*bx + az*bz)*det + 
-           2*aa*(-(ab*ay) + aa*by)*(-2*ay*bc + ac*by + ab*cy)*det)/
-         Power(ab*ac - aa*bc,3));
-    e_info->hess[1][3][1][2] = -((aa*Power(ab*ac - aa*bc,2)*bx + 
-           2*ay*Power(ab*ac - aa*bc,2)*(ay*bx - ax*by) + 
-           aa*(-(ab*ac) + aa*bc)*(ay*bx - ax*by)*(-2*ay*bc + ac*by + ab*cy) + 
-           aa*(-(ab*ac) + aa*bc)*(-(ab*az) + aa*bz)*(bz*cx - bx*cz) + 
-           2*ay*(ab*ac - aa*bc)*(ab*az - aa*bz)*det - 
-           aa*(-(ab*ac) + aa*bc)*(az*by - 2*ay*bz)*det + 
-           2*aa*(-(ab*az) + aa*bz)*(-2*ay*bc + ac*by + ab*cy)*det)/
-         Power(ab*ac - aa*bc,3));
-    e_info->hess[1][3][2][0] = -((aa*Power(ab*ac - aa*bc,2)*by + 
-           2*az*Power(ab*ac - aa*bc,2)*(az*by - ay*bz) + 
-           aa*(-(ab*ac) + aa*bc)*(-(ab*ax) + aa*bx)*(-(by*cx) + bx*cy) + 
-           aa*(-(ab*ac) + aa*bc)*(az*by - ay*bz)*(-2*az*bc + ac*bz + ab*cz) + 
-           2*az*(ab*ac - aa*bc)*(ab*ax - aa*bx)*det + 
-           aa*(-(ab*ac) + aa*bc)*(2*az*bx - ax*bz)*det + 
-           2*aa*(-(ab*ax) + aa*bx)*(-2*az*bc + ac*bz + ab*cz)*det)/
-         Power(ab*ac - aa*bc,3));
-    e_info->hess[1][3][2][1] = (aa*Power(ab*ac - aa*bc,2)*bx + 
-         2*az*Power(ab*ac - aa*bc,2)*(az*bx - ax*bz) + 
-         aa*(-(ab*ac) + aa*bc)*(-(ab*ay) + aa*by)*(by*cx - bx*cy) + 
-         aa*(-(ab*ac) + aa*bc)*(az*bx - ax*bz)*(-2*az*bc + ac*bz + ab*cz) - 
-         2*az*(ab*ac - aa*bc)*(ab*ay - aa*by)*det - 
-         aa*(-(ab*ac) + aa*bc)*(2*az*by - ay*bz)*det - 
-         2*aa*(-(ab*ay) + aa*by)*(-2*az*bc + ac*bz + ab*cz)*det)/
-       Power(ab*ac - aa*bc,3);
-    e_info->hess[1][3][2][2] = (2*az*Power(ab*ac - aa*bc,2)*
-          (-(ay*bx) + ax*by) + aa*(-(ab*ac) + aa*bc)*(-(ab*az) + aa*bz)*
-          (by*cx - bx*cy) - aa*(-(ab*ac) + aa*bc)*(ay*bx - ax*by)*
-          (-2*az*bc + ac*bz + ab*cz) + 
-         aa*(-(ab*ac) + aa*bc)*(ax*bx + ay*by)*det - 
-         2*az*(ab*ac - aa*bc)*(ab*az - aa*bz)*det - 
-         2*aa*(-(ab*az) + aa*bz)*(-2*az*bc + ac*bz + ab*cz)*det)/
-       Power(ab*ac - aa*bc,3);
-    e_info->hess[2][2][0][0] = (2*aa*(ac*ax - aa*cx)*
-         (-((ab*ac - aa*bc)*(az*cy - ay*cz)) + (ac*ax - aa*cx)*det))/
-       Power(ab*ac - aa*bc,3);
-    e_info->hess[2][2][0][1] = (aa*
-         (-((ab*ac - aa*bc)*(ac*ax - aa*cx)*(-(az*cx) + ax*cz)) + 
-           (ab*ac - aa*bc)*(ac*ay - aa*cy)*(-(az*cy) + ay*cz) + 
-           2*(ac*ax - aa*cx)*(ac*ay - aa*cy)*det))/Power(ab*ac - aa*bc,3);
-    e_info->hess[2][2][0][2] = (aa*
-         ((ab*ac - aa*bc)*(ac*ax - aa*cx)*(-(ay*cx) + ax*cy) - 
-           (ab*ac - aa*bc)*(ac*az - aa*cz)*(az*cy - ay*cz) + 
-           2*(ac*ax - aa*cx)*(ac*az - aa*cz)*det))/Power(ab*ac - aa*bc,3);
-    e_info->hess[2][2][1][0] = (aa*
-         (-((ab*ac - aa*bc)*(ac*ax - aa*cx)*(-(az*cx) + ax*cz)) + 
-           (ab*ac - aa*bc)*(ac*ay - aa*cy)*(-(az*cy) + ay*cz) + 
-           2*(ac*ax - aa*cx)*(ac*ay - aa*cy)*det))/Power(ab*ac - aa*bc,3);
-    e_info->hess[2][2][1][1] = (2*aa*(ac*ay - aa*cy)*
-         ((ab*ac - aa*bc)*(az*cx - ax*cz) + (ac*ay - aa*cy)*det))/
-       Power(ab*ac - aa*bc,3);
-    e_info->hess[2][2][1][2] = (aa*
-         (-((ab*ac - aa*bc)*(ac*ay - aa*cy)*(ay*cx - ax*cy)) + 
-           (ab*ac - aa*bc)*(ac*az - aa*cz)*(az*cx - ax*cz) + 
-           2*(ac*ay - aa*cy)*(ac*az - aa*cz)*det))/Power(ab*ac - aa*bc,3);
-    e_info->hess[2][2][2][0] = (aa*
-         ((ab*ac - aa*bc)*(ac*ax - aa*cx)*(-(ay*cx) + ax*cy) - 
-           (ab*ac - aa*bc)*(ac*az - aa*cz)*(az*cy - ay*cz) + 
-           2*(ac*ax - aa*cx)*(ac*az - aa*cz)*det))/Power(ab*ac - aa*bc,3);
-    e_info->hess[2][2][2][1] = (aa*
-         (-((ab*ac - aa*bc)*(ac*ay - aa*cy)*(ay*cx - ax*cy)) + 
-           (ab*ac - aa*bc)*(ac*az - aa*cz)*(az*cx - ax*cz) + 
-           2*(ac*ay - aa*cy)*(ac*az - aa*cz)*det))/Power(ab*ac - aa*bc,3);
-    e_info->hess[2][2][2][2] = (2*aa*(ac*az - aa*cz)*
-         (-((ab*ac - aa*bc)*(ay*cx - ax*cy)) + (ac*az - aa*cz)*det))/
-       Power(ab*ac - aa*bc,3);
-    e_info->hess[2][3][0][0] = (aa*
-         ((ab*ac - aa*bc)*(az*by - ay*bz)*(ac*ax - aa*cx) - 
-           (ab*ac - aa*bc)*(ab*ax - aa*bx)*(az*cy - ay*cz) + 
-           (Power(ay,2) + Power(az,2))*(ab*ac - aa*bc)*det + 
-           2*(ab*ax - aa*bx)*(ac*ax - aa*cx)*det))/Power(ab*ac - aa*bc,3);
-    e_info->hess[2][3][0][1] = (aa*
-         (az*Power(ab*ac - aa*bc,2) - 
-           (ab*ac - aa*bc)*(az*bx - ax*bz)*(ac*ax - aa*cx) + 
-           (ab*ac - aa*bc)*(ab*ay - aa*by)*(-(az*cy) + ay*cz) - 
-           ax*ay*(ab*ac - aa*bc)*det - 2*(ab*ay - aa*by)*(-(ac*ax) + aa*cx)*det))/
-       Power(ab*ac - aa*bc,3);
-    e_info->hess[2][3][0][2] = (aa*
-         (-(ay*Power(ab*ac - aa*bc,2)) + 
-           (ab*ac - aa*bc)*(ay*bx - ax*by)*(ac*ax - aa*cx) - 
-           (ab*ac - aa*bc)*(ab*az - aa*bz)*(az*cy - ay*cz) - 
-           ax*az*(ab*ac - aa*bc)*det - 2*(ab*az - aa*bz)*(-(ac*ax) + aa*cx)*det))/
-       Power(ab*ac - aa*bc,3);
-    e_info->hess[2][3][1][0] = (aa*
-         (-(az*Power(ab*ac - aa*bc,2)) + 
-           (ab*ac - aa*bc)*(az*by - ay*bz)*(ac*ay - aa*cy) - 
-           (ab*ac - aa*bc)*(ab*ax - aa*bx)*(-(az*cx) + ax*cz) - 
-           ax*ay*(ab*ac - aa*bc)*det - 2*(ab*ax - aa*bx)*(-(ac*ay) + aa*cy)*det))/
-       Power(ab*ac - aa*bc,3);
-    e_info->hess[2][3][1][1] = (aa*
-         (-((ab*ac - aa*bc)*(az*bx - ax*bz)*(ac*ay - aa*cy)) + 
-           (ab*ac - aa*bc)*(ab*ay - aa*by)*(az*cx - ax*cz) + 
-           (Power(ax,2) + Power(az,2))*(ab*ac - aa*bc)*det + 
-           2*(ab*ay - aa*by)*(ac*ay - aa*cy)*det))/Power(ab*ac - aa*bc,3);
-    e_info->hess[2][3][1][2] = (aa*
-         (ax*Power(ab*ac - aa*bc,2) + 
-           (ab*ac - aa*bc)*(ay*bx - ax*by)*(ac*ay - aa*cy) + 
-           (ab*ac - aa*bc)*(ab*az - aa*bz)*(az*cx - ax*cz) - 
-           ay*az*(ab*ac - aa*bc)*det - 2*(ab*az - aa*bz)*(-(ac*ay) + aa*cy)*det))/
-       Power(ab*ac - aa*bc,3);
-    e_info->hess[2][3][2][0] = (aa*
-         (ay*Power(ab*ac - aa*bc,2) + 
-           (ab*ac - aa*bc)*(ab*ax - aa*bx)*(-(ay*cx) + ax*cy) + 
-           (ab*ac - aa*bc)*(az*by - ay*bz)*(ac*az - aa*cz) - 
-           ax*az*(ab*ac - aa*bc)*det - 2*(ab*ax - aa*bx)*(-(ac*az) + aa*cz)*det))/
-       Power(ab*ac - aa*bc,3);
-    e_info->hess[2][3][2][1] = (aa*
-         (-(ax*Power(ab*ac - aa*bc,2)) - 
-           (ab*ac - aa*bc)*(ab*ay - aa*by)*(ay*cx - ax*cy) - 
-           (ab*ac - aa*bc)*(az*bx - ax*bz)*(ac*az - aa*cz) - 
-           ay*az*(ab*ac - aa*bc)*det - 2*(ab*ay - aa*by)*(-(ac*az) + aa*cz)*det))/
-       Power(ab*ac - aa*bc,3);
-    e_info->hess[2][3][2][2] = (aa*
-         (-((ab*ac - aa*bc)*(ab*az - aa*bz)*(ay*cx - ax*cy)) + 
-           (ab*ac - aa*bc)*(ay*bx - ax*by)*(ac*az - aa*cz) + 
-           (Power(ax,2) + Power(ay,2))*(ab*ac - aa*bc)*det + 
-           2*(ab*az - aa*bz)*(ac*az - aa*cz)*det))/Power(ab*ac - aa*bc,3);
-    e_info->hess[3][3][0][0] = (2*aa*(ab*ax - aa*bx)*
-         ((ab*ac - aa*bc)*(az*by - ay*bz) + (ab*ax - aa*bx)*det))/
-       Power(ab*ac - aa*bc,3);
-    e_info->hess[3][3][0][1] = (aa*
-         ((ab*ac - aa*bc)*(ab*ax - aa*bx)*(-(az*bx) + ax*bz) - 
-           (ab*ac - aa*bc)*(ab*ay - aa*by)*(-(az*by) + ay*bz) + 
-           2*(ab*ax - aa*bx)*(ab*ay - aa*by)*det))/Power(ab*ac - aa*bc,3);
-    e_info->hess[3][3][0][2] = (aa*
-         (-((ab*ac - aa*bc)*(ab*ax - aa*bx)*(-(ay*bx) + ax*by)) + 
-           (ab*ac - aa*bc)*(ab*az - aa*bz)*(az*by - ay*bz) + 
-           2*(ab*ax - aa*bx)*(ab*az - aa*bz)*det))/Power(ab*ac - aa*bc,3);
-    e_info->hess[3][3][1][0] = (aa*
-         ((ab*ac - aa*bc)*(ab*ax - aa*bx)*(-(az*bx) + ax*bz) - 
-           (ab*ac - aa*bc)*(ab*ay - aa*by)*(-(az*by) + ay*bz) + 
-           2*(ab*ax - aa*bx)*(ab*ay - aa*by)*det))/Power(ab*ac - aa*bc,3);
-    e_info->hess[3][3][1][1] = (2*aa*(ab*ay - aa*by)*
-         (-((ab*ac - aa*bc)*(az*bx - ax*bz)) + (ab*ay - aa*by)*det))/
-       Power(ab*ac - aa*bc,3);
-    e_info->hess[3][3][1][2] = (aa*
-         ((ab*ac - aa*bc)*(ab*ay - aa*by)*(ay*bx - ax*by) - 
-           (ab*ac - aa*bc)*(ab*az - aa*bz)*(az*bx - ax*bz) + 
-           2*(ab*ay - aa*by)*(ab*az - aa*bz)*det))/Power(ab*ac - aa*bc,3);
-    e_info->hess[3][3][2][0] = (aa*
-         (-((ab*ac - aa*bc)*(ab*ax - aa*bx)*(-(ay*bx) + ax*by)) + 
-           (ab*ac - aa*bc)*(ab*az - aa*bz)*(az*by - ay*bz) + 
-           2*(ab*ax - aa*bx)*(ab*az - aa*bz)*det))/Power(ab*ac - aa*bc,3);
-    e_info->hess[3][3][2][1] = (aa*
-         ((ab*ac - aa*bc)*(ab*ay - aa*by)*(ay*bx - ax*by) - 
-           (ab*ac - aa*bc)*(ab*az - aa*bz)*(az*bx - ax*bz) + 
-           2*(ab*ay - aa*by)*(ab*az - aa*bz)*det))/Power(ab*ac - aa*bc,3);
-    e_info->hess[3][3][2][2] = (2*aa*(ab*az - aa*bz)*
-         ((ab*ac - aa*bc)*(ay*bx - ax*by) + (ab*az - aa*bz)*det))/
-       Power(ab*ac - aa*bc,3);
+  e_info->hess[1][1][0][0] = (-2*aa*(-(ab*ac) + aa*bc)*
+        (-2*ax*bc + ac*bx + ab*cx)*(bz*cy - by*cz) + 
+       4*ax*Power(ab*ac - aa*bc,2)*(-(bz*cy) + by*cz) + 
+       2*Power(ab*ac - aa*bc,2)*det + 
+       4*ax*(ab*ac - aa*bc)*(2*ax*bc - ac*bx - ab*cx)*det + 
+       2*aa*Power(-2*ax*bc + ac*bx + ab*cx,2)*det - 
+       2*aa*(-(ab*ac) + aa*bc)*(bc - bx*cx)*det)/Power(ab*ac - aa*bc,3);
+  e_info->hess[1][1][0][1] = (2*ax*Power(ab*ac - aa*bc,2)*(bz*cx - bx*cz) - 
+       aa*(-(ab*ac) + aa*bc)*(-2*ax*bc + ac*bx + ab*cx)*(-(bz*cx) + bx*cz) + 
+       2*ay*Power(ab*ac - aa*bc,2)*(-(bz*cy) + by*cz) + 
+       aa*(-(ab*ac) + aa*bc)*(-2*ay*bc + ac*by + ab*cy)*(-(bz*cy) + by*cz) - 
+       2*ay*(ab*ac - aa*bc)*(-2*ax*bc + ac*bx + ab*cx)*det - 
+       2*ax*(ab*ac - aa*bc)*(-2*ay*bc + ac*by + ab*cy)*det + 
+       2*aa*(-2*ax*bc + ac*bx + ab*cx)*(-2*ay*bc + ac*by + ab*cy)*det + 
+       aa*(-(ab*ac) + aa*bc)*(by*cx + bx*cy)*det)/Power(ab*ac - aa*bc,3);
+  e_info->hess[1][1][0][2] = (2*ax*Power(ab*ac - aa*bc,2)*
+        (-(by*cx) + bx*cy) + aa*(-(ab*ac) + aa*bc)*(-2*ax*bc + ac*bx + ab*cx)*
+        (-(by*cx) + bx*cy) - aa*(-(ab*ac) + aa*bc)*(-2*az*bc + ac*bz + ab*cz)*
+        (bz*cy - by*cz) + 2*az*Power(ab*ac - aa*bc,2)*(-(bz*cy) + by*cz) - 
+       2*az*(ab*ac - aa*bc)*(-2*ax*bc + ac*bx + ab*cx)*det - 
+       2*ax*(ab*ac - aa*bc)*(-2*az*bc + ac*bz + ab*cz)*det + 
+       2*aa*(-2*ax*bc + ac*bx + ab*cx)*(-2*az*bc + ac*bz + ab*cz)*det + 
+       aa*(-(ab*ac) + aa*bc)*(bz*cx + bx*cz)*det)/Power(ab*ac - aa*bc,3);
+  e_info->hess[1][1][1][0] = (2*ax*Power(ab*ac - aa*bc,2)*(bz*cx - bx*cz) - 
+       aa*(-(ab*ac) + aa*bc)*(-2*ax*bc + ac*bx + ab*cx)*(-(bz*cx) + bx*cz) + 
+       2*ay*Power(ab*ac - aa*bc,2)*(-(bz*cy) + by*cz) + 
+       aa*(-(ab*ac) + aa*bc)*(-2*ay*bc + ac*by + ab*cy)*(-(bz*cy) + by*cz) - 
+       2*ay*(ab*ac - aa*bc)*(-2*ax*bc + ac*bx + ab*cx)*det - 
+       2*ax*(ab*ac - aa*bc)*(-2*ay*bc + ac*by + ab*cy)*det + 
+       2*aa*(-2*ax*bc + ac*bx + ab*cx)*(-2*ay*bc + ac*by + ab*cy)*det + 
+       aa*(-(ab*ac) + aa*bc)*(by*cx + bx*cy)*det)/Power(ab*ac - aa*bc,3);
+  e_info->hess[1][1][1][1] = (2*
+       (2*ay*Power(ab*ac - aa*bc,2)*(bz*cx - bx*cz) + 
+         aa*(-(ab*ac) + aa*bc)*(-2*ay*bc + ac*by + ab*cy)*(bz*cx - bx*cz) + 
+         Power(ab*ac - aa*bc,2)*det + 
+         2*ay*(ab*ac - aa*bc)*(2*ay*bc - ac*by - ab*cy)*det + 
+         aa*Power(-2*ay*bc + ac*by + ab*cy,2)*det - 
+         aa*(-(ab*ac) + aa*bc)*(bc - by*cy)*det))/Power(ab*ac - aa*bc,3);
+  e_info->hess[1][1][1][2] = (-(aa*(-(ab*ac) + aa*bc)*
+          (-2*ay*bc + ac*by + ab*cy)*(by*cx - bx*cy)) + 
+       2*ay*Power(ab*ac - aa*bc,2)*(-(by*cx) + bx*cy) + 
+       2*az*Power(ab*ac - aa*bc,2)*(bz*cx - bx*cz) + 
+       aa*(-(ab*ac) + aa*bc)*(-2*az*bc + ac*bz + ab*cz)*(bz*cx - bx*cz) - 
+       2*az*(ab*ac - aa*bc)*(-2*ay*bc + ac*by + ab*cy)*det - 
+       2*ay*(ab*ac - aa*bc)*(-2*az*bc + ac*bz + ab*cz)*det + 
+       2*aa*(-2*ay*bc + ac*by + ab*cy)*(-2*az*bc + ac*bz + ab*cz)*det + 
+       aa*(-(ab*ac) + aa*bc)*(bz*cy + by*cz)*det)/Power(ab*ac - aa*bc,3);
+  e_info->hess[1][1][2][0] = (2*ax*Power(ab*ac - aa*bc,2)*
+        (-(by*cx) + bx*cy) + aa*(-(ab*ac) + aa*bc)*(-2*ax*bc + ac*bx + ab*cx)*
+        (-(by*cx) + bx*cy) - aa*(-(ab*ac) + aa*bc)*(-2*az*bc + ac*bz + ab*cz)*
+        (bz*cy - by*cz) + 2*az*Power(ab*ac - aa*bc,2)*(-(bz*cy) + by*cz) - 
+       2*az*(ab*ac - aa*bc)*(-2*ax*bc + ac*bx + ab*cx)*det - 
+       2*ax*(ab*ac - aa*bc)*(-2*az*bc + ac*bz + ab*cz)*det + 
+       2*aa*(-2*ax*bc + ac*bx + ab*cx)*(-2*az*bc + ac*bz + ab*cz)*det + 
+       aa*(-(ab*ac) + aa*bc)*(bz*cx + bx*cz)*det)/Power(ab*ac - aa*bc,3);
+  e_info->hess[1][1][2][1] = (-(aa*(-(ab*ac) + aa*bc)*
+          (-2*ay*bc + ac*by + ab*cy)*(by*cx - bx*cy)) + 
+       2*ay*Power(ab*ac - aa*bc,2)*(-(by*cx) + bx*cy) + 
+       2*az*Power(ab*ac - aa*bc,2)*(bz*cx - bx*cz) + 
+       aa*(-(ab*ac) + aa*bc)*(-2*az*bc + ac*bz + ab*cz)*(bz*cx - bx*cz) - 
+       2*az*(ab*ac - aa*bc)*(-2*ay*bc + ac*by + ab*cy)*det - 
+       2*ay*(ab*ac - aa*bc)*(-2*az*bc + ac*bz + ab*cz)*det + 
+       2*aa*(-2*ay*bc + ac*by + ab*cy)*(-2*az*bc + ac*bz + ab*cz)*det + 
+       aa*(-(ab*ac) + aa*bc)*(bz*cy + by*cz)*det)/Power(ab*ac - aa*bc,3);
+  e_info->hess[1][1][2][2] = (4*az*Power(ab*ac - aa*bc,2)*
+        (-(by*cx) + bx*cy) - 2*aa*(-(ab*ac) + aa*bc)*(by*cx - bx*cy)*
+        (-2*az*bc + ac*bz + ab*cz) + 2*Power(ab*ac - aa*bc,2)*det + 
+       4*az*(ab*ac - aa*bc)*(2*az*bc - ac*bz - ab*cz)*det + 
+       2*aa*Power(-2*az*bc + ac*bz + ab*cz,2)*det - 
+       2*aa*(-(ab*ac) + aa*bc)*(bc - bz*cz)*det)/Power(ab*ac - aa*bc,3);
+  e_info->hess[1][2][0][0] = (2*ax*Power(ab*ac - aa*bc,2)*(az*cy - ay*cz) + 
+       aa*(-(ab*ac) + aa*bc)*(-2*ax*bc + ac*bx + ab*cx)*(az*cy - ay*cz) + 
+       aa*(-(ab*ac) + aa*bc)*(-(ac*ax) + aa*cx)*(bz*cy - by*cz) - 
+       2*ax*(ab*ac - aa*bc)*(ac*ax - aa*cx)*det - 
+       2*aa*(-(ac*ax) + aa*cx)*(-2*ax*bc + ac*bx + ab*cx)*det + 
+       aa*(-(ab*ac) + aa*bc)*(ay*cy + az*cz)*det)/Power(ab*ac - aa*bc,3);
+  e_info->hess[1][2][0][1] = (aa*Power(ab*ac - aa*bc,2)*cz + 
+       2*ax*Power(ab*ac - aa*bc,2)*(-(az*cx) + ax*cz) + 
+       aa*(-(ab*ac) + aa*bc)*(-2*ax*bc + ac*bx + ab*cx)*(-(az*cx) + ax*cz) + 
+       aa*(-(ab*ac) + aa*bc)*(-(ac*ay) + aa*cy)*(bz*cy - by*cz) - 
+       2*ax*(ab*ac - aa*bc)*(ac*ay - aa*cy)*det + 
+       2*aa*(-2*ax*bc + ac*bx + ab*cx)*(ac*ay - aa*cy)*det + 
+       aa*(-(ab*ac) + aa*bc)*(ay*cx - 2*ax*cy)*det)/Power(ab*ac - aa*bc,3);
+  e_info->hess[1][2][0][2] = -((aa*Power(ab*ac - aa*bc,2)*cy + 
+         2*ax*Power(ab*ac - aa*bc,2)*(-(ay*cx) + ax*cy) + 
+         aa*(-(ab*ac) + aa*bc)*(-2*ax*bc + ac*bx + ab*cx)*(-(ay*cx) + ax*cy) + 
+         aa*(-(ab*ac) + aa*bc)*(-(ac*az) + aa*cz)*(-(bz*cy) + by*cz) + 
+         2*ax*(ab*ac - aa*bc)*(ac*az - aa*cz)*det - 
+         2*aa*(2*ax*bc - ac*bx - ab*cx)*(-(ac*az) + aa*cz)*det - 
+         aa*(-(ab*ac) + aa*bc)*(az*cx - 2*ax*cz)*det)/Power(ab*ac - aa*bc,3));
+  e_info->hess[1][2][1][0] = -((aa*Power(ab*ac - aa*bc,2)*cz + 
+         2*ay*Power(ab*ac - aa*bc,2)*(-(az*cy) + ay*cz) + 
+         aa*(-(ab*ac) + aa*bc)*(-2*ay*bc + ac*by + ab*cy)*(-(az*cy) + ay*cz) + 
+         aa*(-(ab*ac) + aa*bc)*(-(ac*ax) + aa*cx)*(bz*cx - bx*cz) + 
+         2*ay*(ab*ac - aa*bc)*(ac*ax - aa*cx)*det + 
+         2*aa*(-(ac*ax) + aa*cx)*(-2*ay*bc + ac*by + ab*cy)*det + 
+         aa*(-(ab*ac) + aa*bc)*(2*ay*cx - ax*cy)*det)/Power(ab*ac - aa*bc,3));
+  e_info->hess[1][2][1][1] = -((2*ay*Power(ab*ac - aa*bc,2)*
+          (az*cx - ax*cz) + aa*(-(ab*ac) + aa*bc)*(-2*ay*bc + ac*by + ab*cy)*
+          (az*cx - ax*cz) + aa*(-(ab*ac) + aa*bc)*(-(ac*ay) + aa*cy)*
+          (bz*cx - bx*cz) + 2*ay*(ab*ac - aa*bc)*(ac*ay - aa*cy)*det + 
+         2*aa*(-(ac*ay) + aa*cy)*(-2*ay*bc + ac*by + ab*cy)*det - 
+         aa*(-(ab*ac) + aa*bc)*(ax*cx + az*cz)*det)/Power(ab*ac - aa*bc,3));
+  e_info->hess[1][2][1][2] = (aa*Power(ab*ac - aa*bc,2)*cx + 
+       2*ay*Power(ab*ac - aa*bc,2)*(ay*cx - ax*cy) + 
+       aa*(-(ab*ac) + aa*bc)*(-2*ay*bc + ac*by + ab*cy)*(ay*cx - ax*cy) + 
+       aa*(-(ab*ac) + aa*bc)*(-(ac*az) + aa*cz)*(-(bz*cx) + bx*cz) - 
+       2*ay*(ab*ac - aa*bc)*(ac*az - aa*cz)*det + 
+       2*aa*(-2*ay*bc + ac*by + ab*cy)*(ac*az - aa*cz)*det + 
+       aa*(-(ab*ac) + aa*bc)*(az*cy - 2*ay*cz)*det)/Power(ab*ac - aa*bc,3);
+  e_info->hess[1][2][2][0] = (aa*Power(ab*ac - aa*bc,2)*cy + 
+       aa*(-(ab*ac) + aa*bc)*(-(ac*ax) + aa*cx)*(by*cx - bx*cy) + 
+       2*az*Power(ab*ac - aa*bc,2)*(az*cy - ay*cz) + 
+       aa*(-(ab*ac) + aa*bc)*(-2*az*bc + ac*bz + ab*cz)*(az*cy - ay*cz) - 
+       2*az*(ab*ac - aa*bc)*(ac*ax - aa*cx)*det - 
+       2*aa*(-(ac*ax) + aa*cx)*(-2*az*bc + ac*bz + ab*cz)*det - 
+       aa*(-(ab*ac) + aa*bc)*(2*az*cx - ax*cz)*det)/Power(ab*ac - aa*bc,3);
+  e_info->hess[1][2][2][1] = -((aa*Power(ab*ac - aa*bc,2)*cx + 
+         aa*(-(ab*ac) + aa*bc)*(-(ac*ay) + aa*cy)*(-(by*cx) + bx*cy) + 
+         2*az*Power(ab*ac - aa*bc,2)*(az*cx - ax*cz) + 
+         aa*(-(ab*ac) + aa*bc)*(-2*az*bc + ac*bz + ab*cz)*(az*cx - ax*cz) + 
+         2*az*(ab*ac - aa*bc)*(ac*ay - aa*cy)*det + 
+         2*aa*(-(ac*ay) + aa*cy)*(-2*az*bc + ac*bz + ab*cz)*det + 
+         aa*(-(ab*ac) + aa*bc)*(2*az*cy - ay*cz)*det)/Power(ab*ac - aa*bc,3));
+  e_info->hess[1][2][2][2] = (2*az*Power(ab*ac - aa*bc,2)*(ay*cx - ax*cy) + 
+       aa*(-(ab*ac) + aa*bc)*(by*cx - bx*cy)*(-(ac*az) + aa*cz) + 
+       aa*(-(ab*ac) + aa*bc)*(ay*cx - ax*cy)*(-2*az*bc + ac*bz + ab*cz) + 
+       aa*(-(ab*ac) + aa*bc)*(ax*cx + ay*cy)*det - 
+       2*az*(ab*ac - aa*bc)*(ac*az - aa*cz)*det - 
+       2*aa*(-(ac*az) + aa*cz)*(-2*az*bc + ac*bz + ab*cz)*det)/
+     Power(ab*ac - aa*bc,3);
+  e_info->hess[1][3][0][0] = (2*ax*Power(ab*ac - aa*bc,2)*
+        (-(az*by) + ay*bz) - aa*(-(ab*ac) + aa*bc)*(az*by - ay*bz)*
+        (-2*ax*bc + ac*bx + ab*cx) + 
+       aa*(-(ab*ac) + aa*bc)*(-(ab*ax) + aa*bx)*(bz*cy - by*cz) - 
+       2*ax*(ab*ac - aa*bc)*(ab*ax - aa*bx)*det + 
+       aa*(-(ab*ac) + aa*bc)*(ay*by + az*bz)*det - 
+       2*aa*(-(ab*ax) + aa*bx)*(-2*ax*bc + ac*bx + ab*cx)*det)/
+     Power(ab*ac - aa*bc,3);
+  e_info->hess[1][3][0][1] = -((aa*Power(ab*ac - aa*bc,2)*bz + 
+         2*ax*Power(ab*ac - aa*bc,2)*(-(az*bx) + ax*bz) - 
+         aa*(-(ab*ac) + aa*bc)*(az*bx - ax*bz)*(-2*ax*bc + ac*bx + ab*cx) + 
+         aa*(-(ab*ac) + aa*bc)*(-(ab*ay) + aa*by)*(-(bz*cy) + by*cz) + 
+         2*ax*(ab*ac - aa*bc)*(ab*ay - aa*by)*det - 
+         aa*(-(ab*ac) + aa*bc)*(ay*bx - 2*ax*by)*det + 
+         2*aa*(-(ab*ay) + aa*by)*(-2*ax*bc + ac*bx + ab*cx)*det)/
+       Power(ab*ac - aa*bc,3));
+  e_info->hess[1][3][0][2] = (aa*Power(ab*ac - aa*bc,2)*by + 
+       2*ax*Power(ab*ac - aa*bc,2)*(-(ay*bx) + ax*by) - 
+       aa*(-(ab*ac) + aa*bc)*(ay*bx - ax*by)*(-2*ax*bc + ac*bx + ab*cx) + 
+       aa*(-(ab*ac) + aa*bc)*(-(ab*az) + aa*bz)*(bz*cy - by*cz) - 
+       2*ax*(ab*ac - aa*bc)*(ab*az - aa*bz)*det + 
+       aa*(-(ab*ac) + aa*bc)*(az*bx - 2*ax*bz)*det - 
+       2*aa*(-(ab*az) + aa*bz)*(-2*ax*bc + ac*bx + ab*cx)*det)/
+     Power(ab*ac - aa*bc,3);
+  e_info->hess[1][3][1][0] = (aa*Power(ab*ac - aa*bc,2)*bz + 
+       2*ay*Power(ab*ac - aa*bc,2)*(-(az*by) + ay*bz) - 
+       aa*(-(ab*ac) + aa*bc)*(az*by - ay*bz)*(-2*ay*bc + ac*by + ab*cy) + 
+       aa*(-(ab*ac) + aa*bc)*(-(ab*ax) + aa*bx)*(-(bz*cx) + bx*cz) - 
+       2*ay*(ab*ac - aa*bc)*(ab*ax - aa*bx)*det - 
+       aa*(-(ab*ac) + aa*bc)*(2*ay*bx - ax*by)*det - 
+       2*aa*(-(ab*ax) + aa*bx)*(-2*ay*bc + ac*by + ab*cy)*det)/
+     Power(ab*ac - aa*bc,3);
+  e_info->hess[1][3][1][1] = -((-2*ay*Power(ab*ac - aa*bc,2)*
+          (az*bx - ax*bz) - aa*(-(ab*ac) + aa*bc)*(az*bx - ax*bz)*
+          (-2*ay*bc + ac*by + ab*cy) + 
+         aa*(-(ab*ac) + aa*bc)*(-(ab*ay) + aa*by)*(bz*cx - bx*cz) + 
+         2*ay*(ab*ac - aa*bc)*(ab*ay - aa*by)*det - 
+         aa*(-(ab*ac) + aa*bc)*(ax*bx + az*bz)*det + 
+         2*aa*(-(ab*ay) + aa*by)*(-2*ay*bc + ac*by + ab*cy)*det)/
+       Power(ab*ac - aa*bc,3));
+  e_info->hess[1][3][1][2] = -((aa*Power(ab*ac - aa*bc,2)*bx + 
+         2*ay*Power(ab*ac - aa*bc,2)*(ay*bx - ax*by) + 
+         aa*(-(ab*ac) + aa*bc)*(ay*bx - ax*by)*(-2*ay*bc + ac*by + ab*cy) + 
+         aa*(-(ab*ac) + aa*bc)*(-(ab*az) + aa*bz)*(bz*cx - bx*cz) + 
+         2*ay*(ab*ac - aa*bc)*(ab*az - aa*bz)*det - 
+         aa*(-(ab*ac) + aa*bc)*(az*by - 2*ay*bz)*det + 
+         2*aa*(-(ab*az) + aa*bz)*(-2*ay*bc + ac*by + ab*cy)*det)/
+       Power(ab*ac - aa*bc,3));
+  e_info->hess[1][3][2][0] = -((aa*Power(ab*ac - aa*bc,2)*by + 
+         2*az*Power(ab*ac - aa*bc,2)*(az*by - ay*bz) + 
+         aa*(-(ab*ac) + aa*bc)*(-(ab*ax) + aa*bx)*(-(by*cx) + bx*cy) + 
+         aa*(-(ab*ac) + aa*bc)*(az*by - ay*bz)*(-2*az*bc + ac*bz + ab*cz) + 
+         2*az*(ab*ac - aa*bc)*(ab*ax - aa*bx)*det + 
+         aa*(-(ab*ac) + aa*bc)*(2*az*bx - ax*bz)*det + 
+         2*aa*(-(ab*ax) + aa*bx)*(-2*az*bc + ac*bz + ab*cz)*det)/
+       Power(ab*ac - aa*bc,3));
+  e_info->hess[1][3][2][1] = (aa*Power(ab*ac - aa*bc,2)*bx + 
+       2*az*Power(ab*ac - aa*bc,2)*(az*bx - ax*bz) + 
+       aa*(-(ab*ac) + aa*bc)*(-(ab*ay) + aa*by)*(by*cx - bx*cy) + 
+       aa*(-(ab*ac) + aa*bc)*(az*bx - ax*bz)*(-2*az*bc + ac*bz + ab*cz) - 
+       2*az*(ab*ac - aa*bc)*(ab*ay - aa*by)*det - 
+       aa*(-(ab*ac) + aa*bc)*(2*az*by - ay*bz)*det - 
+       2*aa*(-(ab*ay) + aa*by)*(-2*az*bc + ac*bz + ab*cz)*det)/
+     Power(ab*ac - aa*bc,3);
+  e_info->hess[1][3][2][2] = (2*az*Power(ab*ac - aa*bc,2)*
+        (-(ay*bx) + ax*by) + aa*(-(ab*ac) + aa*bc)*(-(ab*az) + aa*bz)*
+        (by*cx - bx*cy) - aa*(-(ab*ac) + aa*bc)*(ay*bx - ax*by)*
+        (-2*az*bc + ac*bz + ab*cz) + 
+       aa*(-(ab*ac) + aa*bc)*(ax*bx + ay*by)*det - 
+       2*az*(ab*ac - aa*bc)*(ab*az - aa*bz)*det - 
+       2*aa*(-(ab*az) + aa*bz)*(-2*az*bc + ac*bz + ab*cz)*det)/
+     Power(ab*ac - aa*bc,3);
+  e_info->hess[2][2][0][0] = (2*aa*(ac*ax - aa*cx)*
+       (-((ab*ac - aa*bc)*(az*cy - ay*cz)) + (ac*ax - aa*cx)*det))/
+     Power(ab*ac - aa*bc,3);
+  e_info->hess[2][2][0][1] = (aa*
+       (-((ab*ac - aa*bc)*(ac*ax - aa*cx)*(-(az*cx) + ax*cz)) + 
+         (ab*ac - aa*bc)*(ac*ay - aa*cy)*(-(az*cy) + ay*cz) + 
+         2*(ac*ax - aa*cx)*(ac*ay - aa*cy)*det))/Power(ab*ac - aa*bc,3);
+  e_info->hess[2][2][0][2] = (aa*
+       ((ab*ac - aa*bc)*(ac*ax - aa*cx)*(-(ay*cx) + ax*cy) - 
+         (ab*ac - aa*bc)*(ac*az - aa*cz)*(az*cy - ay*cz) + 
+         2*(ac*ax - aa*cx)*(ac*az - aa*cz)*det))/Power(ab*ac - aa*bc,3);
+  e_info->hess[2][2][1][0] = (aa*
+       (-((ab*ac - aa*bc)*(ac*ax - aa*cx)*(-(az*cx) + ax*cz)) + 
+         (ab*ac - aa*bc)*(ac*ay - aa*cy)*(-(az*cy) + ay*cz) + 
+         2*(ac*ax - aa*cx)*(ac*ay - aa*cy)*det))/Power(ab*ac - aa*bc,3);
+  e_info->hess[2][2][1][1] = (2*aa*(ac*ay - aa*cy)*
+       ((ab*ac - aa*bc)*(az*cx - ax*cz) + (ac*ay - aa*cy)*det))/
+     Power(ab*ac - aa*bc,3);
+  e_info->hess[2][2][1][2] = (aa*
+       (-((ab*ac - aa*bc)*(ac*ay - aa*cy)*(ay*cx - ax*cy)) + 
+         (ab*ac - aa*bc)*(ac*az - aa*cz)*(az*cx - ax*cz) + 
+         2*(ac*ay - aa*cy)*(ac*az - aa*cz)*det))/Power(ab*ac - aa*bc,3);
+  e_info->hess[2][2][2][0] = (aa*
+       ((ab*ac - aa*bc)*(ac*ax - aa*cx)*(-(ay*cx) + ax*cy) - 
+         (ab*ac - aa*bc)*(ac*az - aa*cz)*(az*cy - ay*cz) + 
+         2*(ac*ax - aa*cx)*(ac*az - aa*cz)*det))/Power(ab*ac - aa*bc,3);
+  e_info->hess[2][2][2][1] = (aa*
+       (-((ab*ac - aa*bc)*(ac*ay - aa*cy)*(ay*cx - ax*cy)) + 
+         (ab*ac - aa*bc)*(ac*az - aa*cz)*(az*cx - ax*cz) + 
+         2*(ac*ay - aa*cy)*(ac*az - aa*cz)*det))/Power(ab*ac - aa*bc,3);
+  e_info->hess[2][2][2][2] = (2*aa*(ac*az - aa*cz)*
+       (-((ab*ac - aa*bc)*(ay*cx - ax*cy)) + (ac*az - aa*cz)*det))/
+     Power(ab*ac - aa*bc,3);
+  e_info->hess[2][3][0][0] = (aa*
+       ((ab*ac - aa*bc)*(az*by - ay*bz)*(ac*ax - aa*cx) - 
+         (ab*ac - aa*bc)*(ab*ax - aa*bx)*(az*cy - ay*cz) + 
+         (Power(ay,2) + Power(az,2))*(ab*ac - aa*bc)*det + 
+         2*(ab*ax - aa*bx)*(ac*ax - aa*cx)*det))/Power(ab*ac - aa*bc,3);
+  e_info->hess[2][3][0][1] = (aa*
+       (az*Power(ab*ac - aa*bc,2) - 
+         (ab*ac - aa*bc)*(az*bx - ax*bz)*(ac*ax - aa*cx) + 
+         (ab*ac - aa*bc)*(ab*ay - aa*by)*(-(az*cy) + ay*cz) - 
+         ax*ay*(ab*ac - aa*bc)*det - 2*(ab*ay - aa*by)*(-(ac*ax) + aa*cx)*det))/
+     Power(ab*ac - aa*bc,3);
+  e_info->hess[2][3][0][2] = (aa*
+       (-(ay*Power(ab*ac - aa*bc,2)) + 
+         (ab*ac - aa*bc)*(ay*bx - ax*by)*(ac*ax - aa*cx) - 
+         (ab*ac - aa*bc)*(ab*az - aa*bz)*(az*cy - ay*cz) - 
+         ax*az*(ab*ac - aa*bc)*det - 2*(ab*az - aa*bz)*(-(ac*ax) + aa*cx)*det))/
+     Power(ab*ac - aa*bc,3);
+  e_info->hess[2][3][1][0] = (aa*
+       (-(az*Power(ab*ac - aa*bc,2)) + 
+         (ab*ac - aa*bc)*(az*by - ay*bz)*(ac*ay - aa*cy) - 
+         (ab*ac - aa*bc)*(ab*ax - aa*bx)*(-(az*cx) + ax*cz) - 
+         ax*ay*(ab*ac - aa*bc)*det - 2*(ab*ax - aa*bx)*(-(ac*ay) + aa*cy)*det))/
+     Power(ab*ac - aa*bc,3);
+  e_info->hess[2][3][1][1] = (aa*
+       (-((ab*ac - aa*bc)*(az*bx - ax*bz)*(ac*ay - aa*cy)) + 
+         (ab*ac - aa*bc)*(ab*ay - aa*by)*(az*cx - ax*cz) + 
+         (Power(ax,2) + Power(az,2))*(ab*ac - aa*bc)*det + 
+         2*(ab*ay - aa*by)*(ac*ay - aa*cy)*det))/Power(ab*ac - aa*bc,3);
+  e_info->hess[2][3][1][2] = (aa*
+       (ax*Power(ab*ac - aa*bc,2) + 
+         (ab*ac - aa*bc)*(ay*bx - ax*by)*(ac*ay - aa*cy) + 
+         (ab*ac - aa*bc)*(ab*az - aa*bz)*(az*cx - ax*cz) - 
+         ay*az*(ab*ac - aa*bc)*det - 2*(ab*az - aa*bz)*(-(ac*ay) + aa*cy)*det))/
+     Power(ab*ac - aa*bc,3);
+  e_info->hess[2][3][2][0] = (aa*
+       (ay*Power(ab*ac - aa*bc,2) + 
+         (ab*ac - aa*bc)*(ab*ax - aa*bx)*(-(ay*cx) + ax*cy) + 
+         (ab*ac - aa*bc)*(az*by - ay*bz)*(ac*az - aa*cz) - 
+         ax*az*(ab*ac - aa*bc)*det - 2*(ab*ax - aa*bx)*(-(ac*az) + aa*cz)*det))/
+     Power(ab*ac - aa*bc,3);
+  e_info->hess[2][3][2][1] = (aa*
+       (-(ax*Power(ab*ac - aa*bc,2)) - 
+         (ab*ac - aa*bc)*(ab*ay - aa*by)*(ay*cx - ax*cy) - 
+         (ab*ac - aa*bc)*(az*bx - ax*bz)*(ac*az - aa*cz) - 
+         ay*az*(ab*ac - aa*bc)*det - 2*(ab*ay - aa*by)*(-(ac*az) + aa*cz)*det))/
+     Power(ab*ac - aa*bc,3);
+  e_info->hess[2][3][2][2] = (aa*
+       (-((ab*ac - aa*bc)*(ab*az - aa*bz)*(ay*cx - ax*cy)) + 
+         (ab*ac - aa*bc)*(ay*bx - ax*by)*(ac*az - aa*cz) + 
+         (Power(ax,2) + Power(ay,2))*(ab*ac - aa*bc)*det + 
+         2*(ab*az - aa*bz)*(ac*az - aa*cz)*det))/Power(ab*ac - aa*bc,3);
+  e_info->hess[3][3][0][0] = (2*aa*(ab*ax - aa*bx)*
+       ((ab*ac - aa*bc)*(az*by - ay*bz) + (ab*ax - aa*bx)*det))/
+     Power(ab*ac - aa*bc,3);
+  e_info->hess[3][3][0][1] = (aa*
+       ((ab*ac - aa*bc)*(ab*ax - aa*bx)*(-(az*bx) + ax*bz) - 
+         (ab*ac - aa*bc)*(ab*ay - aa*by)*(-(az*by) + ay*bz) + 
+         2*(ab*ax - aa*bx)*(ab*ay - aa*by)*det))/Power(ab*ac - aa*bc,3);
+  e_info->hess[3][3][0][2] = (aa*
+       (-((ab*ac - aa*bc)*(ab*ax - aa*bx)*(-(ay*bx) + ax*by)) + 
+         (ab*ac - aa*bc)*(ab*az - aa*bz)*(az*by - ay*bz) + 
+         2*(ab*ax - aa*bx)*(ab*az - aa*bz)*det))/Power(ab*ac - aa*bc,3);
+  e_info->hess[3][3][1][0] = (aa*
+       ((ab*ac - aa*bc)*(ab*ax - aa*bx)*(-(az*bx) + ax*bz) - 
+         (ab*ac - aa*bc)*(ab*ay - aa*by)*(-(az*by) + ay*bz) + 
+         2*(ab*ax - aa*bx)*(ab*ay - aa*by)*det))/Power(ab*ac - aa*bc,3);
+  e_info->hess[3][3][1][1] = (2*aa*(ab*ay - aa*by)*
+       (-((ab*ac - aa*bc)*(az*bx - ax*bz)) + (ab*ay - aa*by)*det))/
+     Power(ab*ac - aa*bc,3);
+  e_info->hess[3][3][1][2] = (aa*
+       ((ab*ac - aa*bc)*(ab*ay - aa*by)*(ay*bx - ax*by) - 
+         (ab*ac - aa*bc)*(ab*az - aa*bz)*(az*bx - ax*bz) + 
+         2*(ab*ay - aa*by)*(ab*az - aa*bz)*det))/Power(ab*ac - aa*bc,3);
+  e_info->hess[3][3][2][0] = (aa*
+       (-((ab*ac - aa*bc)*(ab*ax - aa*bx)*(-(ay*bx) + ax*by)) + 
+         (ab*ac - aa*bc)*(ab*az - aa*bz)*(az*by - ay*bz) + 
+         2*(ab*ax - aa*bx)*(ab*az - aa*bz)*det))/Power(ab*ac - aa*bc,3);
+  e_info->hess[3][3][2][1] = (aa*
+       ((ab*ac - aa*bc)*(ab*ay - aa*by)*(ay*bx - ax*by) - 
+         (ab*ac - aa*bc)*(ab*az - aa*bz)*(az*bx - ax*bz) + 
+         2*(ab*ay - aa*by)*(ab*az - aa*bz)*det))/Power(ab*ac - aa*bc,3);
+  e_info->hess[3][3][2][2] = (2*aa*(ab*az - aa*bz)*
+       ((ab*ac - aa*bc)*(ay*bx - ax*by) + (ab*az - aa*bz)*det))/
+     Power(ab*ac - aa*bc,3);
 
 
 

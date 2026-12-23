@@ -494,7 +494,7 @@ struct sym *elsym;  /* name of element during parsing */
 struct sym *yysym;  /* name of identifier from lex */
 char *default_name = "q_id"; /* for unnamed elements */
 char last_name[50]; /* name of last element generator */
-char idname[35]; /* for saving yytext */
+char idname[100]; /* for saving yytext */
 char set_extra_name[100]; /* for saving name */
 
 /* useful for debugging */
@@ -760,7 +760,7 @@ int transforms_flag; /* whether to show transforms */
 int transform_gen_count;
 expnodearray *view_transform_gens_expr;    /* generator expressions */
 REAL ***view_transform_gens;    /* generator values */
-char transform_expr[100];  /* save it */
+char transform_expr[1000];  /* save it */
 int transform_depth;  /* tree depth in transform generation */
 int *transform_colors;
 int view_transform_swap_colors_global; /* global var number */

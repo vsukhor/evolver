@@ -317,7 +317,7 @@ void hess_hash_end()
 *
 */
 
-void hessian_auto() /* automatic hessian */
+void hessian_auto(void) /* automatic hessian */
 { REAL old_energy = web.total_energy;
   REAL *rhs = NULL;
   REAL *X = NULL;
@@ -398,14 +398,14 @@ static int old_hessian_double_normal_flag;
 static int kept_saved;  /* whether old_saved has coordinates saved by iterate() */
 static struct oldcoord old_saved;
 
-static void square_grad_suspend()
+static void square_grad_suspend(void)
 { square_grad_suspended = min_square_grad_flag;
   old_hessian_normal_flag = hessian_normal_flag;
   old_hessian_double_normal_flag = hessian_double_normal_flag;
   min_square_grad_flag = 0;
 }
 
-void square_grad_resume()
+void square_grad_resume(void)
 { if ( kept_saved )
   { saved = old_saved; 
     saved_active = 1; 
@@ -428,7 +428,7 @@ void square_grad_resume()
 *
 */
 
-REAL square_grad()
+REAL square_grad(void)
 { REAL sum;
   vertex_id v_id;
   REAL *f;
@@ -480,7 +480,7 @@ REAL square_grad()
 *
 */
 
-void square_grad_forces()
+void square_grad_forces(void)
 { REAL *dir,*X;
   struct linsys S;
   vertex_id v_id;
@@ -592,7 +592,8 @@ REAL hessian_line_seek(
   REAL maxscale,
   REAL *X
 )
-{ REAL scale0=0.0,scale1,scale2=0.0;
+{ (void)S;
+  REAL scale0=0.0,scale1,scale2=0.0;
   REAL energy0,energy1,energy2=0.0;
   int seekcount = 0;
   int dirflag = 0; /* for positive or negative direction */
@@ -823,7 +824,7 @@ saddle_exit:
 *
 * purpose: Prints full menu in hessian_menu command.
 */
-void print_hessian_menu()
+void print_hessian_menu(void)
 {
   outstring("\n");
   outstring("1. Fill in hessian matrix.\n");
@@ -861,13 +862,29 @@ void print_hessian_menu()
 
 /***********************************************************************
 *
+*  function: hessian_subcommand_shell()
+*
+*  purpose: Execute commands for the '=' option of hessian_menu.  Errors in
+*     them return here.  This is a separate function so that hessian_menu
+*     can keep its variables in registers.
+*/
+
+static void hessian_subcommand_shell(void)
+{
+  setjmp(jumpbuf[subshell_depth]);
+  /* command read and execute loop */
+  exec_commands(NULL,"hessian_menu subcommand: ");
+} // end hessian_subcommand_shell()
+
+/***********************************************************************
+*
 *  function: hessian_menu()
 *
 *  purpose: give user more interactive control over Hessian move
 *     and debugging.
 */
 
-void hessian_menu()
+void hessian_menu(void)
 {   char response[30];
     int left_flag = 0; /* whether hessian filled */
     int right_flag = 0; /* whether rhs filled in */
@@ -982,9 +999,8 @@ void hessian_menu()
                    hessian_subshell_flag = 1;
                    subshell_depth++;
                    saved_active = 0; /* errors must not undo user's commands */
-                   setjmp(jumpbuf[subshell_depth]);
                    /* command read and execute loop */
-                   exec_commands(NULL,"hessian_menu subcommand: "); 
+                   hessian_subcommand_shell();
                    subshell_depth-- ;
                    hessian_subshell_flag = 0;
                    break;
@@ -1486,7 +1502,7 @@ getkname:
                        fprintf(fd,"\n{%d,%d}->%17.15f",i+1,S.JA[j]-A_OFF+1,
                           (DOUBLE)S.A[j]);
                      }
-                     fprintf(fd,"},{%d,%d}];\n",S.N,S.N);
+                   fprintf(fd,"},{%d,%d}];\n",S.N,S.N);
 
                    if ( hessian_linear_metric_flag )
                    {
@@ -1686,7 +1702,7 @@ getkname:
 *
 *  purpose: see if Hessian is legal for this surface.
 */
-void hessian_legal()
+void hessian_legal(void)
 { int i;
   body_id b_id;
 
@@ -2522,7 +2538,7 @@ void sp_hessian_mult(
 *
 */
 
-void hessian_cleanup()
+void hessian_cleanup(void)
 {
   #ifdef MPI_EVOLVER
   if ( this_task == 0 )
@@ -2530,14 +2546,21 @@ void hessian_cleanup()
   }
   #endif
   
-  if ( vhead ) temp_free((char *)vhead); vhead = NULL;
-  if ( vproj_base ) myfree((char*)vproj_base); vproj_base = NULL;
-  if ( vproj_space ) myfree((char*)vproj_space); vproj_space = NULL;
-  if ( conhess_base ) free_matrix3(conhess_base); conhess_base = NULL;
+  if ( vhead ) temp_free((char *)vhead);
+  vhead = NULL;
+  if ( vproj_base ) myfree((char*)vproj_base);
+  vproj_base = NULL;
+  if ( vproj_space ) myfree((char*)vproj_space);
+  vproj_space = NULL;
+  if ( conhess_base ) free_matrix3(conhess_base);
+  conhess_base = NULL;
   local_unsave_coords(&saved,SAVE_IN_ATTR);
-  if ( pressures ) temp_free((char*)pressures); pressures = NULL;
-  if ( conrhs ) temp_free((char*)conrhs); conrhs = NULL;
-  if ( ritzvecs ) free_matrix(ritzvecs); ritz_done_flag = 0; ritzvecs = NULL;
+  if ( pressures ) temp_free((char*)pressures);
+  pressures = NULL;
+  if ( conrhs ) temp_free((char*)conrhs);
+  conrhs = NULL;
+  if ( ritzvecs ) free_matrix(ritzvecs);
+  ritz_done_flag = 0; ritzvecs = NULL;
   return;
 
 } // end hessian_cleanup()

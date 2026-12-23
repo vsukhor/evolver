@@ -118,7 +118,7 @@ void raw_generate(void)
 
   /* bounding box (torus only) */
   if ( box_flag && web.torus_flag )
-  { int k,m,n,a[MAXCOORD];
+  { int k,m,n,a[MAXCOORD] = {0};
     struct graphdata gdata[2];
     REAL **per = web.torus_display_period ? web.torus_display_period : web.torus_period;
    
@@ -158,7 +158,7 @@ void raw_generate(void)
         }
   }
   else if ( box_flag && !lazy_transforms_flag )
-  { int k,m,a[MAXCOORD];
+  { int k,m,a[MAXCOORD] = {0};
     struct graphdata gdata[2];
 
     memset(gdata,0,2*sizeof(struct graphdata));
@@ -205,7 +205,7 @@ void raw_generate(void)
 *  Return value: number of triangles plotted
 */
 
-int graphgen()
+int graphgen(void)
 {
   int  graphcount = 0;  /* number of facets done */
   int b,i;
@@ -342,7 +342,7 @@ int graphgen()
 *
 */
 
-void plain_facets()
+void plain_facets(void)
 {
   int i,j,ii,jj,k;
   facetedge_id fe,fe_id;
@@ -721,7 +721,7 @@ void plain_facets()
 *
 */
 
-void plain_string_facets()
+void plain_string_facets(void)
 {
   int i,n;
   facet_id f_id;
@@ -1114,7 +1114,7 @@ void graph_facet_transforms(
 *
 */
 
-void plain_edges()
+void plain_edges(void)
 { 
   int i,k;
   edge_id e_id;
@@ -1380,7 +1380,7 @@ void plain_edges()
 *
 */
 
-void bare_edges()
+void bare_edges(void)
 {
   int i;
   edge_id e_id;
@@ -1437,7 +1437,7 @@ void bare_edges()
 *
 */
 
-void triple_edges()
+void triple_edges(void)
 {
   int i;
   edge_id e_id;
@@ -2229,7 +2229,7 @@ int bfcomp(struct bodyface *a,struct bodyface *b)
 
 struct ww { WRAPTYPE wrap; int count; };
 
-void torus_bodies()
+void torus_bodies(void)
 {
   struct bodyface *allfaces;
   int facemax;
@@ -2793,7 +2793,7 @@ void torus_bodies()
 *                around each facet in a connected manner.
 */
 
-void torus_cells()
+void torus_cells(void)
 {
   facet_id f_id;
   struct graphdata gdata[3];
@@ -3438,10 +3438,10 @@ void gsfn_recur_left_to_right(
           int old_visible;
           int *new_polylist;
           int new_polycount;
-          int new_polyspot;
+          int new_polyspot = 0;
           int splitterv;
           int jj;
-          int low_polyspot;
+          int low_polyspot = 0;
           int new_gcount;
           struct graphdata *new_glist;
 
@@ -3703,6 +3703,7 @@ void gsfn_stage_two(
 
 void slice_edge( struct graphdata *gdata)
 { 
+  (void)gdata;
 }
 
 

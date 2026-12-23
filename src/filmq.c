@@ -172,7 +172,6 @@ void facet_energy_q(
   REAL normal[MAXCOORD];
   int i,j;
   REAL norm;
-  facetedge_id fe_id;
   REAL u = 0.0;  /* gravitational integral */
   REAL z;
   WRAPTYPE wraps[FACET_CTRL];
@@ -225,14 +224,6 @@ skip_from_metric:
   /* apportion area to vertices and midpoints to scale motion */
   /* Note apportionment ratios depend on equivalent test        */
   /* function used to get curvature; here linear used            */
-  { fe_id = get_facet_fe(f_id);
-    for ( i = 0 ; i < FACET_EDGES ; i++, fe_id = get_next_edge(fe_id) )
-    { vertex_id vv_id;
-      edge_id e_id = get_fe_edge(fe_id);
-      vv_id = get_edge_headv(e_id);
-      vv_id = get_edge_midv(e_id);
-    }
-  }
 
   /* calculate surface energy */
   energy *= get_facet_density(f_id);
@@ -317,13 +308,13 @@ void facet_volume_q(facet_id f_id)
 *                  model.
 */
 
-void film_grad_q()
+void film_grad_q(void)
 {
   body_id bi_id;  /* identifier for body i */
   body_id bj_id;  /* identifier for body j */
   facetedge_id fe_id;
   facet_id f_id;
-  REAL g[MAXCOORD];
+  REAL g[MAXCOORD] = {0.0};
   vertex_id v_id[FACET_CTRL];
   REAL *x[FACET_CTRL];
   volgrad *vgptr;
@@ -486,7 +477,7 @@ REAL vintzf(REAL u, REAL v)
 
 } // end vintzf()
 
-void vcoeff_init()
+void vcoeff_init(void)
 {
   REAL t;
 

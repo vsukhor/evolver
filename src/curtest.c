@@ -22,7 +22,7 @@
 *
 */
 
-void curtest()
+void curtest(void)
 {
   facet_id f_id;
   edge_id e_id;

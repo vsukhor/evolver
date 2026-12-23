@@ -31,15 +31,15 @@ void End_OOGL()
 
 #else 
 
-void Begin_OOGL() {}
+void Begin_OOGL(void) {}
 
-void End_OOGL()
+void End_OOGL(void)
 {
   OOGL_flag = 0;
   if ( geomview_flag ) End_geomview();
 }
 
-void UpdateOOGL()
+void UpdateOOGL(void)
 {
   void (*old_start)(void);
   void (*old_end)(void);  

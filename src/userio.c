@@ -161,7 +161,7 @@ void getstring(
 *
 * return: 0 for no pick, 1 for pick
 */
-int read_pick()
+int read_pick(void)
 {
   char pickbuf[500],*ptr;
   int len;
@@ -296,7 +296,7 @@ pick_fail_exit:
 extern int poll (struct pollfd *, unsigned long, int);
 #endif
 
-int check_pick()
+int check_pick(void)
 { 
 #ifdef POLLIN
   struct pollfd pp[2];
@@ -540,7 +540,7 @@ void push_datafd(
 *  purpose:  Exit out of one level of datafile include nest.
 */
 
-void pop_datafd()
+void pop_datafd(void)
 {
   if ( include_depth <= 1 )
      { include_depth = 0; data_fd = NULL;}
@@ -628,7 +628,7 @@ void push_commandfd(
 *  purpose:  Exit out of one level of command file nest.
 */
 
-void pop_commandfd()
+void pop_commandfd(void)
 {
   if ( in_comment )
           { kb_error(2205,"End of file in comment\n",WARNING );  }
@@ -727,7 +727,7 @@ void do_graph_throw ( )
 * Purpose: Print stack trace in case of eval() error.
 *
 */
-void print_eval_stack_trace()
+void print_eval_stack_trace(void)
 {
   int i;
   if ( eval_stack_trace_spot > 0 )
@@ -776,13 +776,7 @@ void kb_error(
 #endif
     if ( mode != WARNING ) definition_error();
 
-/*  if ( read_depth > 1 ) 
-  { sprintf(fullmsg,"\n%s Line %d:\n",
-      cmdfile_stack[read_depth-1].filename,line_no); 
-  }
-  else
-  */
-    fullmsg[0] = 0;
+  fullmsg[0] = 0;
 
   reading_comp_quant_flag = 0;  /* just in case */
 
@@ -796,6 +790,7 @@ void kb_error(
         erroutstring(fullmsg);
         print_eval_stack_trace();
         my_exit(errnum);  
+        break;
 
      case RECOVERABLE_ABORT:
      case RECOVERABLE:
@@ -911,13 +906,13 @@ void kb_error(
         { FILE *oldcommandfd = commandfd;
           if ( commandfd && (commandfd  != stdin) ) pop_commandfd();
           while ( commandfd && (commandfd  != stdin) )
-          { char c[100];
+          { char c[PATHSIZE+100];
             if ( commandfd != oldcommandfd )
             {
               sprintf(c,"called from file %s at line %d\n",
                   cmdfile_stack[read_depth-1].filename,
                   cmdfile_stack[read_depth-1].line);
-              strncat(fullmsg,c,size-strlen(fullmsg));
+              strncat(fullmsg,c,size-strlen(fullmsg)-1);
             }
             pop_commandfd();
           }
@@ -1176,7 +1171,7 @@ void start_logfile(char *filename)
 * purpose: end logging input and output.
 */
 
-void stop_logfile()
+void stop_logfile(void)
 {
   if ( logfilefd ) fclose(logfilefd);
   logfilefd = NULL;
@@ -1217,7 +1212,7 @@ void start_keylogfile(char *filename)
 * purpose: end key logging
 */
 
-void stop_keylogfile()
+void stop_keylogfile(void)
 {
   if ( keylogfilefd ) fclose(keylogfilefd);
   keylogfilefd = NULL;
@@ -1234,6 +1229,7 @@ void stop_keylogfile()
 
 void set_scroll_size(int rows)
 {
+  (void)rows;
 #ifdef MSC
   COORD size;
   if ( rows < 1)

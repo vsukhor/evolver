@@ -216,7 +216,7 @@ void sqcurve_method_init(
 *            the order the built-in calculation takes them.
 */
 
-char *sq_mean_curv_method_name()
+char *sq_mean_curv_method_name(void)
 { if ( normal_curvature_flag ) return "normal_sq_mean_curvature";
   if ( effective_area_flag ) return "eff_area_sq_mean_curvature";
   return "sq_mean_curvature";
@@ -230,7 +230,7 @@ char *sq_mean_curv_method_name()
 *            the instance made for square_curvature the method they ask.
 */
 
-void sq_mean_curv_choose()
+void sq_mean_curv_choose(void)
 { int k,n;
   struct gen_quant_method *gm;
   char *name = sq_mean_curv_method_name();
@@ -345,6 +345,7 @@ void sqcurve_grad_precalc(
   WRAPTYPE *wraps
 )
 { 
+  (void)wraps;
   REAL det;
   struct v_curve_t *vc[FACET_VERTS];
   int i,j,k;
@@ -623,7 +624,7 @@ void vertex_volume(vertex_id v_id)
 *  Purpose: Initializes data structures for square curvature.
 */
 
-void sqcurve_method_cleanup()
+void sqcurve_method_cleanup(void)
 {
   if ( v_curve ) { temp_free((char*)v_curve); v_curve = NULL; }
   if ( e_curve ) { temp_free((char*)e_curve); e_curve = NULL; }
@@ -762,7 +763,7 @@ REAL sqcurve_method_value(struct qinfo *v_info)
    else /* plain squared curvature */
      venergy = SDIM_dot(vc->force,vc->force)/area/area/4;
 
-   return venergy*vc->a/3;
+  return venergy*vc->a/3;
 } // end sqcurve_method_value()
 
 /*************************************************************************
@@ -784,7 +785,6 @@ REAL sqcurve_method_grad(struct qinfo *v_info)
   REAL fudge11=0.0,fudge12=0.0,fudge13=0.0; /* combinations of values */
   REAL fudge21=0.0,fudge22=0.0,fudge23=0.0; /* combinations of values */
   REAL h; /* curvature */
-  REAL area; /* curvature normalization area */
   REAL a;     /* integral area allocation */
   struct v_curve_t *vc = v_curve + loc_ordinal(v_id);
   ATTR attr = get_vattr(v_id);
@@ -805,8 +805,7 @@ REAL sqcurve_method_grad(struct qinfo *v_info)
   if ( vc->area == 0.0 ) return 0.0;
   if ((attr & BOUNDARY) && !(mi->flags & IGNORE_CONSTR))
     goto neighbors;  /* no curvature here */
-  if ( !boundary_curvature_flag ) {  area = a = vc->a/3; } 
-  else { a = vc->a/3; area = vc->area/3; }
+  a = vc->a/3;
   for ( i = 0 ; i < SDIM  ;i++ ) /* alloc area deriv */
     if ( boundary_curvature_flag ) 
        ad[i] = vc->star_force[i]/3;
@@ -1053,7 +1052,6 @@ neighbors: /* forces due to curvature at neighbors */
                 + aw[i]/vc1->norm - vc1->f*2*vw[i]/vc1->norm/vc1->norm)*3;
               ad[i] = ec->deriv[1][i]/3;
             }
-            area = vc1->area/3;
             a = vc1->a/3;
             for ( i = 0 ; i < SDIM ; i++ )
             {
@@ -1113,7 +1111,6 @@ neighbors: /* forces due to curvature at neighbors */
                           + aw[i]/vc2->norm - vc2->f*2*vw[i]/vc2->norm/vc2->norm)*3;
               ad[i] = ec->deriv[0][i]/3;
             }
-            area = vc2->area/3;
             a = vc2->a/3;
             for ( i = 0 ; i < SDIM ; i++ )
             {
@@ -1151,6 +1148,7 @@ void sqcurve_string_init(
   struct method_instance *mi
  )
 { 
+  (void)mode; (void)mi;
   if ( web.modeltype != LINEAR )
     kb_error(2864,"Method sqcurve_string only for LINEAR model.\n",
        RECOVERABLE);
@@ -1379,7 +1377,8 @@ void sqcurve_string_marked_init(
   int mode,
   struct method_instance *mi
 )
-{ int eltype;
+{ (void)mode; (void)mi;
+  int eltype;
 
   if ( web.modeltype != LINEAR )
     kb_error(2662,"Method sqcurve_string_mark only for LINEAR model.\n",
@@ -1411,14 +1410,14 @@ REAL sqcurve_string_marked_value(struct qinfo *v_info)
   REAL hh,a1,a2;
   REAL power;
   struct method_instance *mi = METH_INSTANCE(v_info->method);
-  int k,k1=0,k2=0;
+  int k,k2=0;
   int mark = (int)(mi->parameter_2);
   
   // find the marked edges
   for ( k = 0 ; k < v_info->vcount ; k++ )
   { if ( mark ? (v_info->marked[k] & mark) : v_info->marked[k] )
     { if ( side1 == NULL ) 
-      { side1 = v_info->sides[0][k]; k1 = k; }
+      side1 = v_info->sides[0][k];
 	  else if ( side2 == NULL )
 	  { side2 = v_info->sides[0][k]; k2 = k; }
 	  else 
@@ -1671,7 +1670,8 @@ void sqcurve2_string_init(
   int mode,
   struct method_instance *mi
 )
-{ int eltype;
+{ (void)mode; (void)mi;
+  int eltype;
   int k;
   
   if ( web.modeltype != LINEAR )
@@ -1805,6 +1805,7 @@ void sqcurve3_string_init(
   struct method_instance *mi
 )
 { 
+  (void)mode; (void)mi;
   if ( web.modeltype != LINEAR )
     kb_error(4864,"Method sqcurve3_string only for LINEAR model.\n",
        RECOVERABLE);
@@ -1920,18 +1921,15 @@ REAL sqcurve3_string_all(
 *
 *  purpose:  Wrappers for sqcurve3_string method.
 */
-REAL sqcurve3_string_value(v_info)
-struct qinfo *v_info;
+REAL sqcurve3_string_value(struct qinfo *v_info)
 { return sqcurve3_string_all(v_info,METHOD_VALUE);
 }
 
-REAL sqcurve3_string_grad(v_info)
-struct qinfo *v_info;
+REAL sqcurve3_string_grad(struct qinfo *v_info)
 { return sqcurve3_string_all(v_info,METHOD_GRADIENT);
 }
 
-REAL sqcurve3_string_hess(v_info)
-struct qinfo *v_info;
+REAL sqcurve3_string_hess(struct qinfo *v_info)
 { return sqcurve3_string_all(v_info,METHOD_HESSIAN);
 }
 /* end sqcurve3_string method  */
@@ -1959,7 +1957,8 @@ void sq_mean_curv_cyl_init(
   int mode,
   struct method_instance *mi
 )
-{ int k;
+{ (void)mode; (void)mi;
+  int k;
   int eltype;
 
   if ( web.modeltype != LINEAR )
@@ -2027,21 +2026,14 @@ REAL sq_mean_curv_cyl_all(
     REAL gradprod=0.0; /* one less power, for grad */
     REAL hessprod=0.0; /* two less power, for hess */
     int k;
-    REAL dx_dx0=-1,dx_dx1=1,dx_dy0=0,dx_dy1=0;
-    REAL dss_dx0,dss_dx1,dss_dy0,dss_dy1;
-    REAL dhterm_dx0,dhterm_dx1,dhterm_dy0,dhterm_dy1;
+    REAL dx_dx0=-1,dx_dy1=0;
+    REAL dss_dx0,dss_dx1,dss_dy1;
+    REAL dhterm_dx0,dhterm_dx1,dhterm_dy1;
     REAL dprod_dx0,dprod_dx1,dprod_dy1;
     
-    REAL dss_dx0_dx0,dss_dx0_dx1,dss_dx0_dy0=0,dss_dx0_dy1=0;
-    REAL dss_dx1_dx0,dss_dx1_dx1,dss_dx1_dy0=0,dss_dx1_dy1=0;
-    REAL dss_dy0_dx0=0,dss_dy0_dx1=0,dss_dy0_dy0,dss_dy0_dy1;
-    REAL dss_dy1_dx0=0,dss_dy1_dx1=0,dss_dy1_dy0,dss_dy1_dy1;
+    REAL dss_dx0_dx0,dss_dx0_dy1=0,dss_dx1_dy1=0,dss_dy1_dy1;
    
-    REAL dhterm_dx0_dx0,dhterm_dx0_dx1,dhterm_dx0_dy0,dhterm_dx0_dy1;
-    REAL dhterm_dx1_dx0,dhterm_dx1_dx1,dhterm_dx1_dy0,dhterm_dx1_dy1;
-    REAL dhterm_dy0_dx0,dhterm_dy0_dx1,dhterm_dy0_dy0,dhterm_dy0_dy1;
-    REAL dhterm_dy1_dx0,dhterm_dy1_dx1,dhterm_dy1_dy0,dhterm_dy1_dy1;
-    
+    REAL dhterm_dx0_dx0,dhterm_dx0_dy1,dhterm_dx1_dy1,dhterm_dy1_dy1;
     REAL dprod_dx0_dx0,dprod_dx0_dy1;
     REAL dprod_dx1_dy1;
     REAL dprod_dy1_dy1;
@@ -2059,10 +2051,8 @@ REAL sq_mean_curv_cyl_all(
     /* gradient */
     dss_dx0 = -2*side1[0];
     dss_dx1 =  2*side1[0];
-    dss_dy0 = -2*side1[1];
     dss_dy1 =  2*side1[1];
     dhterm_dx0 = sign*2*(-1/ss - dx/ss/ss*dss_dx0);
-    dhterm_dy0 = sign*2*(      - dx/ss/ss*dss_dy0);
     dhterm_dx1 = sign*2*( 1/ss - dx/ss/ss*dss_dx1);
     dhterm_dy1 = sign*2*(      - dx/ss/ss*dss_dy1);
     dprod_dx0 = power*gradprod*dhterm_dx0;
@@ -2077,50 +2067,14 @@ REAL sq_mean_curv_cyl_all(
 
     /* hessian */
     dss_dx0_dx0 = 2;
-    dss_dx0_dx1 = -2;
-    dss_dx1_dx0 = -2;
-    dss_dx1_dx1 = 2;
-    dss_dy0_dy0 = 2;
-    dss_dy0_dy1 = -2;
-    dss_dy1_dy0 = -2;
     dss_dy1_dy1 = 2;
      
     dhterm_dx0_dx0 = sign*2*(1/ss/ss*dss_dx0 - dx_dx0/ss/ss*dss_dx0
                          +2*dx/ss/ss/ss*dss_dx0*dss_dx0 - dx/ss/ss*dss_dx0_dx0);
-    dhterm_dx0_dx1 = sign*2*(1/ss/ss*dss_dx1 - dx_dx1/ss/ss*dss_dx0
-                         +2*dx/ss/ss/ss*dss_dx1*dss_dx0 - dx/ss/ss*dss_dx0_dx1);
-    dhterm_dx0_dy0 = sign*2*(1/ss/ss*dss_dy0 - dx_dy0/ss/ss*dss_dx0
-                         +2*dx/ss/ss/ss*dss_dy0*dss_dx0 - dx/ss/ss*dss_dx0_dy0);
     dhterm_dx0_dy1 = sign*2*(1/ss/ss*dss_dy1 - dx_dy1/ss/ss*dss_dx0
                          +2*dx/ss/ss/ss*dss_dy1*dss_dx0 - dx/ss/ss*dss_dx0_dy1);
-                         
-    dhterm_dy0_dx0 = sign*2*(-dx_dx0/ss/ss*dss_dy0 +2*dx/ss/ss/ss*dss_dx0*dss_dy0
-                                  - dx/ss/ss*dss_dy0_dx0);
-    dhterm_dy0_dx1 = sign*2*(-dx_dx1/ss/ss*dss_dy0 +2*dx/ss/ss/ss*dss_dx1*dss_dy0
-                                  - dx/ss/ss*dss_dy0_dx1);
-    dhterm_dy0_dy0 = sign*2*(-dx_dy0/ss/ss*dss_dy0 +2*dx/ss/ss/ss*dss_dy0*dss_dy0
-                                  - dx/ss/ss*dss_dy0_dy0);
-    dhterm_dy0_dy1 = sign*2*(-dx_dy1/ss/ss*dss_dy0 +2*dx/ss/ss/ss*dss_dy1*dss_dy0
-                                  - dx/ss/ss*dss_dy0_dy1);
-   
-     
-    dhterm_dx1_dx0 = sign*2*(-1/ss/ss*dss_dx0 - dx_dx0/ss/ss*dss_dx1
-                         +2*dx/ss/ss/ss*dss_dx0*dss_dx1 - dx/ss/ss*dss_dx1_dx0);
-    dhterm_dx1_dx1 = sign*2*(-1/ss/ss*dss_dx1 - dx_dx1/ss/ss*dss_dx1
-                         +2*dx/ss/ss/ss*dss_dx1*dss_dx1 - dx/ss/ss*dss_dx1_dx1);
-    dhterm_dx1_dy0 = sign*2*(-1/ss/ss*dss_dy0 - dx_dy0/ss/ss*dss_dx0
-                         +2*dx/ss/ss/ss*dss_dy0*dss_dx1 - dx/ss/ss*dss_dx1_dy0);
     dhterm_dx1_dy1 = sign*2*(-1/ss/ss*dss_dy1 - dx_dy1/ss/ss*dss_dx0
                          +2*dx/ss/ss/ss*dss_dy1*dss_dx1 - dx/ss/ss*dss_dx1_dy1);
-    
-    
-    
-    dhterm_dy1_dx0 = sign*2*(-dx_dx0/ss/ss*dss_dy1 +2*dx/ss/ss/ss*dss_dx0*dss_dy1
-                                  - dx/ss/ss*dss_dy1_dx0);
-    dhterm_dy1_dx1 = sign*2*(-dx_dx1/ss/ss*dss_dy1 +2*dx/ss/ss/ss*dss_dx1*dss_dy1
-                                  - dx/ss/ss*dss_dy1_dx1);
-    dhterm_dy1_dy0 = sign*2*(-dx_dy0/ss/ss*dss_dy1 +2*dx/ss/ss/ss*dss_dy0*dss_dy1
-                                  - dx/ss/ss*dss_dy1_dy0);
     dhterm_dy1_dy1 = sign*2*(-dx_dy1/ss/ss*dss_dy1 +2*dx/ss/ss/ss*dss_dy1*dss_dy1
                                   - dx/ss/ss*dss_dy1_dy1);
    
@@ -2648,6 +2602,7 @@ void sq_gauss_curv_cyl_init(
   struct method_instance *mi
 )
 { 
+  (void)mode; (void)mi;
   if ( web.modeltype != LINEAR )
      kb_error(4486,"sq_gaussian_curv_cyl method only for LINEAR model.\n",
         RECOVERABLE);
@@ -2666,7 +2621,8 @@ REAL sq_gauss_curv_cyl_all(
   struct qinfo *v_info,
   int mode /* METHOD_VALUE, METHOD_GRADIENT, or METHOD_HESSIAN */
 )
-{ REAL energy = 0.0;
+{ (void)v_info;
+  REAL energy = 0.0;
 
   /* Notes on incoming data:
        v_info->vcount is number of vertices in v_info; it will be 3

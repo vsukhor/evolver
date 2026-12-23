@@ -187,7 +187,7 @@ void calc_simplex_volume(facet_id f_id)
 *  Purpose: Compute volume gradients for vertices on facets.
 */
 
-void simplex_grad_l()
+void simplex_grad_l(void)
 {
   body_id bi_id;  /* identifier for body i */
   body_id bj_id;  /* identifier for body j */
@@ -338,7 +338,7 @@ struct simplex *slistmake(int);
 * purpose: set up data structures needed in simplex refining.
 */
 
-void refine_simplex_init()
+void refine_simplex_init(void)
 {
 
   dim = web.dimension;
@@ -464,7 +464,7 @@ static int tablesize;     /* current table size, power of 2 */
 *
 * purpose: initialize simplex edge hash table
 */
-void init_hash_table()
+void init_hash_table(void)
 {
   hashentries = 0;
   tablesize = 64; hashmask = tablesize-1; maxload = 48;
@@ -478,7 +478,7 @@ void init_hash_table()
 *
 * purpose: rehash all entries upon table expansion
 */
-void rehash()
+void rehash(void)
 { struct entry *oldhashtable = simhashtable;
   int i,j;
   struct entry *h;
@@ -523,7 +523,7 @@ void rehash()
 *
 * purpose: deallocate simplex edge hash table
 */
-void end_hash_table()
+void end_hash_table(void)
 { 
   myfree((char*)simhashtable);
   simhashtable = NULL;
@@ -601,7 +601,7 @@ static REAL sort_vector[10] = { 1.428573894832849893,
     0.23888983762994894, -0.8892745828781876439, 0.19926767848989298,
     2.598989877489299135, 0.799299992976615};
 
-void refine_all_simplices()
+void refine_all_simplices(void)
 {
   facet_id f_id;
   edge_id e_id;
@@ -702,7 +702,7 @@ void refine_all_simplices()
 *                to 3D.
 */
 
-void hi_dim_graph()
+void hi_dim_graph(void)
 {
   struct graphdata gdata[MAXCOORD+1];
   facet_id f_id;
@@ -795,6 +795,7 @@ void calc_simplex_edge_energy(
   int mode // unused
 )
 {
+  (void)mode;
   struct constraint *constr;
   int i,j,k,m;
   REAL energy = 0.0;
@@ -1352,14 +1353,14 @@ int simplex_delete_edge(vertex_id v1, vertex_id v2)
 int simplex_delete_facet(facet_id f_id)
 {
   int j,k,m,n;
-  struct sid { vertex_id v1,v2; REAL length; } sids[MAXCOORD*MAXCOORD],*ss;
+  struct sid { vertex_id v1,v2; REAL length; } sids[MAXCOORD*MAXCOORD];
   int sscount;
   vertex_id *v;
   REAL sum;
 
   v = get_facet_vertices(f_id);
-  for ( m = 0,ss=sids,sscount = 0 ; m < web.dimension ; m++ )
-     for ( n = m+1 ; m <= web.dimension ; m++,ss++,sscount++ )
+  for ( m = 0,sscount = 0 ; m < web.dimension ; m++ )
+     for ( n = m+1 ; m <= web.dimension ; m++,sscount++ )
      { REAL *x1 = get_coord(v[m]);
         REAL *x2 = get_coord(v[n]);
         for (  k = 0, sum = 0.0 ; k < web.dimension ; k++ )
@@ -1587,6 +1588,7 @@ void simplex_vector_integral_init(
   struct method_instance *mi
 )
 {
+  (void)mode; (void)mi;
   if ( web.dimension != SDIM-1 )
      kb_error(1551,"simplex_vector_integral method only for N-1 D facets in N D.\n",
 
@@ -1676,8 +1678,7 @@ REAL simplex_vector_integral_grad(struct qinfo *f_info)
 * purpose:  method hessian
 *
 */
-REAL simplex_vector_integral_hess(f_info)
-struct qinfo *f_info;
+REAL simplex_vector_integral_hess(struct qinfo *f_info)
 { return simplex_vector_integral_all(f_info,METHOD_HESSIAN);
 }
 
@@ -1817,6 +1818,7 @@ void simplex_k_vector_integral_init(
   struct method_instance *mi
 )
 {
+  (void)mode;
   if ( web.modeltype == QUADRATIC ) 
      kb_error(1553,"simplex_k_vector_integral method not for QUADRATIC model.\n",
         RECOVERABLE);

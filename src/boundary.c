@@ -484,7 +484,7 @@ void partner_hit_velocity_fix(void)
 *          set volgrad velocity on each to average.
 */
 
-void partner_hit_volgrad_fix()
+void partner_hit_volgrad_fix(void)
 { vertex_id v_id,vv_id;
   struct boundary *bdry;
   int i,exnum,partner,eltype;
@@ -599,7 +599,7 @@ void partner_shift_grads(
 *          lower id.
 */
 
-void partner_move()
+void partner_move(void)
 { vertex_id v_id,vv_id;
   struct boundary *bdry;
   int i,exnum,partner,eltype;

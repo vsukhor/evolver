@@ -50,6 +50,7 @@ void knot_power_init(
   struct method_instance *mi
 )
 {
+  (void)mode; (void)mi;
   if ( threadflag )
   { /* get edge lengths up to date, since many threads will use each */
     edge_id e_id;
@@ -1204,6 +1205,7 @@ void facet_knot_energy_init(
   struct method_instance *mi
 )
 {
+  (void)mode; (void)mi;
   REAL *x;
   vertex_id v_id,vv_id; 
   int i;
@@ -1396,6 +1398,7 @@ void facet_knot_energy_fix_init(
   struct method_instance *mi
 )
 {
+  (void)mode; (void)mi;
   edge_id e_id;
   REAL *x;
   vertex_id v_id,vv_id; 
@@ -1567,6 +1570,7 @@ void xfacet_knot_energy_init(
   struct method_instance *mi
 )
 {
+  (void)mode; (void)mi;
   exponent_param = lookup_global(SURF_KNOTPOW_NAME);
   if ( exponent_param < 0 ) /* missing, so add */
   { exponent_param = add_global(SURF_KNOTPOW_NAME);
@@ -1828,6 +1832,7 @@ void bi_surface_init(
   struct method_instance *mi
 )
 {
+  (void)mode;
   REAL *x;
   vertex_id v_id,vv_id; 
   int i;
@@ -1906,8 +1911,7 @@ REAL bi_surface_energy(struct qinfo *v_info)
 *
 */
 
-REAL bi_surface_gradient(v_info)
-struct qinfo *v_info;
+REAL bi_surface_gradient(struct qinfo *v_info)
 { REAL *x = pair_coord(v_info->id);
   vertex_id v_id;
   int i;

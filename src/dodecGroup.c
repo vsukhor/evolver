@@ -286,7 +286,7 @@ WRAPTYPE dodec_inverse( WRAPTYPE element )
 } // end dodec_inverse()
  
 /* This function initializes the group generators */
-void init_gen()
+void init_gen(void)
 {
   WRAPTYPE i;
 
@@ -342,7 +342,7 @@ WRAPTYPE dodec_compose(
   if(NUMGEN(compp)>5)
      printf("too many generators \n");
 
-     return(compp);
+  return(compp);
 
 } // end dodec_compose()
 

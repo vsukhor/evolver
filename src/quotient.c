@@ -84,7 +84,7 @@ int genpower_var = -1;  /* reset at start of surface */
  
  /* this function simply checks to see if the user has changed the order,
      and if so, updates the matrix */
- void new_rot_order()
+ void new_rot_order(void)
  {
    if ((rotorder_var = lookup_global(ROTORDER_NAME)) < 0)
    {
@@ -106,14 +106,14 @@ int genpower_var = -1;  /* reset at start of surface */
  } // end new_rot_order()
 
  /* called by recalc() even if not using symmetry, hence don't set user var */
- void reset_rot_order()
+ void reset_rot_order(void)
  {
    if (lookup_global(ROTORDER_NAME) >= 0)
    new_rot_order();
  } // end reset_rot_order()
 
  /* this is called so often if shouldn't do any work unless never used before */
- void rot_new_order()
+ void rot_new_order(void)
  {
    if (rotorder_var<0)
    new_rot_order();
@@ -211,6 +211,7 @@ int genpower_var = -1;  /* reset at start of surface */
    WRAPTYPE wrap  /* encoded symmetry group element */
  )
  {
+  (void)x;
    rot_new_order();
    rot_wrap(yform,xform,-wrap);
  } // end rot_form_pullback()
@@ -284,6 +285,7 @@ int genpower_var = -1;  /* reset at start of surface */
    WRAPTYPE wrap  /* encoded symmetry group element */
  )
  {
+  (void)x;
    frot_wrap(yform,xform,-wrap);
  } // end frot_form_pullback()
 
@@ -439,6 +441,7 @@ int genpower_var = -1;  /* reset at start of surface */
    WRAPTYPE wrap  /* encoded symmetry group element */
  )
  {
+  (void)x;
    pgcube_wrap(yform,xform,pgcube_inverse(wrap));
  } // end pgcube_form_pullback()
 
@@ -566,6 +569,7 @@ int genpower_var = -1;  /* reset at start of surface */
    WRAPTYPE wrap  /* encoded symmetry group element */
  )
  {
+  (void)x;
    pgcube_wrap(yform,xform,pgcube_inverse(cubel_pg(wrap)));
  } // end cubel_form_pullback()
 
@@ -598,7 +602,8 @@ int genpower_var = -1;  /* reset at start of surface */
  void xyz_form_pullback(
    REAL *x, REAL *xform, REAL *yform, WRAPTYPE wrap
  )
- { xyz_wrap(yform,xform,-wrap); }
+ { (void)x;
+  xyz_wrap(yform,xform,-wrap); }
 
  /****************************************************************
  *
@@ -624,7 +629,8 @@ int genpower_var = -1;  /* reset at start of surface */
  void central_form_pullback(
    REAL *x, REAL *xform, REAL *yform, WRAPTYPE wrap
  )
- { int n;
+ { (void)x;
+  int n;
    for ( n = 0 ; n < SDIM ; n++ ) xform[n] = wrap ? -yform[n] : yform[n];
 
  } // end central_form_pullback()
@@ -678,7 +684,8 @@ static int twist_var = -1;
  void screw_form_pullback(
    REAL *x, REAL *xform, REAL *yform, WRAPTYPE wrap
  )
- { REAL angle;
+ { (void)x;
+  REAL angle;
    angle = globals(twist_var)->value.real * M_PI/180;
    xform[0] = yform[0]*cos(wrap*angle) + yform[1]*sin(wrap*angle);
    xform[1] = -yform[0]*sin(wrap*angle) + yform[1]*cos(wrap*angle);
@@ -829,7 +836,8 @@ WRAPTYPE quarter_turn_inverse(WRAPTYPE wrap)
  void quarter_turn_form_pullback(
    REAL *x, REAL *xform, REAL *yform, WRAPTYPE wrap
  )
- { int zwrap;
+ { (void)x;
+  int zwrap;
    zwrap = (wrap >> 2*TWRAPBITS) & WRAPMASK;
    yform[2] = xform[2];
    switch ( (zwrap + 20) % 4 )

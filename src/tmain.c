@@ -87,7 +87,7 @@ int tty_flag;  /* to do tty interface instead of menus */
 #endif
 
 #ifdef SHARED_MEMORY
-void m_set_idlist()
+void m_set_idlist(void)
 { proc_ids[GET_THREAD_ID] = getpid(); }
 #endif
 
@@ -97,12 +97,28 @@ void m_set_idlist()
 
 /********************************************************************
 *
+* function: push_command_file()
+*
+* purpose: Start reading the command file named on the command line.
+*          An error traps back to here, to skip the file.
+*/
+static void push_command_file(char *cmdfilename)
+{
+  if ( !setjmp(jumpbuf[subshell_depth]) )
+    push_commandfd(NULL,cmdfilename);
+} // end push_command_file()
+
+/********************************************************************
+*
 * function: main()
 *
 * purpose: program entry point
 */
 int main(int argc,char *argv[]) 
 { int pause_flag=0;  /* whether to pause after banner message */
+#ifndef __cplusplus
+  static char *first_datafile;  /* static to survive longjmp */
+#endif
 
   msgmax = 2000; 
   if ( !msg ) msg = my_list_calloc(1,msgmax,ETERNAL_BLOCK); 
@@ -216,9 +232,9 @@ int main(int argc,char *argv[])
 
           case 'r' : // -r command line option
                  if ( argv[0][2] )
-                   strncpy(cmdstring,argv[0]+2,sizeof(cmdstring));
+                   kb_strncpy(cmdstring,argv[0]+2,sizeof(cmdstring));
                  else /* probably a space inserted */
-                 { strncpy(cmdstring,argv[1],sizeof(cmdstring));
+                 { kb_strncpy(cmdstring,argv[1],sizeof(cmdstring));
                    ++argv; argc--; 
                  }
                  // convert escapes
@@ -283,6 +299,7 @@ int main(int argc,char *argv[])
           case 'l' : just_lex_flag = 1; break;
           default:
                  sprintf(msg,"Illegal option: %s\n",argv[0]); outstring(msg);
+                 /* fall through */
           case 'h' :
                  outstring("Legal options: \n"); 
                  outstring("  -ffilename          take commands from file\n"); 
@@ -362,7 +379,6 @@ int main(int argc,char *argv[])
   TlsSetValue(thread_data_key,(void*)&default_thread_data);  // for main thread
   if ( threadflag )
   { int i;
-    int retval;
     SYSTEM_INFO si;
     GetSystemInfo(&si);
     workthread_wakeup = CreateEvent(NULL,TRUE,FALSE,NULL);
@@ -370,9 +386,9 @@ int main(int argc,char *argv[])
     barrier_event = CreateEvent(NULL,TRUE,TRUE,NULL);
 
 #if _WIN32_WINNT >= 0x0500  
-    { retval = InitializeCriticalSectionAndSpinCount(&thread_cs,spincount); 
-      retval = InitializeCriticalSectionAndSpinCount(&element_cs,spincount); 
-      retval = InitializeCriticalSectionAndSpinCount(&web_cs,spincount); 
+    { InitializeCriticalSectionAndSpinCount(&thread_cs,spincount); 
+      InitializeCriticalSectionAndSpinCount(&element_cs,spincount); 
+      InitializeCriticalSectionAndSpinCount(&web_cs,spincount); 
     }
 #else
     { InitializeCriticalSection(&thread_cs); 
@@ -417,15 +433,15 @@ int main(int argc,char *argv[])
           outstring(msg);
         }
         else
-        { sprintf(errmsg,"Cannot set affinity of worker thread %d to cpu %d; \n  process affinity mask is 0x%X.\n",
-                  i+1,i+1,proc_affinity_mask);
+        { sprintf(errmsg,"Cannot set affinity of worker thread %d to cpu %d; \n  process affinity mask is 0x%llX.\n",
+                  i+1,i+1,(unsigned long long)proc_affinity_mask);
           kb_error(1932,errmsg,WARNING);
         }
       }
     }
     WaitForSingleObject(mainthread_wakeup,INFINITE);
     sprintf(msg,"Created %d worker threads on %d processor machine.\n",
-        procs_requested,si.dwNumberOfProcessors);
+        procs_requested,(int)si.dwNumberOfProcessors);
     if ( si.dwNumberOfProcessors == 1 ) 
        spincount = 1;  /* spin worthless on 1 cpu */
     else spincount = 4000;
@@ -522,10 +538,8 @@ int main(int argc,char *argv[])
   push_commandfd(stdin,"stdin");
 
   subshell_depth = 0;
-  if ( cmdfilename )    /* trap back to here if error and skip cmdfilename */
-  { if ( !setjmp(jumpbuf[subshell_depth]) )    
-      push_commandfd(NULL,cmdfilename);
-  }
+  if ( cmdfilename )
+    push_command_file(cmdfilename);
 
 #ifdef __cplusplus
   char *to_load = (argc > 0) ? argv[0] : NULL; 
@@ -559,6 +573,7 @@ int main(int argc,char *argv[])
   }
 
 #else
+  first_datafile = (argc > 0) ? argv[0] : NULL;
   if ( setjmp(loadjumpbuf) )
   { /* LOAD command returns here */
     if ( list && (list != permlist)) 
@@ -577,8 +592,8 @@ int main(int argc,char *argv[])
         startup(NULL);
     }
     else
-    { if ( argc > 0 ) 
-	    startup(argv[0]);
+    { if ( first_datafile ) 
+	    startup(first_datafile);
       else
 	  {
 #ifdef MPI_EVOLVER
@@ -629,7 +644,7 @@ void loadstub()
 *          whose name starts with "ev" and tries to set affinity
 *          to an unused CPU.
 */
-void affinity_mongering()
+void affinity_mongering(void)
 {   char szProcessName[MAX_PATH];
     DWORD aProcesses[1024];
 	DWORD this_process = GetCurrentProcessId();
@@ -783,6 +798,7 @@ int exec_commands(
 struct thread_data mac_exec_thread_data;
 void *mac_exec_commands(FILE *arg)
 {
+  (void)arg;
 
 #ifdef __cplusplus
   char *to_load = NULL;
@@ -1056,11 +1072,11 @@ void thread_stage_setup (void);
 void task_caller(int thread_tasknum)
 { 
   struct thread_data *data = GET_THREAD_DATA;
-  long long int task_caller_elapsed_time;
   long long int now;
   data->task_state = 1;
 
 PROF_NOW(now);
+(void)now;  /* unused without profiling */
 #ifdef _MSC_VER
 data->stagestart[0] = now;
 #endif
@@ -1430,7 +1446,7 @@ static void band_to_stage(int band, int *proc, int *stage)
 *          based on the partition_proc and partition_stage attributes.
 *          Called by thread_stage_setup() or by the user command make_thread_lists.
 */
-void make_thread_lists()
+void make_thread_lists(void)
 { int i,proc,stage;
   vertex_id v_id;
   edge_id e_id;
@@ -1572,7 +1588,7 @@ void make_thread_lists()
 REAL oblique_coeff[MAXCOORD] = { 0.123458010988482,1.087072702850924,
   0.827769070277524,0.462988927027};
 
-void thread_stage_setup()
+void thread_stage_setup(void)
 { int i,pcount,pspot,perstage;
   vertex_id v_id;
   int proc,stage;
@@ -1821,7 +1837,7 @@ void thread_launch(int task, int element_type)
 */
 
 
-element_id thread_next_element()
+element_id thread_next_element(void)
 { element_id id;
   int proc,nextproc;
   int eltype;
@@ -1829,7 +1845,7 @@ element_id thread_next_element()
   struct thread_data *data;
 
   long long int now=0;  /* for timing */
-
+  (void)now;  /* unused without profiling */
 
   /* First, in case multithreading not being used */
   if ( threadflag == 0 )
@@ -1891,7 +1907,8 @@ data->stagestart[th->stage] = now;
 #ifdef WINTHREADS
 /* Indirection to lock functions to avoid including windows.h everywhere */
 int mylock_element(element_id id)
-{  if ( TryEnterCriticalSection(element_mutex_ptr)==0 )
+{  (void)id;
+   if ( TryEnterCriticalSection(element_mutex_ptr)==0 )
     {EnterCriticalSection(element_mutex_ptr);
      element_locks++;
     }
@@ -1899,7 +1916,8 @@ int mylock_element(element_id id)
    return 0;  /* so can be used in conditionals */
 }
 int myunlock_element(element_id id)
-{  LeaveCriticalSection(element_mutex_ptr); 
+{  (void)id;
+   LeaveCriticalSection(element_mutex_ptr); 
    return 0;
 }
 int mylock_web(void)
@@ -1949,7 +1967,7 @@ int myunlock_element(element_id id)
 * 
 * purpose: tries to find out current CPU speed for profiling reports.
 */
-void find_cpu_speed()
+void find_cpu_speed(void)
 {
 #if defined(_MSC_VER) && defined(PROFILING)
   { /* use high-performance counter to estimate frequency */

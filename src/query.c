@@ -368,7 +368,7 @@ void commaize(char *s)
 8          counts.
 */
 
-void print_profiling()
+void print_profiling(void)
 { 
   #ifdef PROF_EVALS
   int i,k;
@@ -497,7 +497,7 @@ void print_profiling()
 * purpose: Reset profiling elapsed times.
 */
 
-void reset_profiling()
+void reset_profiling(void)
 { int i,k;
   for ( i = 0 ; i < web.global_count ; i++ )
   {
@@ -558,7 +558,7 @@ void reset_profiling()
 *          variables whose change should cause a recalc().
 */
 
-void mark_recalc_params()
+void mark_recalc_params(void)
 {
   int n,i,k,j;
 

@@ -84,6 +84,7 @@ int constr_proj(
   vertex_id v_id /* vertex for DETECT mode, or passing on to constraint eval */
 )
 {
+  (void)detect_flag;
 /* maximum number of hit constraints */
 #define MAXCONSTR MAXCOORD
   int i,j;

@@ -648,7 +648,7 @@ int mdp_(
      integer i__1;
 
      /* Local variables */
-     STATIC integer ofree, i, s, li, es, vi, ls, ilpmax, tag, evi, ilp, lvi;
+     STATIC integer ofree = 0, i, s, li, es, vi, ls, ilpmax, tag, evi, ilp, lvi;
 
 
 /* ----INITIALIZE TAG */

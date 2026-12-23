@@ -21,35 +21,41 @@
   int parts,
   int algorithm /* METIS_ or KMETIS_ */
 )
-{ kb_error(1623,"This Evolver not compiled with METIS library.\n",RECOVERABLE);
+{ (void)parts; (void)algorithm;
+  kb_error(1623,"This Evolver not compiled with METIS library.\n",RECOVERABLE);
 
 }
 void metis_partition_dual(
   int parts,
   int algorithm /* METIS_ or KMETIS_ */
 )
-{ kb_error(1624,"This Evolver not compiled with METIS library.\n",RECOVERABLE);
+{ (void)parts; (void)algorithm;
+  kb_error(1624,"This Evolver not compiled with METIS library.\n",RECOVERABLE);
 
 }
 void metis_partition_body(
   int parts,
   int algorithm /* METIS_ or KMETIS_ */
 )
-{ kb_error(3778,"This Evolver not compiled with METIS library.\n",RECOVERABLE);
+{ (void)parts; (void)algorithm;
+  kb_error(3778,"This Evolver not compiled with METIS library.\n",RECOVERABLE);
 
 }
 void metis_order(struct linsys *S)
-{ kb_error(1625,"This Evolver not compiled with METIS library.\n",RECOVERABLE);
+{ (void)S;
+  kb_error(1625,"This Evolver not compiled with METIS library.\n",RECOVERABLE);
 
 }
 void metis_vertex_order(int parts)
-{ kb_error(1626,"This Evolver not compiled with METIS library.\n",RECOVERABLE);
+{ (void)parts;
+  kb_error(1626,"This Evolver not compiled with METIS library.\n",RECOVERABLE);
 }
 void metis_partition_plain(
   int parts,
   int algorithm /* METIS_ or KMETIS_ */
 )
-{ kb_error(6345,"This Evolver not compiled with METIS library.\n",RECOVERABLE);
+{ (void)parts; (void)algorithm;
+  kb_error(6345,"This Evolver not compiled with METIS library.\n",RECOVERABLE);
 }
 #else
 

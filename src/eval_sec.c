@@ -28,9 +28,10 @@
 
 /* to save a little code size */
 void zero_seconds (int, struct dstack *);
-void zero_seconds (pcount, stacktop)
-int pcount;
-struct dstack *stacktop;
+void zero_seconds (
+  int pcount,
+  struct dstack *stacktop
+)
 { int i,j;
   FIRST = 0.0;
   SECOND = 0.0;
@@ -154,7 +155,7 @@ void eval_second(
            case USHORT_TYPE: value = *(unsigned short int*)(lvalue);    break;
            case LONG_TYPE: value = *(long*)(lvalue);    break;
            case ULONG_TYPE: value = *(unsigned long*)(lvalue);    break;
-           case PTR_TYPE: value = (unsigned long)*(char**)(lvalue);    break;
+           case PTR_TYPE: value = (REAL)(size_t)*(char**)(lvalue);    break;
            case VERTEX_TYPE:
            case EDGE_TYPE:
            case FACET_TYPE:
@@ -417,8 +418,10 @@ void eval_second(
           break;
 
       case INDEXED_ELEMENT_NODE:
-         { element_id partid = *(element_id*)&((stacktop--)->value);
+         { element_id partid;
            element_id id;
+           memcpy(&partid,&stacktop->value,sizeof(partid));
+           stacktop--;
            id = get_full_id(node->op1.eltype,partid);
            if ( !valid_id(id) ) 
            { sprintf(errmsg,"%s index %d is not valid.\n",
@@ -1715,7 +1718,7 @@ void eval_second(
           case ULONG_TYPE: value = *(unsigned long int*)(lvalue); break;
           case CHAR_TYPE: value = *(char*)(lvalue); break;
           case UCHAR_TYPE: value = *(unsigned char*)(lvalue); break;
-          case PTR_TYPE: value = (unsigned long int)*(char**)(lvalue); break;
+          case PTR_TYPE: value = (REAL)(size_t)*(char**)(lvalue); break;
           case VERTEX_TYPE:
           case EDGE_TYPE:
           case FACET_TYPE:
@@ -1763,7 +1766,7 @@ void eval_second(
          }
 #endif
           
-           *(element_id *)&(stacktop->value) = id;
+           memcpy(&stacktop->value,&id,sizeof(id));
            break;
          }
 

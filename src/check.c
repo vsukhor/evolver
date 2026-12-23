@@ -33,7 +33,7 @@ int bad_errors_count; // probably evolver bugs
 *  Purpose:  Overall control of checking.
 */
 
-int run_checks()
+int run_checks(void)
 {
   int numerr = 0;
 
@@ -75,7 +75,7 @@ int run_checks()
 * return: number of duplications.
 */
 
-int method_check()
+int method_check(void)
 { int type;
   element_id id;
   int count = 0;
@@ -107,7 +107,7 @@ int method_check()
 *
 */
 
-int list_check()
+int list_check(void)
 {
   int type;
   element_id id;
@@ -738,7 +738,7 @@ facet_check:
 *
 * purpose:  Check the vertex facet circularly linked lists.
 */
-int vertex_facet_check()
+int vertex_facet_check(void)
 { vertex_id v_id;
   int numerr = 0;
 
@@ -794,7 +794,7 @@ vfc_cont:
 *     Also checks body facet lists.
 */
 
-int facet_body_check()
+int facet_body_check(void)
 {
   facetedge_id fe;
   facet_id f_id;
@@ -904,7 +904,7 @@ int facet_body_check()
 * purpose:  check body facet lists 
 */
 
-int check_body_facets()
+int check_body_facets(void)
 { int numerr = 0;
   body_id b_id;
 
@@ -961,7 +961,7 @@ int vvvvcomp(struct vvvv *a,struct vvvv*b)
   return 0;
 } // end vvvvcomp()
 
-int collapse_check()
+int collapse_check(void)
 {
   struct vvvv *vvlist,*current;
   facet_id f_id;
@@ -1112,7 +1112,7 @@ int collapse_check()
 *         during motion. Returns the largest (delta normal)/(normal)
 */
 
-REAL normal_change_check()
+REAL normal_change_check(void)
 {
   facet_id f_id;
   facetedge_id fe;
@@ -1192,7 +1192,7 @@ REAL normal_change_check()
 * return: number of bad facets.
 */
 
-int wrap_check()
+int wrap_check(void)
 { edge_id e_id;
   facet_id f_id;
   int numerr = 0;

@@ -368,7 +368,6 @@ int simple_unstar(facetedge_id base_fe)
           trouble if we don't unstar it */
       for(;;)  /* may take multiple passes for total unstarring */
       { 
-        int unstar_count = 0;
 
           a = get_next_edge(base_fe);
           a_edge = get_fe_edge(a);
@@ -392,7 +391,6 @@ int simple_unstar(facetedge_id base_fe)
               kb_error(1903,errmsg,WARNING);
               return -1;
           }
-            unstar_count++;
   
         } /* end for loop */
      
@@ -413,8 +411,10 @@ int simple_unstar(facetedge_id base_fe)
 
 struct finagle { edge_id e_id; vertex_id v_id; };
 
-int finagle_comp(a,b)
-struct finagle *a,*b;
+int finagle_comp(
+  struct finagle *a,
+  struct finagle *b
+)
 { if ( a->v_id < b->v_id ) return -1;
   if ( a->v_id > b->v_id ) return  1;
   if ( a->e_id < b->e_id ) return -1;
@@ -1566,7 +1566,7 @@ edge_id facet_crosscut(
  *  return: Number of merged bodies.
  */
 
-int merge_bodies()
+int merge_bodies(void)
 {
   body_id *merge_body;  /* final destination of body */
   body_id b_id,bb_id;
@@ -1685,7 +1685,7 @@ int ffcomp(facet_id *a,facet_id *b)
 * return:    Number of new bodies.
 */
 
-int rebody()
+int rebody(void)
 { body_id b_id,old_b;
   int faces_left;
   int new_bodies = 0;
@@ -1847,7 +1847,7 @@ int rebody()
 * return:    Number of new bodies.
 */
 
-int string_rebody()
+int string_rebody(void)
 { body_id b_id,old_b;
   int edges_left;
   int new_bodies = 0;

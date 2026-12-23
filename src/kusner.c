@@ -23,7 +23,7 @@
 *
 */
 
-void kusner_energy()
+void kusner_energy(void)
 { 
   REAL s1[MAXCOORD],s2[MAXCOORD],t2[MAXCOORD];
   REAL s1s1,s1s2,s1t2,s2s2,t2t2,s2t2;
@@ -76,7 +76,7 @@ void kusner_energy()
 *
 */
 
-void kusner_force()
+void kusner_force(void)
 { 
   REAL s1[MAXCOORD],s2[MAXCOORD],t2[MAXCOORD];
   REAL s1s1,s1s2,s1t2,s2s2,t2t2,s2t2;
@@ -204,7 +204,7 @@ int sdrvmd_( integer *, integer *,integer *, integer *,integer *,REAL *,
 void sdrv_flag_check(integer , integer , integer );
 void odrv_flag_check(integer , integer );
 
-void approx_curvature()
+void approx_curvature(void)
 {
   integer *IA, *JA, *P, *IP, NSP, *ISP;
   doublereal *A;
@@ -375,7 +375,7 @@ static  REAL *RSP;
 static  integer mobN; 
 static  int *IA_INV;
 
-void mobility_setup()
+void mobility_setup(void)
 {
   integer i,j,k, PATH, FLAG=0;
   integer count;
@@ -816,7 +816,7 @@ void mobility_mult(doublereal *B)
 *
 */
 
-void mobility_cleanup()
+void mobility_cleanup(void)
 {
   /* free stuff */
   temp_free((char *)IA); IA = NULL;
@@ -846,7 +846,7 @@ void mobility_cleanup()
 *             not depend on how boundaries are parametrized.
 */
 
-void stability_test()
+void stability_test(void)
 {
   REAL *B;  /* SDIM coords per vertex, by ordinal, as for mobility_mult() */
   int size = SDIM*(web.skel[VERTEX].max_ord+1);
@@ -911,7 +911,7 @@ void stability_test()
 *
 */
 
-void conf_edge_curv_energy()
+void conf_edge_curv_energy(void)
 { 
   REAL s1s1,s1s2,s1t2,s2s2,t2t2;
   REAL det;
@@ -972,7 +972,7 @@ void conf_edge_curv_energy()
 *
 */
 
-void conf_edge_curv_force()
+void conf_edge_curv_force(void)
 { 
   REAL s1[MAXCOORD],s2[MAXCOORD],t2[MAXCOORD];
   REAL s1s1,s1s2,s1t2,s2s2,t2t2;

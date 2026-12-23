@@ -242,6 +242,7 @@ void bk_AIJ_setup(
   struct linsys *S  /* pointer to empty structure */
 )
 {
+  (void)N; (void)S;
 
 #ifdef OLDHASH
   int i,j,n;
@@ -1245,6 +1246,7 @@ void cg_ritz(
   REAL *ev /* eigenvalues, preallocated */
 )
 { 
+  (void)ev;
   int i,j,k;
   REAL **h=NULL; /* search direction */
   REAL **ah=NULL; 

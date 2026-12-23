@@ -86,6 +86,7 @@ void torus_form_pullback(
   WRAPTYPE wrap  /* encoded symmetry group element, 3 bits per dimension */
 )
 {
+  (void)x; (void)wrap;
   memcpy((char*)xform,(char*)yform,SDIM*sizeof(REAL));
 } // end torus_form_pullback()
 
@@ -268,12 +269,13 @@ void unwrap_vertices(void)
     }
   }
   if ( web.modeltype == LAGRANGE )
-    FOR_ALL_FACETS(f_id)
+  { FOR_ALL_FACETS(f_id)
     { vertex_id *v = get_facet_vertices(f_id);
       for ( k = 0 ; k < web.skel[FACET].ctrlpts ; k++ )
         if ( get_vattr(v[k]) & Q_MIDFACET )
           unwrap_link(v[0],v[k],0);
     }
+  }
 
   FOR_ALL_VERTICES(v_id)
   { int shift[MAXCOORD];
@@ -354,6 +356,7 @@ void identity_wrap(
   REAL *y,    /* wrapped coordinates  */
   WRAPTYPE wrap)  /* encoded symmetry group element, TWRAPBITS bits per dimension */
 {
+  (void)wrap;
   int i;
 
   if ( x != y )
@@ -367,19 +370,22 @@ void identity_form_pullback(
   REAL *yform,   /* wrapped form, input  */
   WRAPTYPE wrap)  /* encoded symmetry group element, 3 bits per dimension */
 {
+  (void)x; (void)wrap;
   memcpy((char*)xform,(char*)yform,SDIM*sizeof(REAL));
 }
 
 WRAPTYPE identity_compose(
     WRAPTYPE wrap1, WRAPTYPE wrap2)  /* the elements to compose */
-{ return 0;
+{ (void)wrap1; (void)wrap2;
+  return 0;
 }
 
 WRAPTYPE identity_inverse(WRAPTYPE wrap)  /* the element to invert */
-{  return 0;
+{ (void)wrap;
+  return 0;
 }
  
-void identity_unwrap_edge(e_id)
-edge_id e_id;
-{}
+void identity_unwrap_edge(edge_id e_id)
+{ (void)e_id;
+  }
 

@@ -45,7 +45,7 @@ static int change_lagrange_order(int);
 *
 * purpose: Convert from Lagrange model to Linear model.
 */
-void lagrange_to_linear() 
+void lagrange_to_linear(void) 
 { 
 #ifdef MPI_EVOLVER
   if ( this_task == MASTER_TASK )
@@ -66,7 +66,7 @@ void lagrange_to_linear()
 *
 * purpose: Convert from Lagrange model to quadratic model.
 */
-void lagrange_to_quad() 
+void lagrange_to_quad(void) 
 { edge_id e_id;
   vertex_id *v,vv;
 
@@ -543,8 +543,8 @@ static int change_lagrange_order(int l_order)
                 { sprintf(errmsg,
          "Vertices %s and %s of edge %s are on different boundaries, %s, %s, %s.\n",
                     ELNAME(headv),ELNAME1(tailv),ELNAME2(e_id),
-                     get_boundary(headv) ? get_boundary(headv)->name : "none",
-                     get_boundary(tailv) ? get_boundary(tailv)->name : "none",
+                     (get_vattr(headv) & BOUNDARY) ? get_boundary(headv)->name : "none",
+                     (get_vattr(tailv) & BOUNDARY) ? get_boundary(tailv)->name : "none",
                      bdry ? bdry->name : "none");
                   kb_error(1803,errmsg,RECOVERABLE);
 
@@ -651,7 +651,7 @@ static int change_lagrange_order(int l_order)
 *    Purpose:  Ask user what model he wants.
 */
 
-void change_model()
+void change_model(void)
 {
   char ans[100];
 
@@ -706,7 +706,7 @@ void change_model()
 *                and resetting function pointers.
 */
 
-void linear_to_quad()
+void linear_to_quad(void)
 { int three = 3,facet_ctrl = FACET_CTRL;
   edge_id e_id;
         
@@ -868,7 +868,7 @@ void linear_to_quad()
 *                and resetting function pointers.
 */
 
-void quad_to_linear()
+void quad_to_linear(void)
 {
   edge_id e_id;
 
@@ -938,7 +938,7 @@ REAL dgamma_(REAL*);
 REAL d1mach_(void);
 REAL d_sign(REAL*,REAL*); /* from f2c's libf77 */
 
-void gauss_setup()
+void gauss_setup(void)
 { int i,j,k,m;
 
   if ( web.representation == STRING )
@@ -1233,7 +1233,7 @@ REAL dgamma_(REAL *x)
   return b;
 } // end dgamma_()
 
-REAL d1mach_() { /* return DBL_EPSILON; */
+REAL d1mach_(void) { /* return DBL_EPSILON; */
   REAL eps;
   REAL one = 1.0;
   for ( eps = 1.0 ; one + eps != one ; eps /= 2.0 ) ;
@@ -2148,15 +2148,16 @@ int baryhash_func(int,vertex_id*,int*);
 vertex_id baryhash_find(int,vertex_id*,int*,vertex_id);
 void baryhash_end(void);
 
-void baryhash_init(fctrl)
-int fctrl; /* points per facet */
+void baryhash_init(
+  int fctrl  /* points per facet */
+)
 { 
     baryhash_size = (3*fctrl/2)*web.skel[FACET].count;
     baryhash_table = (struct baryhash*)temp_calloc(baryhash_size,
         sizeof(struct baryhash));
     baryhash_count = 0;
 }
-void baryhash_end()
+void baryhash_end(void)
 { temp_free((char*)baryhash_table);
   baryhash_size = baryhash_count = 0;
 }
@@ -2181,8 +2182,8 @@ vertex_id baryhash_find(
   vertex_id newv /* insert if nonnul and not found */
 )
 { int nn;  /* number of nonzero  coords */
-  vertex_id vv[MAXCOORD+1];  /* needed vertices, in order */
-  int xx[MAXCOORD+1];  /* needed coordinates */
+  vertex_id vv[MAXCOORD+1] = {0};  /* needed vertices, in order */
+  int xx[MAXCOORD+1] = {0};  /* needed coordinates */
   int spot;
   int i,j,k;
   struct baryhash *b;
@@ -2510,7 +2511,7 @@ void simplex_lagrange_to_lagrange(int l_order)
 * purpose: convert lagrange control points to bezier control points.
 */
 
-void lagrange_to_bezier()
+void lagrange_to_bezier(void)
 {
   int i,j;
   REAL *oldx[(MAXLAGRANGE+1)*(MAXLAGRANGE+2)/2];
@@ -2562,7 +2563,7 @@ void lagrange_to_bezier()
 * purpose: convert bezier control points to lagrange control points.
 */
 
-void bezier_to_lagrange()
+void bezier_to_lagrange(void)
 {
   int i,j;
   REAL *oldx[(MAXLAGRANGE+1)*(MAXLAGRANGE+2)/2];
@@ -2671,7 +2672,7 @@ facetedge_id vpair_fe(
   return (v1 < v2) ? fe : inverse_id(fe);
 } // end vpair_fe()
 
-void simplex_to_fe()
+void simplex_to_fe(void)
 { int i,j;
   facet_id f_id;
   edge_id e_id;

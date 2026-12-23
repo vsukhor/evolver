@@ -185,7 +185,8 @@ void local_hooke_init(
   int mode, /* energy or gradient */
   struct method_instance *mi
 )
-{ int flag_var;
+{ (void)mode; (void)mi;
+  int flag_var;
 
   if ( threadflag )
   { /* get edge lengths up to date, since many threads will use each */
@@ -357,6 +358,7 @@ void writhe_init(
   struct method_instance *mi
 )
 {
+  (void)mode;
   if ( SDIM != 3 )
   { sprintf(errmsg,"%s method only for 3D space.\n",
        basic_gen_methods[mi->gen_method].name);
@@ -522,7 +524,8 @@ void sq_torsion_init(
   int mode,
   struct method_instance *mi
 )
-{ int eltype;
+{ (void)mode; (void)mi;
+  int eltype;
 
   if ( SDIM != 3 )
     kb_error(6101,"sq_torsion method only for 3D space.\n",RECOVERABLE);
@@ -881,12 +884,10 @@ REAL true_ax_wr(
   return energy;
 } // end true_ax_wr()
 
-REAL true_average_crossing(e_info)
-struct qinfo *e_info;
+REAL true_average_crossing(struct qinfo *e_info)
 { return true_ax_wr(e_info, 1); }
 
-REAL true_writhe(e_info)
-struct qinfo *e_info;
+REAL true_writhe(struct qinfo *e_info)
 { return true_ax_wr(e_info, 0); }
 
 

@@ -28,7 +28,7 @@ REAL selfsim_coeff; /* self similarity */
 *           Call before doing facet loop in calc_energy or calc_force.
 */
 
-void sqcurve_energy_init()
+void sqcurve_energy_init(void)
 { int k;
   int eltype;
 
@@ -73,7 +73,7 @@ void sqcurve_energy_init()
 *           The normal there would be 0, and H nan.
 */
 
-void sqcurve_need_normal()
+void sqcurve_need_normal(void)
 { int eltype;
 
   if ( SDIM >= 3 ) return;
@@ -91,7 +91,7 @@ void sqcurve_need_normal()
 *              Call before doing facet loop in calc_energy or calc_force.
 */
 
-void sqcurve_force_init()
+void sqcurve_force_init(void)
 { int k;
   int eltype;
   
@@ -329,7 +329,7 @@ void sqcurve_force(
 *
 */
 
-void sqcurve_energy_end()
+void sqcurve_energy_end(void)
 {
   vertex_id v_id;
   REAL modulus = globals(square_curvature_param)->value.real;
@@ -483,7 +483,7 @@ REAL vertex_sq_mean_curvature(vertex_id v_id)
 *
 */
 
-void sqcurve_force_end()
+void sqcurve_force_end(void)
 {
   vertex_id v_id;
   edge_id e_id;
@@ -495,7 +495,6 @@ void sqcurve_force_end()
   REAL fudge11=0.0,fudge12=0.0,fudge13=0.0; /* combinations of values */
   REAL fudge21=0.0,fudge22=0.0,fudge23=0.0; /* combinations of values */
   REAL h; /* curvature */
-  REAL area; /* curvature normalization area */
   REAL a;     /* integral area allocation */
 
   if ( div_normal_curvature_flag ) 
@@ -524,8 +523,8 @@ void sqcurve_force_end()
     if ( (attr & (FIXED|BOUNDARY))  ) continue;
     if ( vc->area == 0.0 ) continue;
     if ( !boundary_curvature_flag )
-    { vc->a = vc->area; area = a = vc->a/3; } 
-    else { a = vc->a/3; area = vc->area/3; }
+      vc->a = vc->area;
+    a = vc->a/3;
     part = vc->a/vc->area;
     for ( i = 0 ; i < SDIM  ;i++ ) /* alloc area deriv */
         if ( boundary_curvature_flag ) ad[i] = vc->star_force[i]/3;
@@ -749,7 +748,6 @@ void sqcurve_force_end()
                            + aw[i]/vc1->norm - vc1->f*2*vw[i]/vc1->norm/vc1->norm)*3;
                ad[i] = ec->deriv[1][i]/3;
              }
-             area = vc1->area/3;
              a = vc1->a/3;
              for ( i = 0 ; i < SDIM ; i++ )
              {
@@ -818,7 +816,6 @@ void sqcurve_force_end()
                            + aw[i]/vc2->norm - vc2->f*2*vw[i]/vc2->norm/vc2->norm)*3;
                ad[i] = ec->deriv[0][i]/3;
              }
-             area = vc2->area/3;
              a = vc2->a/3;
              for ( i = 0 ; i < SDIM ; i++ )
              {
@@ -852,7 +849,7 @@ int curve_power_param;
 *  purpose: Initialization for evaluation of sqcurve_string method.
 */
 
-void sqcurve_energy_string_init()
+void sqcurve_energy_string_init(void)
 {
   curve_power_param = lookup_global(CURVE_POWER_NAME);
   if ( curve_power_param < 0 ) /* missing, so add */
@@ -972,7 +969,7 @@ void sqcurve_force_string(vertex_id v_id)
 *
 */
 
-void sqcurve_force_string_end()
+void sqcurve_force_string_end(void)
 { return;
 }
 
@@ -1014,6 +1011,7 @@ void stokes2d_init(
   struct method_instance *mi
 )
 {
+  (void)mode; (void)mi;
  /* find parameters */ 
  stokes_type_attr = find_attribute(VERTEX,STOKES_TYPE_NAME);
  stokes_velocity_attr = find_attribute(VERTEX,STOKES_VELOCITY_NAME);
@@ -1166,23 +1164,19 @@ REAL stokes2d_all(
 *
 * purpose: wrappers for stokes2d method and stokes2d_laplacian.
 */
-REAL stokes2d_value(v_info)
-struct qinfo *v_info;
+REAL stokes2d_value(struct qinfo *v_info)
 { return stokes2d_all(v_info,METHOD_VALUE);
 }
 
-REAL stokes2d_grad(v_info)
-struct qinfo *v_info;
+REAL stokes2d_grad(struct qinfo *v_info)
 { return stokes2d_all(v_info,METHOD_GRADIENT);
 }
 
-REAL stokes2d_hess(v_info)
-struct qinfo *v_info;
+REAL stokes2d_hess(struct qinfo *v_info)
 { return stokes2d_all(v_info,METHOD_HESSIAN);
 }
 
-REAL stokes2d_laplacian(v_info)
-struct qinfo *v_info;
+REAL stokes2d_laplacian(struct qinfo *v_info)
 { return stokes2d_all(v_info,STOKES_LAPLACIAN);
 }
 

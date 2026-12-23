@@ -1104,6 +1104,7 @@ int ysmp_negvector(
   doublereal *u,doublereal *z,doublereal *b,doublereal *tmp
 )
 {
+     (void)d;  /* not needed for the unit solution */
      /* System generated locals */
      integer i__1, i__2;
 
@@ -1130,7 +1131,6 @@ int ysmp_negvector(
      --iu;
      --ju;
      --iju;
-     --d;
      --p;
 
      /* Function Body */

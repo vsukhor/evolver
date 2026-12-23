@@ -16,7 +16,7 @@
 * purpose: implement toupper and tolower as arrays and set up
 *          ctype flag bits.
 */
-void set_ctypes()
+void set_ctypes(void)
 {
   int c;
   for ( c = 0xFF ; c > 0 ; c-- )

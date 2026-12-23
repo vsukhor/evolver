@@ -81,7 +81,6 @@ typedef REAL pptype[PDIM][PDIM];
   
 static void copy(ptype,ptype);
 static void matmult(pptype,ptype,ptype);
-static void applygen(int,ptype,ptype);
 static void copymat(pptype,pptype);
 static void matmatmult(pptype,pptype,pptype);
 static void genmat(int,pptype);
@@ -113,26 +112,6 @@ static void matmult(
                 t[j] += m[j][i] * z[i];
      copy(t,w);
 } // end void matmult()
-
-static void applygen(
-  int g,
-  REAL z[PDIM],
-  REAL w[PDIM]
-)
-{
-     REAL t[PDIM];
-     int i;
-
-     g = CHOP(g);
-     copy(z,t);
-     for (i=0;i<g;i++)
-          matmult(RotMat,t,t);
-     matmult(TrMat,t,t);
-     matmult(TrMat,t,t);
-     for (i=g;i<8;i++)
-          matmult(RotMat,t,t);
-     copy(t,w);
-} // end applygen()
 
 static void copymat(
   REAL a[PDIM][PDIM],
@@ -174,7 +153,7 @@ static void genmat(
           matmatmult(RotMat,t,t);
 } // end genmat()
 
-static void q_init()
+static void q_init(void)
 { int i;
   
   for ( i = 0 ; i < 8 ; i++ )

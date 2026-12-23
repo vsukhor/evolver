@@ -231,7 +231,7 @@ extern struct e_curve_t *e_curve;
 
 /* macro stuff */
 extern int keep_macros_flag; /* to preserve macros after datafile. */
-#define MACRONAMESIZE 30
+#define MACRONAMESIZE 64
 struct macro { char name[MACRONAMESIZE];
                int  offset;     /* start of substitute string */
                int  subsize;    /* size of substitute string */
@@ -889,7 +889,7 @@ extern REAL real_val;
 extern int attr_etype; /* for ATTRIBUTE parse */
 extern int subtype; /* for INDEXED_SUBTYPE parse */
 extern int coord_num;
-extern char idname[35]; /* for saving yytext */
+extern char idname[100]; /* for saving yytext */
 extern char set_extra_name[100]; /* for saving name */
 extern int line_no;
 #define MAXHISTORY 100 
@@ -2039,7 +2039,7 @@ extern int transform_gen_count;
 typedef struct expnode expnodearray[MAXCOORD][MAXCOORD];
 extern expnodearray *view_transform_gens_expr;    /* generator expressions */
 extern REAL ***view_transform_gens;    /* generator values */
-extern char transform_expr[100];  /* save it */
+extern char transform_expr[1000];  /* save it */
 extern int transform_depth;  /* tree depth in transform generation */
 extern int *transform_colors;
 extern int view_transform_swap_colors_global; /* global var number */

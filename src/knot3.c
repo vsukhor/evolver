@@ -609,6 +609,7 @@ void sphere_knot_energy_init(
   struct method_instance *mi
 )
 {
+  (void)mode; (void)mi;
   exponent_param = lookup_global(SURF_KNOTPOW_NAME);
   if ( exponent_param < 0 ) /* missing, so add */
         { exponent_param = add_global(SURF_KNOTPOW_NAME);
@@ -888,6 +889,7 @@ void mughal_far_field_init(
   struct method_instance *mi  /* in case this routine needs info about the particular method instance */
 )
 {
+  (void)mode; (void)mi;
   if ( web.sdim != 2 )
     kb_error(4569,"mughal_far_field method requires space dimension 2.\n",RECOVERABLE);
   if ( web.torus_flag )

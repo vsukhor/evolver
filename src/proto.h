@@ -441,6 +441,7 @@ int simplex_long_edges (REAL);
 void lanczos_command (REAL,int);
 void eigenprobe_command (REAL,int);
 void myfree (char *);
+void kb_strncpy (char *,char *,size_t);
 void option_facet (struct graphdata*,facet_id); 
 void geomview_command (char*);
 void ysmp_numeric_factor(void);

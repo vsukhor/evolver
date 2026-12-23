@@ -20,7 +20,7 @@
 *            after user changes surface.
 */
 
-void recalc()
+void recalc(void)
 { 
   global_timestamp++;  /* so INFO quantities will recalc later */
   if ( need_fe_reorder_flag )
@@ -79,7 +79,7 @@ void recalc()
 *
 */
 
-void reset_conj_grad()
+void reset_conj_grad(void)
 { int i;
   vertex_id v_id;
   int size = SDIM;
@@ -872,7 +872,7 @@ void letter_command (int c)
 *
 */
 
-void extrapolate()
+void extrapolate(void)
 {
   int m;
   REAL d1,d2,ext;
@@ -913,7 +913,7 @@ void extrapolate()
 *
 */
 
-void recalc_verts()
+void recalc_verts(void)
 {
   vertex_id v_id;
 
@@ -944,7 +944,7 @@ void recalc_verts()
 *
 */
 
-void information()
+void information(void)
 {
     REAL total_volume;
     body_id b_id;
@@ -1126,7 +1126,7 @@ void information()
 *
 */
 
-void show_volumes()
+void show_volumes(void)
 { body_id b_id;
   int k;
   struct gen_quant *quan;
@@ -1271,7 +1271,7 @@ void show_volumes()
 *  return:  1 if any changed, 0 if not.
 */
 
-int set_parameters()
+int set_parameters(void)
 { int n;
   REAL val;
   char response[100];
@@ -1414,7 +1414,7 @@ int set_parameters()
 *
 */
 
-void report_quantities()
+void report_quantities(void)
 {
   struct gen_quant *q;
   int k,j;
@@ -1544,7 +1544,7 @@ void report_quantities()
 * purpose: report profiling times on systems with that enabled.
 */
 
-void report_times()
+void report_times(void)
 {
 #ifdef PROFILING_ENABLED
     sprintf(msg,"Method instance element setup time:   %15.10f\n",

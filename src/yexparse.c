@@ -1295,6 +1295,7 @@ Tree:              WHERE_
              { case VERTEX: etype = INIT_EDGE_VERTEX_NODE; break;
                case EDGE : kb_error(1406,"Cannot do edges of edge.\n",
                     COMMAND_ERROR);
+                    break;
                case FACET : etype = INIT_EDGE_FACET_NODE ; 
                   if ( web.representation == SIMPLEX )
                     kb_error(1404,"Edge facet iterator not valid in simplex model.\n",
@@ -1325,6 +1326,7 @@ Tree:              WHERE_
                       COMMAND_ERROR);
                  break;
                case FACETEDGE : kb_error(3755,"Cannot do facetedges of facet.\n",COMMAND_ERROR);
+                    break;
                default : kb_error(1409,"Cannot do facets of facet.\n",COMMAND_ERROR);
              } 
              break;
@@ -4842,7 +4844,7 @@ void check_element_type(
      if ( etype != FACET )
          kb_error(1320,"No_display is only for facets.\n",
          COMMAND_ERROR);
-         break;
+     break;
       }
 } // end check_element_type()
 

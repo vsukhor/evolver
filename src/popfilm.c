@@ -35,7 +35,7 @@ static int vfcomp(
   return 0;
 } // end vfcomp()
 
-int popfilm()
+int popfilm(void)
 {
   int popped = 0;
 
@@ -60,7 +60,7 @@ int popfilm()
 *                common edge on boundary or constraint.
 */
 
-int edgepop_film()
+int edgepop_film(void)
 {
   edge_id e_id;
   int popped = 0;
@@ -908,6 +908,7 @@ int two_split(
   int this_septum_flag /* no septum not implemented yet */
 )
 {
+  (void)this_septum_flag;
   facetedge_id headsplitlist[10];
   int headsplitcount = 0;
   int headsplitflag = 0; /* whether to split end vertex */
@@ -1158,7 +1159,7 @@ int two_split(
 *                all edges are at most triple edges.
 */
 
-int verpop_film()
+int verpop_film(void)
 {
   int popcount = 0;
 
@@ -1180,7 +1181,7 @@ int verpop_film()
 *                Returns number popped (0 or 1)
 */
 
-int find_vertex_to_pop()
+int find_vertex_to_pop(void)
 {
   struct verfacet *vflist;
   facetedge_id fe;
@@ -2135,6 +2136,7 @@ int kraynik_pop(
   struct cone_info *cinfo
 )
 {
+  (void)count;
   int i,j,k,m,kk;
   struct arc *ar;
   facetedge_id fe;
@@ -2288,6 +2290,7 @@ int cubecone_pop(
   struct cone_info *cinfo
 )
 {
+  (void)count;
   int i,k,m;
   struct arc *ar;
   facetedge_id fe;
@@ -2402,6 +2405,7 @@ int odd4cone_pop(
   struct cone_info *cinfo
 )
 {
+  (void)count;
   int i,j,k;
   facetedge_id fe_a=NULLID,fe_b=NULLID; /* triple edge fe's on septum side*/
   facetedge_id fe_c=NULLID,fe_d=NULLID; /* other pair of triple edge fe's */
@@ -3026,7 +3030,7 @@ int pop_edge_to_tri(edge_id e_id)
   { if ( verbose_flag )
     { sprintf(msg,
         "pop_edge_to_tri fails on edge %s; it is not a triple edge.\n",
-            ELNAME(e_id)+1);
+            ELNAME(e_id));
       outstring(msg);
     }
     return 0;
@@ -3059,7 +3063,7 @@ int pop_edge_to_tri(edge_id e_id)
         { if ( verbose_flag )
           { sprintf(msg,
       "pop_edge_to_tri fails on edge %s due to too many triple edges at end.\n",
-               ELNAME(e_id)+1);
+               ELNAME(e_id));
             outstring(msg);
           }
           return 0;
@@ -4519,7 +4523,7 @@ int pop_constrained_vertex(vertex_id v_id)
 
   val = get_vertex_evalence(v_id);
   if ( (vhits == 1) && (kind_counts[1][1]==4) &&
-             (kind_counts[2][0] == val-4) )
+             (kind_counts[2][0] == (int)val-4) )
     return one_con_pop_4(v_id,kind_lists[1][1],POP_TO_BETTER);
 
   /* test for ok configurations */
@@ -4625,6 +4629,7 @@ int double_con_pop(
   edge_id *con_edges  /* the edges on constraints */
 )
 {
+  (void)triple;
   conmap_t *vmap = get_v_constraint_map(v_id);
   conmap_t cons[2];
   conmap_t concounts[2];
@@ -4730,7 +4735,8 @@ int one_con_pop_2(
   edge_id *con_edges,
   int mode /* POP_TO_OPEN or POP_TO_TWIST or POP_BETTER */
 )
-{ vertex_id newv;
+{ (void)con_edges;
+  vertex_id newv;
   edge_id newe,e_id;
   facetedge_id fe,start_fe,newfe;
   unsigned int i,j,k;
@@ -5139,7 +5145,7 @@ int one_con_pop_3(
   { /* create pulled-out triple edge */
     vertex_id newv;
     edge_id newe;
-    facetedge_id fe,prevfe,newfe[MAXTRIPS];
+    facetedge_id fe,prevfe,newfe[MAXTRIPS] = {0};
 
     /* v_id will be released from constraint and moved off constraint */
     newv = dup_vertex(v_id);

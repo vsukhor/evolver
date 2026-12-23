@@ -21,7 +21,7 @@
 * purpose: wrapper for local_refine()
 */
 
-void refine()
+void refine(void)
 {
   #ifdef MPI_EVOLVER
   mpi_refine();
@@ -38,7 +38,7 @@ void refine()
 *                triangulation into four congruent triangles.
 */
 
-void local_refine()     
+void local_refine(void)     
 {
   vertex_id v_id;
   edge_id e_id;
@@ -86,8 +86,8 @@ void local_refine()
         memcpy((char *)(get_force(v_id)),(char *)get_param(v_id),
                                            sizeof(REAL)*web.maxparam);
   
-        memcpy((char *)(get_oldcoord(v_id)),(char *)get_coord(v_id),
-                                           sizeof(REAL)*SDIM);
+      memcpy((char *)(get_oldcoord(v_id)),(char *)get_coord(v_id),
+                                         sizeof(REAL)*SDIM);
     }
   }
 
@@ -835,7 +835,7 @@ int string_delete_facet(facet_id f_id)
 *              Reports in bins of width powers of two.
 */
 
-void area_histogram()
+void area_histogram(void)
 {
   facet_id f_id;  /* facet being worked on */
   int bincount[HISTO_BINS];
@@ -985,7 +985,7 @@ int skinny(REAL min_angle   /* criterion for weeding out small triangles */)
 *              Reports in bins of width powers of two.
 */
 
-void skinny_histogram()
+void skinny_histogram(void)
 {
   facet_id f_id;  /* facet being worked on */ 
   int bincount[HISTO_BINS]; 
@@ -1106,7 +1106,7 @@ int edgeweed(REAL min_length /* minimum allowed edge length */)
 *              Reports in bins of width powers of two.
 */
 
-void edge_histogram()
+void edge_histogram(void)
 {
   edge_id e_id;
   int bincount[HISTO_BINS];
@@ -2053,7 +2053,7 @@ int equiangulate_edge(edge_id e_id)
 *  Return value: Number of edges switched.
 */
 
-int equiangulate()
+int equiangulate(void)
 {
   int switchcount = 0;
   edge_id e_id;  /* edge being examined */
@@ -2096,7 +2096,7 @@ int equiangulate()
 * purpose: thread-friendly updating of edge lengths.
 */
 
-void thread_calc_edges()
+void thread_calc_edges(void)
 { 
   THREAD_FOR_ALL_NEW(EDGE,
       { 
@@ -2588,7 +2588,7 @@ int ridge_notcher(REAL max_angle)
 *  Purpose:    Calculate histogram of ridge angles.
 */
 
-void ridge_histogram()
+void ridge_histogram(void)
 {
   edge_id e_id;          /* edge to notch */
   int bincount[HISTO_BINS];

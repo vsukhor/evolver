@@ -282,7 +282,7 @@ int setquadcode(struct tsort *t)
 *
 * Purpose: Generate graphics items once to count and find bins.
 */
-void multiple_sweep_prep()
+void multiple_sweep_prep(void)
 { size_t total;
   int k;
 
@@ -361,7 +361,7 @@ void sweep_prep_one(struct tsort *t)
 *
 * Purpose: reset trilist in preparation for next sweep of multiple sweep
 */
-void reset_multiple_sweep()
+void reset_multiple_sweep(void)
 { size_t k,j,total;
 
   sprintf(msg,"Sweep completed. Done %lld of %lld items.\n",(long long)sweep_done,
@@ -404,7 +404,7 @@ void reset_multiple_sweep()
 * Function: painter_start()
 * Purpose:  Start routine called by graphgen()
 */
-void painter_start()
+void painter_start(void)
 { int dummy;
   size_t allocsize;
 
@@ -427,6 +427,7 @@ void painter_start()
   if ( web.dimension > 2 )
      maxcount *= web.dimension+1; /* each simplex face becomes facet */
   allocsize = (long)maxcount*sizeof(struct tsort);
+  (void)allocsize;  /* not needed on every system */
   painter_multiple_sweep_flag = 0;
 #ifdef WIN32
   { MEMORYSTATUSEX statex;
@@ -743,7 +744,7 @@ struct tsort *search_subtree(
 *          of large surfaces that re-populate trilist in stages.
 */
 
-void painter_process_trilist()
+void painter_process_trilist(void)
 { size_t k;
   size_t loopcount; /* for emergency loop bailout */
   struct tsort **ll,*tt;
@@ -926,7 +927,7 @@ repeat_tests:
 */
 
 
-void painter_end()
+void painter_end(void)
 {
   size_t k;
  
@@ -1380,7 +1381,7 @@ int separating_plane(
   float *a[3],*b[3];
   int retval;
   REAL da,db,d;
-  int n,k,bnear=0,beq=0,bfar=0,anear=0,afar=0,aeq=0;
+  int n,k,beq=0,bfar=0,anear=0,aeq=0;
 
   sep_plane_calls++;  /* for verbose statistics */
 
@@ -1390,7 +1391,7 @@ int separating_plane(
     n = ((tb->flag & 0xF) == FACET) ? 3 : 2;
     for ( k = 0 ; k < n ; k++ )
     { d = dotf(ta->normal,tb->x[k],gdim); 
-      if ( d < da - 0.0001 ) { bnear++; continue; }
+      if ( d < da - 0.0001 ) continue;
       if ( d < da + 0.0001 ) { beq++; continue; }
       bfar++;
     }
@@ -1406,8 +1407,7 @@ int separating_plane(
     for ( k = 0 ; k < n ; k++ )
     { d = dotf(tb->normal,ta->x[k],gdim); 
       if ( d < db - 0.0001 ) { anear++; continue; }
-      if ( d < db + 0.0001 ) { aeq++; continue; }
-      afar++;
+      if ( d < db + 0.0001 ) aeq++;
     }
     if ( aeq == n ) 
       return ((ta->flag&0xF)==EDGE)?SECOND_BACK:DISJOINT; /* same plane */
@@ -1421,7 +1421,7 @@ int separating_plane(
   for ( i = 0 ; i < nna ; i++ )
   for ( j = 0 ; j < nb ; j++ )
   { REAL c[3],d; /* coefficients for plane */
-    REAL da[3],db[3],minarea,s[3],length,dar[3],dbr[3];
+    REAL da[3] = {0.0},db[3] = {0.0},minarea,s[3],length,dar[3],dbr[3];
     int ii,jj,jjj;
 
     for ( ii = 0 ; ii < na ; ii++ )
@@ -1495,7 +1495,6 @@ int separating_line(
   struct tsort *tb
 )
 { int i;
-  int same = 0;
   int na,nb; /* vertices on respective elements */
   int nna,nnb; /* number of lines to try */
   int apos,aneg,bpos,bneg;
@@ -1539,7 +1538,7 @@ int separating_line(
      minarea = width*sqrt(cx*cx + cy*cy);
 
      if ( fabs(minarea) < 1e-20 ) 
-      { same++;    continue; /* same point */ }
+      continue; /* same point */
 
      apos = aneg = bpos = bneg = 0;
      for ( ii = 2 ; ii < na ; ii++ )
@@ -1577,7 +1576,7 @@ int separating_line(
      minarea = width*sqrt(cx*cx + cy*cy);
 
      if ( fabs(minarea) < 1e-20 ) 
-      { same++;    continue; /* same point */ }
+      continue; /* same point */
 
      apos = aneg = bpos = bneg = 0;
      for ( ii = 2 ; ii < nb ; ii++ )
@@ -1732,7 +1731,7 @@ int vecount;  /* number of edges in edge list */
 int vis_crossing_count; /* just for info */
 int add_layer(struct vis_conedge *, struct tsort *);
 int delete_layer(struct vis_conedge *, struct tsort *);
-int visibility_recover();
+int visibility_recover(void);
 
 int vvcomp( struct vis_vertex *, struct vis_vertex *);
 REAL activate_edge( struct vis_conedge *);
@@ -1812,7 +1811,7 @@ struct vis_vertex sentinelv[4]; /* for sentinel endpoints */
 struct vis_conedge **check_list;
 int check_list_count;
 int check_list_max;
-void check_visible ();
+void check_visible (void);
 void check_one_visible (struct vis_conedge *);
 
 /* random rotation coefficients for sweep line */
@@ -1862,7 +1861,7 @@ void visibility_stage(struct tsort *t)
 */
 void active_list_check(void);
 
-void active_list_check()
+void active_list_check(void)
 { struct vis_conedge *e;
   
   for ( e = active_edge_first ; e != &sentinel ; e = e->next_active )
@@ -1946,7 +1945,7 @@ int vecomp(
 * purpose:   Populate raw edge and vertex lists.
 *
 */   
-void visibility_lists()
+void visibility_lists(void)
 { int tops,bottoms,lefts,rights;
   struct vis_vertex *vv;
   struct vis_rawedge *ve;
@@ -2042,7 +2041,7 @@ void visibility_lists()
 * purpose: Consolidation of vertices, and sorting in u order .
 *
 */
-void visibility_vertex_consolidate()
+void visibility_vertex_consolidate(void)
 {int i,j;
   qsort(vis_vertices,vis_vertex_count,sizeof(struct vis_vertex),FCAST vvcomp);
   for ( i = -1, j = 0 ; j < vis_vertex_count ; j++ )
@@ -2064,7 +2063,7 @@ void visibility_vertex_consolidate()
 * purpose: Consolidation of edges.
 *
 */
-void visibility_edge_consolidate() 
+void visibility_edge_consolidate(void) 
 { int i,j;
 
   rawplist = (struct vis_rawedge **)temp_calloc(vecount,
@@ -2103,7 +2102,7 @@ void visibility_edge_consolidate()
 * Purpose: Sort left edges and right edges at vertices, by slope
 */
 
-void visibility_edge_sort()
+void visibility_edge_sort(void)
 { int i;
   struct vis_conedge *vc,*ee,*prev_ee;
 
@@ -2151,7 +2150,7 @@ void visibility_edge_sort()
 */
 int debug_seq = 0;  /* for debugging */
 
-void visibility_end()
+void visibility_end(void)
 { 
   size_t k;
   struct tsort *t;
@@ -2222,7 +2221,7 @@ void visibility_end()
     { /* do vertex event */
       next_u = vis_vertices[vertex_event_spot].x[0];
       if ( (next_u - sweep_u) > 1e-10 )
-         check_visible((next_u+sweep_u)/2); 
+         check_visible(); 
       sweep_u = next_u;
       retval = handle_vertex_event(vis_vertices+vertex_event_spot);
       if ( retval < 0 )
@@ -2237,7 +2236,7 @@ void visibility_end()
       next_u = vis_heap[0].time;
 
       if ( (next_u - sweep_u) > 1e-10 )
-         check_visible((next_u+sweep_u)/2); 
+         check_visible(); 
       e1 = vis_heap[0].e1; 
       e2 = vis_heap[0].e2;
       vis_delete_heap(0);
@@ -2579,7 +2578,7 @@ void find_next_event(struct vis_conedge *e)
 * purpose: dump edge list in case of error.
 */
 
-void dump_vislist()
+void dump_vislist(void)
 { struct vis_conedge *e;
   REAL v;
   int i;
@@ -2737,7 +2736,7 @@ int vis_edge_comp(struct vis_conedge *a, struct vis_conedge *b, REAL u)
 *
 * return: 1 for success, -1 for failure
 */
-int visibility_recover()
+int visibility_recover(void)
 { struct vis_conedge *e,*prev_e,*e_next;
   int j;
   REAL uv = vis_vertices[vertex_event_spot+1].x[0];  // next vertex after this one
@@ -2845,8 +2844,8 @@ int visibility_recover()
 * return: 1 for success, -1 for error
 */
 int handle_vertex_event(struct vis_vertex *v)
-{  struct vis_conedge *before; // active edge below our vertex
-   struct vis_conedge *after;  // active edge above our vertex
+{  struct vis_conedge *before = NULL; // active edge below our vertex
+   struct vis_conedge *after = NULL;  // active edge above our vertex
    struct vis_conedge *spot,*ee,*e,*last_e;
    int i,j,m;
    int retval = 1;  // exit code
@@ -2916,14 +2915,14 @@ int handle_vertex_event(struct vis_vertex *v)
         ee->right_edge_next->prev_active = ee;
      }
      ee->next_active = after;
-     after->prev_active = ee;
+     if ( after ) after->prev_active = ee;
    }
    else
    { if ( before )
        before->next_active = after;
      else
        active_edge_first = after;
-     after->prev_active = before;
+     if ( after ) after->prev_active = before;
    }
 
    if ( v->right_edge_head == NULL )
@@ -3083,7 +3082,7 @@ void check_one_visible(struct vis_conedge *e)
 *
 */
 
-void check_visible()
+void check_visible(void)
 {
   int i;
 

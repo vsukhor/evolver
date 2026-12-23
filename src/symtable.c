@@ -28,7 +28,7 @@ int symtop;  /* current stack top, index of first empty spot */
 *  purpose:  enter scope, save symbol stack position
 */
 
-int begin_scope()
+int begin_scope(void)
 {
   if ( symdepth >= MAXSYMDEPTH - 1 )
      kb_error(1666,"Scopes nested too deep.\n",RECOVERABLE);
@@ -45,7 +45,7 @@ int begin_scope()
 *  purpose:  leave scope, pop symbol stack 
 */
 
-void end_scope()
+void end_scope(void)
 { int oldsymtop = symtop;
   if ( symdepth >= 1 ) /* clear stack */
       symtop = symsave[--symdepth];
@@ -79,7 +79,7 @@ void set_scope(int depth)
 *  purpose:  resets symbol table after command error
 */
 
-void clear_symtable()
+void clear_symtable(void)
 { 
   symdepth = 0;
   symtop = 0;
@@ -219,7 +219,7 @@ void insert_hash_entry(int hashval, int key)
 *          existing names.
 */
 
-void expand_global_hash()
+void expand_global_hash(void)
 { int old_hash_alloc, old_bucket_alloc;
   struct hash_entry_t *old_hash_list, *old_bucket_list;
   int i;
@@ -401,7 +401,7 @@ int lookup_global_hash(
 * purpose: Reset global name hash table to empty.
 */
 
-void clear_globals()
+void clear_globals(void)
 {
   hash_list = NULL;   // main list
   bucket_list = NULL;  // overflow list
@@ -638,6 +638,7 @@ void init_local_scope(
   int permmode /* PERMGLOBAL for permanent allocation */
   )
 {
+  (void)iid;
   struct locallist_t *scope_locals;
     
   scope_locals = (permmode == PERMGLOBAL ) ?
@@ -672,7 +673,7 @@ void init_local_scope(
 *                  to code block.
 */
 
-void exit_local_scope()
+void exit_local_scope(void)
 {
   struct locallist_t *locals;
   
@@ -696,7 +697,7 @@ void exit_local_scope()
 * purpose: start block scope
 */
 
-void begin_local_scope()
+void begin_local_scope(void)
 { struct locallist_t *locals;
  
   if ( local_nest_depth == 0 )
@@ -718,7 +719,7 @@ void begin_local_scope()
 * purpose: end block scope
 */
 
-void end_local_scope()
+void end_local_scope(void)
 { struct locallist_t *locals;
   int n;
   
@@ -894,7 +895,7 @@ void locals_copy_perm(
 * purpose:  set up Evolver internal variables in permanent symbol table.
 */
 
-void initialize_perm_globals()
+void initialize_perm_globals(void)
 { int k;
   struct global *g;
 
@@ -1116,7 +1117,7 @@ void allocate_transform_colors(int count)
 *
 * purpose: update view_transforms[][][] global variable info.
 */
-void set_view_transforms_global()
+void set_view_transforms_global(void)
 { struct global *g;
 
   /* need to reorder, since graphgen can leave it in a mess */
@@ -1136,7 +1137,7 @@ void set_view_transforms_global()
 *
 * purpose: update view_transform_generators[][][] global variable info.
 */
-void set_view_transform_generators_global()
+void set_view_transform_generators_global(void)
 { struct global *g;
 
   g = globals(view_transform_generators_global); 
@@ -1162,7 +1163,7 @@ void set_view_transform_generators_global()
 *
 * purpose: update torus_periods[][] global variable info.
 */
-void set_torus_periods_global()
+void set_torus_periods_global(void)
 { struct global *g;
 
   g = globals(torus_periods_global);
@@ -1180,7 +1181,7 @@ void set_torus_periods_global()
 *
 * purpose: update inverse_periods[][] global variable info.
 */
-void set_inverse_periods_global()
+void set_inverse_periods_global(void)
 { struct global *g;
 
   g = globals(inverse_periods_global);
@@ -1198,7 +1199,7 @@ void set_inverse_periods_global()
 *
 * purpose: update view_matrix[][] global variable info.
 */
-void set_view_matrix_global()
+void set_view_matrix_global(void)
 { struct global *g;
 
   g = globals(view_matrix_global);

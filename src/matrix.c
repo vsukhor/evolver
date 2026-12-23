@@ -468,6 +468,7 @@ int *ivector(int lo, int hi)
 */
 void free_ivector(int *v, int lo,int hi)
 {
+  (void)hi;
   myfree((char *)(v+lo));
 }
 
@@ -1386,25 +1387,25 @@ REAL  det_adjoint (
            else if ( ipiv[k] > 0 )
            { kb_error(1206,"Internal: ipiv > 0.\n",WARNING); det = 0.0; goto det_exit; }
          }
-      ++(ipiv[icol]);
+    ++(ipiv[icol]);
 
-      if ( irow != icol )
-      { for ( l = 0 ; l < n ; l++ ) SWAP(a[irow][l],a[icol][l])
-        det = -det;
+    if ( irow != icol )
+    { for ( l = 0 ; l < n ; l++ ) SWAP(a[irow][l],a[icol][l])
+      det = -det;
+    }
+    indxr[i] = irow;
+    indxc[i] = icol;
+    det *= a[icol][icol];  /* build determinant */
+    if ( a[icol][icol] == 0.0 ) { goto det_lowrank; }
+    pivinv = 1/a[icol][icol];
+    a[icol][icol] = 1.0;
+    for ( l = 0 ; l < n ; l++ ) a[icol][l] *= pivinv;
+    for ( ll = 0  ; ll < n ; ll++ )
+      if ( ll != icol )
+      { dum = a[ll][icol];
+        a[ll][icol] = 0.0;
+        for ( l = 0 ; l < n ; l++ ) a[ll][l] -= a[icol][l]*dum;
       }
-      indxr[i] = irow;
-      indxc[i] = icol;
-      det *= a[icol][icol];  /* build determinant */
-      if ( a[icol][icol] == 0.0 ) { goto det_lowrank; }
-      pivinv = 1/a[icol][icol];
-      a[icol][icol] = 1.0;
-      for ( l = 0 ; l < n ; l++ ) a[icol][l] *= pivinv;
-      for ( ll = 0  ; ll < n ; ll++ )
-        if ( ll != icol )
-        { dum = a[ll][icol];
-          a[ll][icol] = 0.0;
-          for ( l = 0 ; l < n ; l++ ) a[ll][l] -= a[icol][l]*dum;
-        }
   }
   /* special treatment for last pivot; works even if zero */
   for ( j = 0 ; j < n ; j++ )
@@ -1741,7 +1742,7 @@ void jacobi_eigenpairs (
   REAL **v,  /* for return of eigenvectors */
   REAL *work)  /* space for 2*n values */
 { REAL sm,h,tresh,dum,g,t,theta,tau,s,c;
-  int i,iq,ip,nrot,j;
+  int i,iq,ip,j;
   REAL *z,*b;
 
   z = work;
@@ -1759,7 +1760,6 @@ void jacobi_eigenpairs (
     z[ip] = 0.0;
   }
 
-  nrot = 0;
   for ( i = 1 ; i < 50 ; i++ )
   { sm = 0.0;
     for ( ip = 0 ; ip < n-1; ip++ )
@@ -1817,17 +1817,16 @@ void jacobi_eigenpairs (
            v[j][ip] = g - s*(h+g*tau);
            v[j][iq] = h + s*(g-h*tau);
          }
-         nrot++;
       } /* end if */
 
      } /* end iq */
       /* end ip */
 
-     for ( ip = 0 ; ip < n ; ip++ )
-     { b[ip] += z[ip];
-       d[ip] = b[ip];
-       z[ip] = 0.0;
-     }
+    for ( ip = 0 ; ip < n ; ip++ )
+    { b[ip] += z[ip];
+      d[ip] = b[ip];
+      z[ip] = 0.0;
+    }
   } /* end i */
 
   kb_error(2548,"50 Jacobi iterations should never happen.\n",WARNING);
@@ -2807,7 +2806,8 @@ REAL bezier_eval (
   int dim,  /* simplicial dimension */
   int *inx, /* which basis function, barycentric, sums to order  */
   REAL *x)   /* barycentric coords of target, sums to 1 */
-{ REAL prod, prodpart[MAXCOORD];
+{ (void)order;
+  REAL prod, prodpart[MAXCOORD];
   int i,j,k,mm;
   for ( k = 0 ; k <= dim ; k++ ) prodpart[k] = 0.0;
     for ( i = 0, prod = 1.0, mm = 1 ; i <= dim ; i++ )
@@ -3317,15 +3317,14 @@ REAL *adata, REAL *bdata, REAL *cdata ) /* data addresses */
          RECOVERABLE);
   
     /* finally ready to roll */
-      for ( j = 0 ; j < b->sizes[1] ; j++ )
-      { REAL sum = 0.0;
-        for ( k = 0 ; k < a->sizes[0] ; k++ )
-          sum += adata[k]*bdata[k*b->sizes[1]+j];
-        cdata[j] = sum;
-      }
-
-      return;
-    } /* end 1D by 2D */
+    for ( j = 0 ; j < b->sizes[1] ; j++ )
+    { REAL sum = 0.0;
+      for ( k = 0 ; k < a->sizes[0] ; k++ )
+        sum += adata[k]*bdata[k*b->sizes[1]+j];
+      cdata[j] = sum;
+    }
+    return;
+  } /* end 1D by 2D */
 
   if ( (a->dim == 2) && (b->dim == 1) )
   {

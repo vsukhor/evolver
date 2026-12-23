@@ -138,7 +138,7 @@ char *print_express(
 #define INDENT 2
 #define GOODLEN 75
 #define MINLEN  30
-void linebreak()
+void linebreak(void)
 { int i;
   char *c,*cc;
   char *minline = linestart + MINLEN;
@@ -225,7 +225,7 @@ void linebreak()
 *
 * purpose:  Begin a new line, suitably indented.
 */
-void newline()
+void newline(void)
 {
   int i;
   *(pos++) = '\n';
@@ -1116,7 +1116,8 @@ void exprint_recur(
              exprint_recur(node+node->left,prec_parent); /* command */
            }
          else
-           sprintf(pos," >> \"%s\" ",node->op1.string); pos += strlen(pos);
+           sprintf(pos," >> \"%s\" ",node->op1.string);
+         pos += strlen(pos);
          return;
 
       case REDIRECTOVER_NODE:
@@ -1125,7 +1126,8 @@ void exprint_recur(
              exprint_recur(node+node->left,prec_parent); /* command */
            }
          else
-           sprintf(pos," >>> \"%s\" ",node->op1.string); pos += strlen(pos);
+           sprintf(pos," >>> \"%s\" ",node->op1.string);
+         pos += strlen(pos);
          return;
 
        case REDIRECT_ERR_NODE:
@@ -1134,7 +1136,8 @@ void exprint_recur(
              exprint_recur(node+node->left,prec_parent); /* command */
            }
          else
-           sprintf(pos," >>2 \"%s\" ",node->op1.string); pos += strlen(pos);
+           sprintf(pos," >>2 \"%s\" ",node->op1.string);
+         pos += strlen(pos);
          return;
 
       case REDIRECTOVER_ERR_NODE:
@@ -1143,7 +1146,8 @@ void exprint_recur(
              exprint_recur(node+node->left,prec_parent); /* command */
            }
          else
-           sprintf(pos," >>>2 \"%s\" ",node->op1.string); pos += strlen(pos);
+           sprintf(pos," >>>2 \"%s\" ",node->op1.string);
+         pos += strlen(pos);
          return;
 
 
@@ -1153,7 +1157,8 @@ void exprint_recur(
              exprint_recur(node+node->left,prec_parent); /* command */
            }
          else
-           sprintf(pos," | \"%s\" ",node->op1.string); pos += strlen(pos);
+           sprintf(pos," | \"%s\" ",node->op1.string);
+         pos += strlen(pos);
          return;
 
       case PIPE_END_NODE:
@@ -3266,6 +3271,7 @@ void exprint_recur(
   
       case SET_ATTRIBUTE_NODE:
          strcat(pos,"set "); pos += 4;
+         /* fall through */
       case SET_ATTRIBUTE_A_NODE: /* single element assign */
       case SET_ATTRIBUTE_L_NODE:  /* skip printing set when in set loop */
         if ( pos[-1] != '.' ) strcat(pos++," "); /* just to be sure */
@@ -3343,7 +3349,8 @@ void exprint_recur(
              break;
           case SET_COORD_2_NODE: print_set_attr(node,"y"); break;
           case SET_COORD_3_NODE: if ( web.sdim <= 2 ) print_set_attr(node,"x3");
-               else print_set_attr(node,"z"); break;
+               else print_set_attr(node,"z");
+               break;
           case SET_COORD_4_NODE: print_set_attr(node,"x4"); break;
           case SET_COORD_5_NODE: print_set_attr(node,"x5"); break;
           case SET_COORD_6_NODE: print_set_attr(node,"x6"); break;
@@ -3507,6 +3514,7 @@ void print_attr(
   char *word
 )
 {
+  (void)node;
   sprintf(pos,"%s",word); 
   pos += strlen(pos); return;
 } // end print_attr()
@@ -3518,10 +3526,12 @@ void print_attr(
 * purpose: add attribute name to output
 *
 */
-void print_set_attr(node,word)
-struct treenode *node;
-char *word;
+void print_set_attr(
+  struct treenode *node,
+  char *word
+)
 {
+  (void)node;
   sprintf(pos,"%s",word); 
   pos += strlen(pos); return;
 } // end print_set_attr()

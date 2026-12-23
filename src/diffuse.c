@@ -21,7 +21,7 @@
 int edge_diffusion_attr;
 int facet_diffusion_attr;
 
-void diffuse()
+void diffuse(void)
 {
   edge_id e_id;
   facet_id f_id;

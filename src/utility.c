@@ -21,9 +21,15 @@
 *        user wants to break out.
 */
 
+static void signal_message(char *text)
+{
 #ifdef WIN32
-#define write(a,b,c) erroutstring(b)
+  erroutstring(text);
+#else
+  if ( write(2,text,strlen(text)) < 0 )
+    return;  /* nowhere to report it */
 #endif
+} // end signal_message()
 
 void catcher(int sig)
 {
@@ -41,7 +47,7 @@ void catcher(int sig)
         longjmp(m_jumpbuf[GET_THREAD_ID],1);
          else m_breakflag[GET_THREAD_ID] = BREAKFULL;
          if ( GET_THREAD_ID == 0 ) 
-        write(2,"\nWill break after iteration.\n",29);
+        signal_message("\nWill break after iteration.\n");
          breakflag = BREAKFULL;
          iterate_flag = 0;
       }
@@ -50,21 +56,21 @@ void catcher(int sig)
     else
 #endif
     if ( iterate_flag == 1 )
-    { write(2,"\nWill break after iteration.\n",29);
+    { signal_message("\nWill break after iteration.\n");
       breakflag = BREAKFULL;
       iterate_flag = 0;
     }
     else if ( iterate_flag == 2 ) /* graphing or something */
-    { write(2,"\nWill abort operation.\n",24);
+    { signal_message("\nWill abort operation.\n");
       breakflag = BREAKFULL;
       iterate_flag = 0;
     }
     else if ( hessian_iterate_flag == 1 )
-    { write(2,"\nWill break after iteration.\n",29);
+    { signal_message("\nWill break after iteration.\n");
       breakflag = BREAKFULL;
     }
     else
-    { write(2,"\nAborting operation.\n",22);
+    { signal_message("\nAborting operation.\n");
       if ( TRY_GRAPH_MUTEX(IMMEDIATE_TIMEOUT) )
            ABORT_GRAPH_MUTEX
         else
@@ -105,7 +111,7 @@ void catcher(int sig)
 #ifdef SIGPIPE
   else if ( sig == SIGPIPE )
      { signal(SIGPIPE,catcher);
-    write(2,"Broken pipe signal.\n",20);
+    signal_message("Broken pipe signal.\n");
     broken_pipe_flag = 1;
      }
 #endif
@@ -129,9 +135,10 @@ struct memhead *eternal_block_head;
 * purpose: to calculate a simple checksum on a block of memory.
 */
 
-int kb_checksum(mem,size)
-char *mem;
-int    size;
+int kb_checksum(
+  char *mem,
+  int size
+)
 {
   int sum = 0;
   int *a,*b;
@@ -159,7 +166,7 @@ int    size;
 * purpose: Checks all lists. 
 */
 
-void mem_sanity_check()
+void mem_sanity_check(void)
 { struct memhead *head;
   int blocktype;
 
@@ -204,7 +211,7 @@ void mem_sanity_check()
 * purpose: Prints summary stats of memory lists.
 */
 
-void mem_list_summary()
+void mem_list_summary(void)
 { struct memhead *head;
   size_t total=0,subtotal;
   size_t count=0,subcount;
@@ -267,18 +274,26 @@ void mem_list_summary()
 #ifdef LINUX
   if ( verbose_flag )
   { FILE *fd;
-    int i,vmem=0,mempages=0;
+    int i;
+    unsigned long long int vmem = 0;
+    long long int mempages = 0;
     char procname[100];
     sprintf(procname,"/proc/%d/stat",getpid()); 
     fd = fopen(procname,"r");
-if ( fd == NULL ) perror(procname);
-    for ( i = 0 ; i < 22 ; i++ ) fscanf(fd,"%s",msg);
-    fscanf(fd,"%d",&vmem);
-    sprintf(errmsg,"Virtual memory: %d\n",vmem);
-    outstring(errmsg);
-    fscanf(fd,"%d",&mempages);
-    sprintf(errmsg,"Resident memory: %d\n",mempages*getpagesize());
-    outstring(errmsg);
+    if ( fd == NULL )
+      perror(procname);
+    else
+    { /* fields 23 and 24 are the virtual size in bytes and resident pages */
+      for ( i = 0 ; i < 22 ; i++ )
+        if ( fscanf(fd,"%*s") == EOF ) break;
+      if ( fscanf(fd,"%llu %lld",&vmem,&mempages) == 2 )
+      { sprintf(errmsg,"Virtual memory: %llu\n",vmem);
+        outstring(errmsg);
+        sprintf(errmsg,"Resident memory: %lld\n",mempages*getpagesize());
+        outstring(errmsg);
+      }
+      fclose(fd);
+    }
   }
 #endif
 } // end mem_list_summary()
@@ -291,7 +306,7 @@ if ( fd == NULL ) perror(procname);
 * purpose: Prints details of memory lists.
 */
 
-void mem_list_dump()
+void mem_list_dump(void)
 { struct memhead *head;
   size_t subcount;
 
@@ -332,7 +347,7 @@ void mem_list_dump()
   for ( head = eternal_block_head, subcount=0 ; head ; head = head->next )
   { subcount++;
     sprintf(msg,"%5ld. %12.0f bytes at %p\n", 
-      (long)subcount,(double)head->size,head);
+      (long)subcount,(double)head->size,(void*)head);
     outstring(msg);
   }
 
@@ -340,7 +355,7 @@ void mem_list_dump()
   for ( head = perm_block_head, subcount=0 ; head ; head = head->next )
   { subcount++;
     sprintf(msg,"%5ld. %12.0f bytes at %p\n", 
-      (long)subcount,(double)head->size,head);
+      (long)subcount,(double)head->size,(void*)head);
     outstring(msg);
   }
 
@@ -348,7 +363,7 @@ void mem_list_dump()
   for ( head = temp_block_head, subcount=0 ; head ; head = head->next )
   { subcount++;
     sprintf(msg,"%5ld. %12.0f bytes at %p\n", 
-      (long)subcount,(double)head->size,head);
+      (long)subcount,(double)head->size,(void*)head);
     outstring(msg);
   }
 
@@ -356,7 +371,7 @@ void mem_list_dump()
   for ( head = graph_block_head, subcount=0 ; head ; head = head->next )
   { subcount++;
     sprintf(msg,"%5ld. %12.0f bytes at %p\n", 
-      (long)subcount,(double)head->size,head);
+      (long)subcount,(double)head->size,(void*)head);
     outstring(msg);
   }
 #endif
@@ -645,7 +660,7 @@ void list_free_all(int type)  /* of list */
        sprintf(memmsg,"Freeing %p, %d bytes, allocated at %s:%d\n",head+1,
            head->size,head->file,head->line);
 #else
-       sprintf(memmsg,"Freeing %p, %ld bytes\n",head+1,(long)head->size);
+       sprintf(memmsg,"Freeing %p, %ld bytes\n",(void*)(head+1),(long)head->size);
 #endif
        erroutstring(memmsg);
     }
@@ -694,7 +709,7 @@ char *kb_calloc(
     erroutstring(errmsg);
 #else
     sprintf(errmsg,"mycalloc %lu*%lu = %lu bytes ",(unsigned long)num,
-       (unsigned long)size,(unsigned long)num*size);
+       (unsigned long)size,(unsigned long)(num*size));
     erroutstring(errmsg); 
 #endif
   }
@@ -823,7 +838,7 @@ char *kb_temp_calloc(
     sprintf(errmsg,"%30.30s %4d: ",file,line);
     erroutstring(errmsg);
 #endif
-    sprintf(errmsg,"temp_calloc %9ld bytes ",(long)num*size);
+    sprintf(errmsg,"temp_calloc %9ld bytes ",(long)(num*size));
     erroutstring(errmsg);
   }
 
@@ -927,7 +942,7 @@ void temp_free(char *ptr)
 *
 */
 
-void temp_free_all()
+void temp_free_all(void)
 {
   int blocktype = 0;
 
@@ -1238,7 +1253,7 @@ dy_check();
 #endif
 } // end dy_free()
 
-void dy_check()
+void dy_check(void)
 {
   struct dy_head *head,*nexthead;
   int freeblocks = 0;
@@ -1683,7 +1698,7 @@ int get_body_valence(body_id b_id)
 * purpose: Fill in vertex lists of facets.
 */
 
-void set_facet_vertices()
+void set_facet_vertices(void)
 {
   /* have to make expandable v list for quadratic mode */
 }
@@ -1696,7 +1711,7 @@ void set_facet_vertices()
 *           unit length.
 */
 
-void begin_normal_motion()
+void begin_normal_motion(void)
 {
   vertex_id v_id;
   facetedge_id fe;
@@ -1731,7 +1746,7 @@ void begin_normal_motion()
 * purpose: free memory used in normal motion mode
 */
 
-void end_normal_motion()
+void end_normal_motion(void)
 {
   if ( vertex_normals != NULL ) myfree((char*)vertex_normals);
   vertex_normals = NULL;
@@ -2013,6 +2028,7 @@ void calc_vertex_smooth_normal(
   REAL *norm
 )
 {
+  (void)v_id;
   int i;
   REAL y[MAXCOORD],z[MAXCOORD];
   REAL fnorm[MAXCOORD];
@@ -2283,7 +2299,7 @@ int new_calc_vertex_normal(
   int retval = 0;
   facetedge_id fe,start_fe;
   facet_id f_id;
-  int valence,bares=0,singles=0,doubles=0,triples=0,bareflag=0;
+  int valence,singles=0,doubles=0,triples=0,bareflag=0;
   ATTR vattr;
 
   if (web.representation == SIMPLEX ) return simplex_vertex_normal(v_id,norm);
@@ -2368,7 +2384,6 @@ int new_calc_vertex_normal(
     start_e = e_id;
     do 
     { valence = get_edge_valence(e_id);
-      if ( valence == 0 ) bares++;
       if ( valence == 1 ) singles++;
       if ( valence == 2 ) doubles++;
       if ( valence >= 3 ) triples++;
@@ -2378,8 +2393,6 @@ int new_calc_vertex_normal(
 
     if ( triples >= SDIM ) goto full_dim;
 //    if ( singles >= SDIM ) goto full_dim;
-//    if ( bares >= SDIM ) goto full_dim;
-//    if ( bares && (singles+doubles+triples) ) goto full_dim;
     if ( triples >= 1 )
     { if ( vattr & (Q_MIDPOINT|Q_MIDEDGE) ) bareflag = 1; /* effectively */
       else goto tripletest;
@@ -2559,9 +2572,11 @@ tripletest:
             get_fe_side(ffe,z);
             switch ( triple_count )
             { case 1:
-                for ( i = 0 ; i < SDIM ; i++ ) fnorm[0][i] += z[i]; break;
+                for ( i = 0 ; i < SDIM ; i++ ) fnorm[0][i] += z[i];
+                break;
               case 2:
-                for ( i = 0 ; i < SDIM ; i++ ) fnorm[0][i] -= z[i]; break;
+                for ( i = 0 ; i < SDIM ; i++ ) fnorm[0][i] -= z[i];
+                break;
               default: goto full_dim;  /* more than 2 */
             }
          }
@@ -3172,7 +3187,7 @@ FILE *path_open(
   /* Using wildcards! */
 
   /* try given name */
-  strncpy(path,name,sizeof(path));
+  kb_strncpy(path,name,sizeof(path));
   for(;;)
   { /* try paths in EVOLVERPATH */
     intptr_t ret;
@@ -3207,7 +3222,7 @@ FILE *path_open(
   if ( fd == NULL)
   {
     env = getenv("EVOLVERPATH");
-    strncpy(path,name,sizeof(path));
+    kb_strncpy(path,name,sizeof(path)-3);
     strcat(path,".fe");
     for ( ;; )
     {
@@ -3245,7 +3260,7 @@ FILE *path_open(
   /* Using wildcards! */
 
   /* try given name */
-  strncpy(path,name,sizeof(path));
+  kb_strncpy(path,name,sizeof(path));
   for(;;)
   { /* try paths in EVOLVERPATH */
     int ret;
@@ -3255,7 +3270,7 @@ FILE *path_open(
     ret = glob(path,0,NULL,&globdata);
     if ( ret == 0 ) /* success */
     { 
-      strncpy(path,globdata.gl_pathv[0],sizeof(path));
+      kb_strncpy(path,globdata.gl_pathv[0],sizeof(path));
       fd = fopen(path,"r");
       globfree(&globdata);
       break;
@@ -3273,7 +3288,7 @@ FILE *path_open(
   if ( fd == NULL)
   {
     env = getenv("EVOLVERPATH");
-    strncpy(path,name,sizeof(path));
+    kb_strncpy(path,name,sizeof(path)-3);
     strcat(path,".fe");
     for ( ;; )
     { glob_t globdata;
@@ -3282,7 +3297,7 @@ FILE *path_open(
       ret = glob(path,0,NULL,&globdata);
       if ( ret == 0 ) /* success */
       { 
-        strncpy(path,globdata.gl_pathv[0],sizeof(path));
+        kb_strncpy(path,globdata.gl_pathv[0],sizeof(path));
         fd = fopen(path,"r");
         globfree(&globdata);
         /* scrape the ".fe" off the end of the path since user didn't give it */
@@ -3301,7 +3316,7 @@ FILE *path_open(
   }
 #else
   /* try given name */
-  strncpy(path,name,sizeof(path));
+  kb_strncpy(path,name,sizeof(path));
   while ( (fd = fopen(path,"r")) == NULL)
   { /* try paths in EVOLVERPATH */
     if ( env == NULL ) break;
@@ -3316,7 +3331,7 @@ FILE *path_open(
   if ( fd == NULL)
   {
     env = getenv("EVOLVERPATH");
-    strncpy(path,name,sizeof(path));
+    kb_strncpy(path,name,sizeof(path)-3);
     strcat(path,".fe");
     while ( (fd = fopen(path,"r")) == NULL)
      { /* try paths in EVOLVERPATH */
@@ -3346,7 +3361,7 @@ FILE *path_open(
       if ( user >= name ) user--; else break;
       if ( found >= path ) found--; else break;
     } 
-    strncpy(datafilename,found+1,PATHSIZE);
+    kb_strncpy(datafilename,found+1,PATHSIZE);
   }
 
   if ( fd )
@@ -3364,7 +3379,7 @@ FILE *path_open(
 * return: 1 if anything changed; 0 else.
 */
 
-int calc_view_transform_gens()
+int calc_view_transform_gens(void)
 { int n,i,j,nmax;
   REAL value;
   int change = 0;
@@ -3466,7 +3481,7 @@ void calc_periods(int mode  /* NO_ADJUST_VOLUMES or ADJUST_VOLUMES */)
       for ( i = 0 ; i < SDIM ; i++ )
       view_transform_gens[j][i][SDIM] = web.torus_period[k][i];
     }
-    if (transform_expr && *transform_expr)
+    if ( *transform_expr )
       /* re-evaluate expressions */
       if ( calc_view_transform_gens() )  /*  see if changed */
         transform_gen_expr(transform_expr);
@@ -3479,7 +3494,7 @@ void calc_periods(int mode  /* NO_ADJUST_VOLUMES or ADJUST_VOLUMES */)
 *  functions that have nothing to do.
 */
 
-void null_function() {}
+void null_function(void) {}
 
 /************************************************************
 *
@@ -3487,7 +3502,7 @@ void null_function() {}
 *
 */
 
-void bad_function()
+void bad_function(void)
 { kb_error(1371,"Internal error:  Using uninitialized function pointer.\n",
      WARNING);
 }
@@ -3636,7 +3651,7 @@ void set_f_phase_density(facet_id f_id)
 *    in edge structures.
 */
 
-void make_vedge_lists()
+void make_vedge_lists(void)
 { vertex_id v_id;
   edge_id e_id;
 
@@ -3673,7 +3688,7 @@ void make_vedge_lists()
 *  use edge links around vertex.
 */
 
-void make_vfacet_lists()
+void make_vfacet_lists(void)
 { vertex_id v_id;
   facet_id f_id, ff_id,fff_id;
   int i;
@@ -3768,7 +3783,7 @@ void make_vfacet_lists()
 *    in facet structures.
 */
 
-void make_bfacet_lists()
+void make_bfacet_lists(void)
 { body_id b_id;
   facet_id f_id, ff_id,fff_id,fi_id;
   int four = 4;
@@ -4212,8 +4227,11 @@ facet_id get_simplex_next_vertex_facet(
 *
 * purpose: set next facet around a vertex, simplex model
 */
-void set_next_vertex_facet(v_id,f_id,ff_id)
-      vertex_id v_id; facet_id f_id,ff_id;
+void set_next_vertex_facet(
+  vertex_id v_id,
+  facet_id f_id,
+  facet_id ff_id
+)
 {
    vertex_id *v = get_facet_vertices(f_id);
    facet_id *f = F_ELID(f_id,F_NEXT_VFACET_ATTR);
@@ -4240,7 +4258,7 @@ void set_next_vertex_facet(v_id,f_id,ff_id)
 *
 */
 
-int count_fixed_vol()
+int count_fixed_vol(void)
 { int retval = 0;
   body_id bi_id;  /* identifier for body i */
   int n;
@@ -4348,7 +4366,7 @@ static unsigned long mag01[2]={0x0, MATRIX_A};
 * function: kb_drand()
 * purpose: main random number function, returns value between 0 and 1.
 */
-REAL kb_drand()
+REAL kb_drand(void)
 {
   unsigned long y;
   /* mag01[x] = x * MATRIX_A  for x=0,1 */
@@ -4389,7 +4407,7 @@ REAL kb_drand()
 
 #ifdef MSC
 /* for METIS and other third parties */
-double drand48() 
+double drand48(void) 
 { return (double)kb_drand(); }
 void srand48(int seed) 
 { kb_initr(seed); }
@@ -4435,5 +4453,23 @@ void wrap_vertex(
   LEAVE_GRAPH_MUTEX;
 } // end void wrap_vertex()
 
+/**************************************************************************
+*
+* function: kb_strncpy()
+*
+* purpose:  Copy a string into a buffer of the given size, truncating it if
+*           necessary.  Unlike strncpy(), always terminates the copy.
+*           The strings may overlap.
+*/
 
+void kb_strncpy(
+  char *dest,
+  char *src,
+  size_t size  /* of dest, including the terminating null */
+)
+{ size_t len = strlen(src);
 
+  if ( len >= size ) len = size-1;
+  memmove(dest,src,len);
+  dest[len] = 0;
+} // end kb_strncpy()

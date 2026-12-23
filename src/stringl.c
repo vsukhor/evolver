@@ -298,7 +298,7 @@ void edge_area_l(facetedge_id fe_id)
 *            as long as we get the edges right, which get_edge_side() does.
 */
 
-void string_grad_l()
+void string_grad_l(void)
 {
   body_id bi_id;  /* identifier for body i */
   facetedge_id fe_id;
@@ -391,7 +391,7 @@ void string_grad_l()
 *  Purpose: Add cell area gradients due to boundary integrals.
 */
 
-void string_bdry_grad()
+void string_bdry_grad(void)
 {
   vertex_id v_id;
   REAL dummy,partial[MAXCOORD]; /* for eval_all */
@@ -467,7 +467,7 @@ void string_bdry_grad()
 *  Purpose: Add cell area gradients due to constraint integrals.
 */
 
-void string_constr_grad()
+void string_constr_grad(void)
 {
   vertex_id v_id;
   edge_id e_id, next_e, start_e;
@@ -553,6 +553,7 @@ void edge_general_init(
   struct method_instance *mi
 )
 {
+  (void)mode; (void)mi;
   if ( web.dimension > 2 ) 
      kb_error(2189,
         "Can only do edge_general_integral if edges are 1 dimensional.\n",

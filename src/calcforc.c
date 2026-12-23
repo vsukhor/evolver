@@ -22,7 +22,7 @@
 * purpose: thread-friendly calculation of classic facet energy.
 */
 
-void thread_calc_facet_energy()
+void thread_calc_facet_energy(void)
 { 
 #ifdef OLDTHNEXT
   facet_id f_id;
@@ -41,7 +41,7 @@ void thread_calc_facet_energy()
 * purpose: thread-friendly calculation of classic facet forces.
 */
 
-void thread_calc_facet_forces()
+void thread_calc_facet_forces(void)
 { 
   
 #ifdef OLDTHNEXT
@@ -66,7 +66,7 @@ void thread_calc_facet_forces()
 *  Purpose:  Wrapper for total energy calculation.    
 */
 
-void calc_energy() 
+void calc_energy(void) 
 {
 #ifdef MPI_EVOLVER
   mpi_calc_energy();
@@ -84,7 +84,7 @@ void calc_energy()
 *
 */
 
-void local_calc_energy() 
+void local_calc_energy(void) 
 {
   int i;
   body_id    b_id;
@@ -256,7 +256,7 @@ quantities_only:
 *
 */
 
-void calc_force()  
+void calc_force(void)  
 {
   #ifdef MPI_EVOLVER
   mpi_calc_force();
@@ -274,7 +274,7 @@ void calc_force()
 *
 */
 
-void local_calc_force()  
+void local_calc_force(void)  
 {
   vertex_id v_id;
   facet_id f_id;
@@ -474,7 +474,7 @@ grad_quantities_only:
 *      Default is Euclidean (identity matrix).
 */
 
-void force_normalization()
+void force_normalization(void)
 {
   vertex_id v_id;
   int i,j;
@@ -837,7 +837,7 @@ void  local_calc_content (
 * purpose: thread-friendly calculation of classic facet volume.
 */
 
-void thread_calc_facet_volume()
+void thread_calc_facet_volume(void)
 {
 
 #ifdef OLDTHNEXT
@@ -859,7 +859,7 @@ void thread_calc_facet_volume()
 * purpose: thread-friendly calculation of classic edge volume integral.
 */
 
-void thread_calc_edge_con_volume()
+void thread_calc_edge_con_volume(void)
 {
 
 #ifdef OLDTHNEXT
@@ -890,7 +890,7 @@ void thread_calc_edge_con_volume()
 *  Purpose: calculates body volumes and pressures on faces 
 */
 
-void calc_pressure()  
+void calc_pressure(void)  
 {
   body_id    b_id;
 

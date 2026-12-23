@@ -43,7 +43,7 @@ static int showflag;
 *
 * purpose: wrapper for local_update_display()
 */
-void update_display()
+void update_display(void)
 {
   if ( (torus_display_mode == TORUS_DEFAULT_MODE) && showflag ) 
     ask_wrap_display();
@@ -65,7 +65,7 @@ void update_display()
 *
 */
 
-void local_update_display()
+void local_update_display(void)
 {
   graph_timestamp = ++global_timestamp;  /* new surface */
   if ( go_display_flag )
@@ -85,7 +85,7 @@ void local_update_display()
 *
 */
 
-void do_show()
+void do_show(void)
 {
   char line[100]; /* for reading user commands */
   int old_flag = iterate_flag;
@@ -128,7 +128,7 @@ void do_show()
 * purpose: Dialog asking for symmetry group display mode.
 *
 */
-void ask_wrap_display()
+void ask_wrap_display(void)
 {
   if ( commandfd != stdin ) 
   { if ( web.torus_flag && (torus_display_mode == TORUS_DEFAULT_MODE) 
@@ -492,7 +492,7 @@ int view_transform(char *string)
 * purpose: Initialize viewing and transform matrices.
 *
 */
-void init_view()
+void init_view(void)
 {
   int i;
 
@@ -571,50 +571,43 @@ void init_view()
 * purpose:  set key entries of transform matrices.
 *
 */
-void set_spinr(val)
-REAL val;
+void set_spinr(REAL val)
 {
   spinr[0][0] = spinr[1][1] = cos(val);
   spinr[0][1] = -(spinr[1][0] = sin(val));
 }
 
-void set_spinl(val)
-REAL val;
+void set_spinl(REAL val)
 {
   spinl[0][0] = spinl[1][1] = cos(val);
   spinl[0][1] = -(spinl[1][0] = -sin(val));
 }
 
-void set_tipup(val)
-REAL val;
+void set_tipup(REAL val)
 {
   tipup[0][0] = tipup[2][2] = cos(val);
   tipup[0][2] = -(tipup[2][0] = sin(val));
 }
 
-void set_tipdown(val)
-REAL val;
+void set_tipdown(REAL val)
 {
   tipdown[0][0] = tipdown[2][2] = cos(val);
   tipdown[0][2] = -(tipdown[2][0] = -sin(val));
 }
 
-void set_clockwise(val)
-REAL val;
+void set_clockwise(REAL val)
 {
   clockwise[1][1] = clockwise[2][2] = cos(val);
   clockwise[1][2] = -(clockwise[2][1] = -sin(val));
 }
 
-void set_counterclockwise(val)
-REAL val;
+void set_counterclockwise(REAL val)
 {
   counterclock[1][1] = counterclock[2][2] = cos(val);
   counterclock[1][2] = -(counterclock[2][1] = sin(val));
 }
 
-void set_zoom(val)
-REAL val;
+void set_zoom(REAL val)
 { zoom[0][0] = zoom[1][1] = val;
   if ( web.sdim >= 3 ) 
      zoom[2][2] = val;
@@ -627,7 +620,7 @@ REAL val;
 * purpose: re-initialize view matrix.
 *
 */
-void reset_view()
+void reset_view(void)
 {
   HOMDIM = web.sdim + 1;
   matcopy(transleft,identmat,HOMDIM,HOMDIM);
@@ -662,7 +655,7 @@ void reset_view()
 *
 */
 
-void resize()
+void resize(void)
 {
   int i,j,k;
   vertex_id v_id;

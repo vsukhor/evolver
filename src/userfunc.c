@@ -36,7 +36,7 @@
 *           a chance to initialize.
 */
 
-void userfunc_init()
+void userfunc_init(void)
 {
   /* do whatever it takes to initialize user functions */
   
@@ -186,6 +186,7 @@ REAL (*userfunc_seconds[])(REAL*,REAL*,REAL**) = {usr1_seconds,usr_poly_hess};
 
 void load_library(char *libname)
 {  
+  (void)libname;
 #ifdef ENABLE_DLL
   int k;
   char *env;
@@ -250,7 +251,7 @@ void load_library(char *libname)
 * purpose: unload dynamic link libraries
 */
 
-void unload_libraries()
+void unload_libraries(void)
 {
   int k;
 
@@ -276,6 +277,7 @@ void unload_libraries()
 
 dll_func_type search_libraries(char *funcname)
 { 
+  (void)funcname;
 
 #ifdef ENABLE_DLL
   int i;
@@ -557,7 +559,7 @@ REAL incompleteEllipticExx(REAL phi,REAL m)
 } // end incompleteEllipticE()
 
 REAL incompleteEllipticF(REAL phi, REAL m)
-{ REAL p,tanp,a,b,c,poweroftwo,csum,csinphisum,F;
+{ REAL p,tanp,a,b,c,poweroftwo,F;
   REAL anext,bnext,cnext;
 
   if ( m == 0 ) return phi;
@@ -575,8 +577,6 @@ REAL incompleteEllipticF(REAL phi, REAL m)
   b = sqrt(1-m);
   c = sqrt(m);
   poweroftwo = 1.0;
-  csum = c*c;
-  csinphisum = 0;
 
   while ( c > machine_eps )
   { 
@@ -589,8 +589,6 @@ REAL incompleteEllipticF(REAL phi, REAL m)
     a = anext; b = bnext; c = cnext;
 
     poweroftwo *= 2;
-    csum += poweroftwo*c*c;
-    csinphisum += c*sin(p);
   }
   F = p/poweroftwo/a;
 

@@ -586,8 +586,7 @@ vertex_id new_vertex(
 *
 * Purpose: Create new vertex with duplicate properties of a given vertex.
 */
-vertex_id dup_vertex(old_v)
-vertex_id old_v;
+vertex_id dup_vertex(vertex_id old_v)
 { 
   vertex_id v_id;
   struct vertex *v_id_p;
@@ -708,7 +707,7 @@ void recalc_facet_area(facet_id f_id)
 *
 * Purpose: Create new facet.
 */
-facet_id new_facet()
+facet_id new_facet(void)
 { 
   facet_id f_id;
 
@@ -765,7 +764,7 @@ facet_id dup_facet(facet_id old_f)
 *
 * Purpose: Create a new body.
 */
-body_id new_body()
+body_id new_body(void)
 { int two = 2;
   int four = 4;
   body_id b_id;
@@ -986,8 +985,7 @@ void check_edge_vol_methods(edge_id e_id)
 *
 * Purpose: Calculate and return the length of an edge.
 */
-REAL get_edge_length(e_id)
-edge_id e_id;
+REAL get_edge_length(edge_id e_id)
 {
   calc_edge(e_id);
   return (eptr(e_id)->length);
@@ -999,8 +997,7 @@ edge_id e_id;
 *
 * Purpose: Return difference of pressure across a facet.
 */
-REAL get_facet_pressure(f_id)
-facet_id f_id;
+REAL get_facet_pressure(facet_id f_id)
 { 
   return  (get_body_pressure(get_facet_body(f_id)) - 
         get_body_pressure(get_facet_body(facet_inverse(f_id))));
@@ -1334,7 +1331,8 @@ int add_attribute(
   struct expnode *code, /* nonnull for function attribute */
   int mpi_propagate /* MPI_PROPAGATE to broadcast */
 )
-{ int newsize,newcount=0;
+{ (void)mpi_propagate;
+  int newsize,newcount=0;
   struct extra *ex;
   int oldsize;
   int att_inx;
@@ -1707,9 +1705,10 @@ void set_v_conmap(
 *
 * Purpose: Add edge level-set constraints from those given in "map"
 */
-void set_e_conmap(e_id,map)  
-edge_id e_id;
-conmap_t *map;
+void set_e_conmap(
+  edge_id e_id,
+  conmap_t *map
+)
 { int k, m=(int)map[0];
   for ( k = 1 ; k <= m ; k++ )
     set_e_constraint_map(e_id,map[k]);
@@ -1968,9 +1967,10 @@ void get_v_common_conmap(
 *
 * Purpose: See if a vertex has hit a given level-set constraint.
 */
-int get_v_constraint_status(v_id,n)  
-vertex_id v_id;
-int n;
+int get_v_constraint_status(
+  vertex_id v_id,
+  int n
+)
 { conmap_t *map;
   int maxcon = EXTRAS(VERTEX)[V_CONSTR_LIST_ATTR].array_spec.datacount;
   int k;
@@ -2186,9 +2186,10 @@ void set_e_constraint_map(
 *
 * Purpose: Determine if a vertex is on a given level-set constraint.
 */
-int e_on_constraint(e_id,n)  
-edge_id e_id;
-int n;
+int e_on_constraint(
+  edge_id e_id,
+  int n
+)
 { conmap_t *map;
   int maxcon = EXTRAS(EDGE)[E_CONSTR_LIST_ATTR].array_spec.datacount;
   int k;

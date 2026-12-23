@@ -26,7 +26,7 @@ REAL ev_bisect(REAL,REAL,int,int,int,REAL*,REAL*);
 */
 
 
-REAL difference_lagrangian()
+REAL difference_lagrangian(void)
 { REAL sum;
   body_id b_id;
   struct gen_quant *q;
@@ -1411,7 +1411,6 @@ void do_ritz(
 {
   int i,j;
   REAL **Lmat,**rbasis,**Arbasis;
-  REAL resid;
   REAL **A;
   REAL *oldevalues;
   REAL **evectors;
@@ -1488,10 +1487,6 @@ void do_ritz(
     }
     LQ_decomp(Arbasis,ritzdim,S->A_rows,rbasis,Lmat,M);
     iter ++;
-    /* add up off-diagonal residuals */
-    for ( i = 0, resid = 0.0 ; i < ritzdim ; i++ )
-      for ( j = 0 ; j < i ; j++ )
-        resid += fabs(Lmat[i][j]);
 
     /* get matrix in Rayleigh-Ritz subspace */
     for ( i = converged ; i < ritzdim ; i++ )

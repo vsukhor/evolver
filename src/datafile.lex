@@ -113,7 +113,7 @@ int kb_yylex(YYSTYPE *lvalp  /* for pure parser destination for yylval */)
       int i;
       int *dest = (int*)lvalp;
       int *src  = (int*)&yylval;
-      for ( i = 0 ; i < sizeof(yylval)/sizeof(int) ; i++ )
+      for ( i = 0 ; i < (int)(sizeof(yylval)/sizeof(int)) ; i++ )
          *(dest++) = *(src++);
     }
 
@@ -129,7 +129,7 @@ int kb_yylex(YYSTYPE *lvalp  /* for pure parser destination for yylval */)
 * function: unput_tok()
 * purpose: For unputting unneeded look-ahead token 
 */
-void unput_tok()
+void unput_tok(void)
 { 
   if ( unput_tok_count >= UNPUTMAX )
     kb_error(2324,"Internal error: unputted_tok stack overflow.\n",DATAFILE_ERROR);
@@ -984,7 +984,7 @@ W     [ \t\r\032]
           { while ( (c = input()) != '*' && c != 0 )
           if ( c == '\n' ) line_no++; /* eat up text of comment */
             if ( c == '*' )
-              { while ( (c = input()) == '*' ) ;
+              { do c = input(); while ( c == '*' );
                 if ( c == '/' ) break;    /* found the end */ 
             if ( c == '\n' ) line_no++; 
               }
@@ -1033,7 +1033,7 @@ _anti_line_no_TOK { errspot -= 15; line_no--; }
               return(tok = INTEGER_AT_TOK);
             }
 
-0x{H}+      { sscanf(yytext+2,"%x",&yylval.i); 
+0x{H}+      { sscanf(yytext+2,"%x",(unsigned int*)&yylval.i); 
               yylval.r = (REAL)(yylval.i);
               return(tok = INTEGER_TOK);
             }  /* hex */
@@ -1138,7 +1138,7 @@ _anti_line_no_TOK { errspot -= 15; line_no--; }
 
 #define    { if (!datafile_flag)
              kb_error(1880,"#define valid only in top of datafile.\n",WARNING);
-             macro_flag = 1;
+           macro_flag = 1;
            }
 #include{W}*\"[^"]*\"  { /* nested include */
              char *name = strchr(yytext,'"')+1;/* initial quote + 1 */
@@ -1187,7 +1187,7 @@ void savein(int c)
 * function: reset_inputbuffer()
 * purpose:  reset the input buffer to empty.
 */
-void reset_inputbuffer()
+void reset_inputbuffer(void)
 { inputbufferspot = 0;
   inputsave_flag = 1;
 }
@@ -1199,7 +1199,7 @@ char morebuff[MOREMAX+2];
 * function: rawinput()
 * purpose: get one character from input.
 */
-int rawinput()
+int rawinput(void)
 {
   int c=0,retval;
 
@@ -1272,7 +1272,7 @@ rawreturn:
 * purpose: prompt user for more input.
 */
 
-void get_more_input()
+void get_more_input(void)
 {int n; 
  #ifdef USE_READLINE //CSL
   prompt(MOREPROMPT,morebuff,MOREMAX);
@@ -1283,7 +1283,8 @@ void get_more_input()
  #endif
   n = (int)strlen(morebuff); 
   if ( (morebuff[n-1] != MOREIN) && (morebuff[n-1] != '\n') )
-  morebuff[n] = '\n'; morebuff[n+1] = 0;
+  morebuff[n] = '\n';
+  morebuff[n+1] = 0;
   catfulltext(morebuff);
   cmdptr = morebuff;
 }
@@ -1292,7 +1293,7 @@ void get_more_input()
 * function: kb_input()
 * purpose: get next character from putback buffer or input.
 */
-int kb_input()
+int kb_input(void)
 {
   int c;
 
@@ -1376,7 +1377,7 @@ void dump_buff(
 * function: yywrap()
 * purpose: end of file handling for lex
 */
-int yywrap()
+int yywrap(void)
 { /* Called at end of input.  Return 1 if really done, 0 if not */
   spot = 0; /* clean buffer */
   if ( (parens > 0) || (brace_depth > 0) || in_quote || in_comment 
@@ -1407,7 +1408,7 @@ int yywrap()
 * function: macro_init()
 * purpose: initialize macro definition list
 */
-void macro_init()
+void macro_init(void)
 {
   if ( macro_subs ) myfree((char *)macro_subs);
   if ( macros ) myfree((char *)macros);
@@ -1420,7 +1421,7 @@ void macro_init()
 * function: yylex_init()
 * purpose: initialize lexical analyzer
 */
-void yylex_init()
+void yylex_init(void)
 {
   unput_tok_count = 0;
   ubuff_spot = 0;
@@ -1441,12 +1442,12 @@ void yylex_init()
 *  Purpose:  Record macro definition.
 */
 
-void record_macro()
+void record_macro(void)
 {
   int len;
   char *mspot;
   int cont_flag;
-  int backslash_spot;
+  int backslash_spot = 0;
 
   macro_flag = 0;
 
@@ -1463,7 +1464,7 @@ void record_macro()
     }
   }
 
-  strncpy(macros[macro_count].name,yytext,MACRONAMESIZE);
+  kb_strncpy(macros[macro_count].name,yytext,MACRONAMESIZE);
 
   if ( macro_subs_max == 0 )
   { macro_subs_max = 2*SUBMAX; 
@@ -1524,7 +1525,7 @@ void record_macro()
 *  Return:  1 if macro, 0 if not.
 */
 
-int macro()
+int macro(void)
 {
   int n,k;
   char *c;
@@ -1539,7 +1540,7 @@ int macro()
   if ( !keep_macros_flag && !datafile_flag ) return 0;  /* no macros in commands */
   /* find name, simple linear search */
   for ( n = macro_count-1 ; n >= 0 ; n-- )  /* use latest definition */
-     if ( strcmp(yytext,macros[n].name) == 0 ) break;
+     if ( strncmp(yytext,macros[n].name,MACRONAMESIZE-1) == 0 ) break;
 
   if ( n < 0 ) return 0;   /* not found */
 
@@ -1669,7 +1670,7 @@ int identcase(char *lexeme)
           yylval.i = ((toupper(lexeme[0]) - 'X' + 4) % 4) + 1;
           return COORD_TOK;
         case 'P':
-        { strncpy(idname,lexeme,sizeof(idname)); /* save text */
+        { kb_strncpy(idname,lexeme,sizeof(idname)); /* save text */
           yylval.qnum = V_PARAM_ATTR;
           yylval.etype = VERTEX;
           yylval.i = 1;
@@ -1734,7 +1735,7 @@ int identcase(char *lexeme)
     if ( keyptr ) {  yylval.i  = keyptr->token; return (tok = MATHFUNC2_TOK); }
 
     if ( const_expr_flag )
-    { for ( k=0 ; k<sizeof(const_expr_keywords)/ sizeof(struct ckey) ; k++ )
+    { for ( k=0 ; k < (int)(sizeof(const_expr_keywords)/sizeof(struct ckey)) ; k++ )
       if (stricmp(lexeme,const_expr_keywords[k].name)==0)
            return (tok = const_expr_keywords[k].token);
     }
@@ -1904,7 +1905,7 @@ int identcase(char *lexeme)
         return tok = QUANTITY_NAME_TOK;
       else if ( nametype == METHODNAME )
         return tok = METHOD_NAME_TOK;
-      else if ( nametype == PERM_NAME )
+      else if ( (unsigned int)nametype == PERM_NAME )
       { yylval.i |= PERMGLOBAL;
         if ( perm_globals(yylval.i)->flags & SUBROUTINE )
           return ( tok = PERM_PROCEDURE_TOK);
@@ -1969,7 +1970,7 @@ int identcase(char *lexeme)
 
       for ( i=0, ex=EXTRAS(type) ; i < web.skel[type].extra_count ; i++, ex++ )
         if ( stricmp(lexeme, ex->name) == 0 )
-        { strncpy(idname,lexeme,sizeof(idname)); /* save text */
+        { kb_strncpy(idname,lexeme,sizeof(idname)); /* save text */
           yylval.qnum = i;
           yylval.etype = type;
           return tok = ex->array_spec.dim ? ARRAY_ATTRIBUTE_TOK: EXTRA_ATTRIBUTE_TOK; 
@@ -1986,7 +1987,7 @@ int identcase(char *lexeme)
     }
 
     /* if here, then not keyword */
-    strncpy(idname,lexeme,sizeof(idname)); /* save text */
+    kb_strncpy(idname,lexeme,sizeof(idname)); /* save text */
     if ( strlen(lexeme) == 1 )
     { yylval.i = lexeme[0];
       return ( tok = SINGLE_LETTER_TOK);
@@ -2007,19 +2008,19 @@ int identcase(char *lexeme)
 char *keywordname(int toknum)
 {  int k,i,imax;
 
-    for ( k = 0 ; k < sizeof(command_keywords)/sizeof(struct ckey) ; k++ )
+    for ( k = 0 ; k < (int)(sizeof(command_keywords)/sizeof(struct ckey)) ; k++ )
       if ( toknum == command_keywords[k].token )
       { static char name[82]; 
         strncpy(name,command_keywords[k].name,81);
         return name;
       }
-    for ( k = 0 ; k < sizeof(togglenames)/sizeof(struct ckey) ; k++ )
+    for ( k = 0 ; k < (int)(sizeof(togglenames)/sizeof(struct ckey)) ; k++ )
       if ( toknum == togglenames[k].token )
       { static char name[82]; 
         strncpy(name,togglenames[k].name,81);
         return name;
       }
-    for ( k = 0 ; k < sizeof(internal_variables)/sizeof(struct ckey) ; k++ )
+    for ( k = 0 ; k < (int)(sizeof(internal_variables)/sizeof(struct ckey)) ; k++ )
       if ( toknum == internal_variables[k].token )
       { static char name[82]; 
         strncpy(name,internal_variables[k].name,81);
@@ -2076,7 +2077,8 @@ int identtype(char *word)
          case 'k': case 'K': case 'p': case 'y':
            return ( tok = SINGLE_LETTER_ARG_TOK);
              case 'G': if ( verb_flag ) return tok = SINGLE_LETTER_ARG_TOK;
-               else return tok = G_TOK; break;
+               else return tok = G_TOK;
+              break;
          default: return ( tok = SINGLE_LETTER_TOK);
        } 
     }
@@ -2180,7 +2182,7 @@ int identtype(char *word)
       for ( i = 0, ex = EXTRAS(type) ; 
          i < web.skel[type].extra_count ; i++ , ex++ )
       if ( stricmp(word, ex->name) == 0 )
-      { strncpy(idname,word,sizeof(idname)); /* save text */
+      { kb_strncpy(idname,word,sizeof(idname)); /* save text */
         yylval.qnum = i;
         yylval.etype = type;
         return tok = ex->array_spec.dim ? ARRAY_ATTRIBUTE_TOK: EXTRA_ATTRIBUTE_TOK; 
@@ -2253,7 +2255,7 @@ int yytext_max;
 *
 * purpose: fetch next input character from unput buffer or raw input.
 */
-char kb_input_new()
+char kb_input_new(void)
 { char c;
 
   if ( ubuff_spot )
@@ -2305,7 +2307,7 @@ void kb_unput( char c )
 *         other interesting data in yylval.
 */
 
-int kblex()
+int kblex(void)
 { int state;
   unsigned char nextchar;
   char *yyspot; /* first empty spot in yytext */
@@ -2595,7 +2597,7 @@ int kblex()
               break;
            yyspot[-1] = 0;
            kb_unput(nextchar);
-           sscanf(yytext+2,"%x",&yylval.i);
+           sscanf(yytext+2,"%x",(unsigned int*)&yylval.i);
            yylval.r = (REAL)yylval.i;
            verb_flag = 0;
            tok = INTEGER_TOK;
@@ -2815,7 +2817,7 @@ int kblex()
                       state = L_LINESTART;
                     }
                   if ( c == '*' )
-                  { while ( (c = kb_input_new()) == '*' ) ;
+                  { do c = kb_input_new(); while ( c == '*' );
                     if ( c == '/' ) break;    /* found the end */
                     if ( c == '\n' ) 
                     { line_no++;

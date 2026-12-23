@@ -16,7 +16,7 @@
 
 #include "include.h"
 
-void torvol()
+void torvol(void)
 {
   facet_id f_id;    /* main facet iterator */
   body_id b_id;

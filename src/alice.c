@@ -20,8 +20,9 @@ REAL radius;               /* characteristic scale of bump */
 
 REAL calc_bump(REAL*);
 
-REAL calc_bump(pt)
-REAL *pt;  /* coordinates */
+REAL calc_bump(
+  REAL *pt  /* coordinates */
+)
 {
   REAL xx[MAXCOORD];
   int i;
@@ -38,7 +39,7 @@ REAL *pt;  /* coordinates */
   return value;
 }
 
-void alice()
+void alice(void)
 {
   edge_id f_id;
   REAL sum=0.0;
@@ -165,7 +166,8 @@ void carter_energy_init(
   int mode, /* energy or gradient */
   struct method_instance *mi
 )
-{ int param;
+{ (void)mode; (void)mi;
+  int param;
   param = lookup_global(CARTER_POWER_NAME);
   if ( param < 0 ) /* missing, so add */
         { param = add_global(CARTER_POWER_NAME);
@@ -294,4 +296,4 @@ REAL carter_energy_gradient(struct qinfo *f_info)
 
 } // end carter_energy_gradient()
 
-void strerror_test() { }
+void strerror_test(void) { }

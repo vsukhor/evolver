@@ -25,7 +25,7 @@
 *
 */
 
-void reset_web()
+void reset_web(void)
 {
   int i,j;
   int cflag = web.torus_clip_flag;
@@ -455,7 +455,7 @@ void reset_web()
   body_id *blist = NULL;
   int bmaxlist;
 
-void initialize()  /* initialize from data file */
+void initialize(void)  /* initialize from data file */
 {
   int f;
   facetedge_id fe;
@@ -2179,7 +2179,7 @@ void read_extra(
 *  Purpose: read vertex section of datafile
 */
 
-void read_vertices()
+void read_vertices(void)
 {
   int k;
   REAL c[MAXCOORD];  /* temporary number buffer */
@@ -2270,9 +2270,7 @@ void read_vertices()
     set_original(vlist[k],(k-1)|((element_id)VERTEX<<TYPESHIFT)|VALIDMASK);
 
     /* attributes */
-    if ( web.con_global_map )
-    { set_v_global(vlist[k]);
-    }
+    set_v_global(vlist[k]);
     for ( more_attr = 1 ; more_attr ; )
       switch ( tok )
         {
@@ -2327,7 +2325,7 @@ void read_vertices()
               { kb_error(1949,"Missing method instance name.\n",DATAFILE_ERROR);
                 break;
               }
-              // else fall through to METHOD_NAME_TOK
+              /* fall through */
 
            case METHOD_NAME_TOK:
               qnum = yylval.i;
@@ -2468,24 +2466,24 @@ void read_vertices()
 
           }
 
-      if ((get_vattr(vlist[k])&(BOUNDARY|CONSTRAINT)) == (BOUNDARY|CONSTRAINT))
-          kb_error(1126,"Cannot have constraint and boundary.",DATAFILE_ERROR);
+    if ((get_vattr(vlist[k])&(BOUNDARY|CONSTRAINT)) == (BOUNDARY|CONSTRAINT))
+        kb_error(1126,"Cannot have constraint and boundary.",DATAFILE_ERROR);
 
-      if ( !(get_vattr(vlist[k])&BOUNDARY) && (pcount != SDIM) )
-         { sprintf(errmsg,"Wrong number of coordinates for vertex %d.\n",k);
-            kb_error(1127,errmsg,WARNING);
+    if ( !(get_vattr(vlist[k])&BOUNDARY) && (pcount != SDIM) )
+       { sprintf(errmsg,"Wrong number of coordinates for vertex %d.\n",k);
+          kb_error(1127,errmsg,WARNING);
 
-          }
-      if ( get_vattr(vlist[k]) & BOUNDARY )
-      { REAL * x = get_coord(vlist[k]);
-         int n;
-         bdry = get_boundary(vlist[k]);
-          for ( n = 0 ; n < SDIM ; n++ )
-             if ( bdry->coordf[n]->root != NULL )
-                 x[n] = eval(bdry->coordf[n],get_param(vlist[k]),vlist[k],NULL);
-      }
-      if ( get_vattr(vlist[k]) & CONSTRAINT )
-         project_v_constr(vlist[k],ACTUAL_MOVE,RESET_ONESIDEDNESS);
+        }
+    if ( get_vattr(vlist[k]) & BOUNDARY )
+    { REAL * x = get_coord(vlist[k]);
+       int n;
+       bdry = get_boundary(vlist[k]);
+        for ( n = 0 ; n < SDIM ; n++ )
+           if ( bdry->coordf[n]->root != NULL )
+               x[n] = eval(bdry->coordf[n],get_param(vlist[k]),vlist[k],NULL);
+    }
+    if ( get_vattr(vlist[k]) & CONSTRAINT )
+       project_v_constr(vlist[k],ACTUAL_MOVE,RESET_ONESIDEDNESS);
     }
   web.zoom_v = vlist[zoom_number];  /* vertex for zooming in on */
 }  /* end read_vertices() */
@@ -2498,7 +2496,7 @@ void read_vertices()
 *  Purpose: read edges section of datafile
 */
 
-void read_edges()
+void read_edges(void)
 {
   int i,k;
   element_id head,tail;
@@ -2917,7 +2915,7 @@ void read_edges()
            { kb_error(1950,"Missing method instance name.\n",DATAFILE_ERROR);
              break;
            }
-           // else fall through to METHOD_NAME_TOK
+           /* fall through */
 
         case METHOD_NAME_TOK:
         { int qnum = yylval.i;      
@@ -2935,10 +2933,8 @@ void read_edges()
         tok = yylex();
         if ( tok == QUANTITY_NAME_TOK )
         { /* have named quantity/method pair */
-          char qname[32];
           int qnum = yylval.i;
           
-          strncpy(qname,yytext,sizeof(qname));
           tok = yylex();
           if ( tok == '-' || tok == UMINUS_TOK )
           { apply_quantity(inverse_id(elist[k]),qnum);
@@ -3010,7 +3006,7 @@ void read_edges()
 *           as facets, but go to same task as edges in STRING model.
 */
 
-void read_faces()
+void read_faces(void)
 {
   int i,k;
   int e;
@@ -3537,7 +3533,7 @@ void read_faces()
              { kb_error(1951,"Missing method instance name.\n",DATAFILE_ERROR);
                break;
              }
-             // else fall through to METHOD_NAME_TOK
+             /* fall through */
 
           case METHOD_NAME_TOK:
           { char name[100];
@@ -3555,10 +3551,8 @@ void read_faces()
                 tok = yylex();
                 if ( tok == QUANTITY_NAME_TOK )
                 { /* have named quantity/method pair */
-                  char qname[32];
                   int qnum;
 
-                  strncpy(qname,yytext,sizeof(qname));
                   qnum = yylval.i;
                   tok = yylex();
                   if ( tok == '-' || tok == UMINUS_TOK )
@@ -3607,7 +3601,7 @@ void read_faces()
 *  Purpose: read bodies section of datafile
 */
 
-void read_bodies()
+void read_bodies(void)
 {
   int k;
   int f=0;
@@ -3839,7 +3833,7 @@ void read_bodies()
               { kb_error(5777,"Missing method instance name.\n",DATAFILE_ERROR);
                 break;
               }
-              // else fall through to METHOD_NAME_TOK
+              /* fall through */
 
            case METHOD_NAME_TOK:
               apply_method(blist[k],yytext);

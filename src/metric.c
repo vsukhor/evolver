@@ -227,9 +227,9 @@ void edge_force_q_metric(edge_id e_id)
     { for ( k = 0 ; k < SDIM ; k++ )
         for ( j = 0 ; j < SDIM ; j++ )
           eval_all(&web.metric[k][j],gpt,SDIM,&g[k][j],g_partial[k][j],e_id);
-        for ( len = 0.0, k = 0 ; k < SDIM ; k++ )
-          for ( j = 0 ; j < SDIM ; j++ )
-            len += tang[k]*g[k][j]*tang[j];
+      for ( len = 0.0, k = 0 ; k < SDIM ; k++ )
+        for ( j = 0 ; j < SDIM ; j++ )
+          len += tang[k]*g[k][j]*tang[j];
     }
     if ( len <= 0.0 ) continue;
     len = sqrt(len);
@@ -246,7 +246,7 @@ void edge_force_q_metric(edge_id e_id)
               fp += g_partial[k][j][n]*v[k]*v[j];
             f += g[n][k]*v[k];
           }
-          force[m][n] -= fudge*(2*sdip[m][i]*f + gcombo[m][i]*fp);
+        force[m][n] -= fudge*(2*sdip[m][i]*f + gcombo[m][i]*fp);
      }
   }
 
@@ -279,7 +279,8 @@ REAL simplex_energy_metric(
                     /* order must agree with that used to set up gauss arrays */
   int total_flag /* whether to add to the Euclidean total, as for energy */
 )
-{ int i,j,k;
+{ (void)v;
+  int i,j,k;
   REAL gpt[MAXCOORD];
   REAL area = 0.0;  /* total */
   REAL new_area;
@@ -308,10 +309,10 @@ REAL simplex_energy_metric(
     { for (  i = 0 ; i < SDIM ; i++ )
         for ( j = 0 ; j < SDIM ; j++ )
           metric[i][j] = eval(&web.metric[i][j],gpt,NULLID,NULL);
-        for (  i = 0 ; i < web.dimension ; i++ )
-          for ( j = 0 ; j <= i ; j++ )
-            det_array[i][j] = det_array[j][i] =
-                    quadratic_form(tang[i],metric,tang[j],SDIM);
+      for (  i = 0 ; i < web.dimension ; i++ )
+        for ( j = 0 ; j <= i ; j++ )
+          det_array[i][j] = det_array[j][i] =
+                  quadratic_form(tang[i],metric,tang[j],SDIM);
     }
     /* evaluate determinant and add to total */
     det = determinant(det_array,web.dimension);
@@ -372,7 +373,8 @@ void simplex_force_metric(
   REAL **forces
 )
 #endif
-{ int i,j,k,mu,nu,m,n;
+{ (void)v;
+  int i,j,k,mu,nu,m,n;
   REAL gpt[MAXCOORD];
   REAL area = 0.0;  /* total */
   REAL tempvec1[MAXCOORD],tempvec2[MAXCOORD];
@@ -406,10 +408,10 @@ void simplex_force_metric(
         for ( j = 0 ; j < SDIM ; j++ )
           eval_all(&web.metric[i][j],gpt,SDIM,&metric[i][j],
                 metric_partial[i][j],NULLID);
-        for (  i = 0 ; i < web.dimension ; i++ )
-          for ( j = 0 ; j <= i ; j++ )
-            det_array[i][j] = det_array[j][i] =
-                quadratic_form(tang[i],metric,tang[j],SDIM);
+      for (  i = 0 ; i < web.dimension ; i++ )
+        for ( j = 0 ; j <= i ; j++ )
+          det_array[i][j] = det_array[j][i] =
+              quadratic_form(tang[i],metric,tang[j],SDIM);
     }
 
     area = det_adjoint(det_array,web.dimension);
@@ -588,7 +590,8 @@ void metric_area_init(
   int mode,
   struct method_instance *mi
 )
-{ if ( klein_metric_flag || !web.metric_flag )
+{ (void)mode;
+  if ( klein_metric_flag || !web.metric_flag )
      kb_error(1583,"Cannot use metric_facet_area or metric_edge_length method without a metric or conformal_metric.\n",
       RECOVERABLE);
   if ( (web.dimension > 2) && (basic_gen_methods[mi->gen_method].type == EDGE) )
@@ -747,92 +750,92 @@ REAL metric_area_all(
                     break;
          }
        }
-      if ( web.conformal_flag && (metric[0][0] < 0.0) )
-        kb_error(2170,"Metric not positive definite.\n",RECOVERABLE);
+    if ( web.conformal_flag && (metric[0][0] < 0.0) )
+      kb_error(2170,"Metric not positive definite.\n",RECOVERABLE);
 
-      for (  i = 0 ; i < dim ; i++ )
-        for ( j = 0 ; j <= i ; j++ )
-           adjA[i][j] = adjA[j][i] =
-                    quadratic_form(tang[i],metric,tang[j],SDIM);
+    for (  i = 0 ; i < dim ; i++ )
+      for ( j = 0 ; j <= i ; j++ )
+         adjA[i][j] = adjA[j][i] =
+                  quadratic_form(tang[i],metric,tang[j],SDIM);
 
-      det = det_adjoint(adjA,dim);
-      if ( det <= 0.0 ) continue;
-      area = sqrt(det);
-      value += wt*area;
-      if ( web.conformal_flag )
-        euclidean += wt*area/pow(metric[0][0],dim/2.0);
-      if ( mode == METHOD_VALUE ) continue;
+    det = det_adjoint(adjA,dim);
+    if ( det <= 0.0 ) continue;
+    area = sqrt(det);
+    value += wt*area;
+    if ( web.conformal_flag )
+      euclidean += wt*area/pow(metric[0][0],dim/2.0);
+    if ( mode == METHOD_VALUE ) continue;
 
-      /* adjA now has adjoint transpose (but assuming symmetry) */
+    /* adjA now has adjoint transpose (but assuming symmetry) */
 
-      /* get some useful products */
-      for ( i = 0 ; i < SDIM ; i++ )
+    /* get some useful products */
+    for ( i = 0 ; i < SDIM ; i++ )
+      for ( a = 0 ; a < dim ; a++ )
+         GT[i][a] = SDIM_dot(metric[i],tang[a]);
+    for ( i = 0 ; i < SDIM ; i++ )
+      for ( j = 0 ; j < SDIM ; j++ )
         for ( a = 0 ; a < dim ; a++ )
-           GT[i][a] = SDIM_dot(metric[i],tang[a]);
+        { for ( n = 0, sum = 0.0 ; n < SDIM ; n++ )
+              sum += metric_partial[i][n][j]*tang[a][n];
+           DGT[i][j][a] = sum;
+        }
+
+    factor = wt*density/2/area/factorial;
+    /* get determinant gradients with respect to control pt coords */
+    for ( m = 0 ; m < cpts ; m++ )
       for ( i = 0 ; i < SDIM ; i++ )
-        for ( j = 0 ; j < SDIM ; j++ )
-          for ( a = 0 ; a < dim ; a++ )
-          { for ( n = 0, sum = 0.0 ; n < SDIM ; n++ )
-                sum += metric_partial[i][n][j]*tang[a][n];
-             DGT[i][j][a] = sum;
-          }
+      {  for ( a = 0 ; a < dim ; a++ )
+           for ( b = 0 ; b <= a ; b++ )
+           { sum = 0.0;
+             for ( mu = 0 ; mu < SDIM ; mu++ )
+                sum += tang[a][mu]*DGT[mu][i][b];
+             dA[a][b] = dA[b][a] = sum*gp[k][m]
+                   + gpp[k][a][m]*GT[i][b]
+                   + gpp[k][b][m]*GT[i][a];
+           }
+         mat_mult(adjA,dA,adjAdA[m][i],dim,dim,dim);
+         /* gradient is trace */
+         for ( a = 0, sum = 0.0 ; a < dim ; a++ )
+            sum += adjAdA[m][i][a][a];
+         DdetA[m][i] = sum;
+         grad[m][i] += factor*sum;
+        }
 
-      factor = wt*density/2/area/factorial;
-      /* get determinant gradients with respect to control pt coords */
+    if ( mode == METHOD_GRADIENT ) continue;
+
+    /* now, second derivatives and Hessians */    
+      for ( i = 0 ; i < SDIM ; i++ )
+       for ( j = 0 ; j < SDIM ; j++ )
+        for ( a = 0 ; a < dim ; a++ )
+          for ( b = 0 ; b < dim ; b++ )
+           { sum = 0.0;
+             for ( mu = 0 ; mu < SDIM ; mu++ )
+               for ( nu = 0 ; nu < SDIM ; nu++ )
+                  sum += tang[a][mu]*metric_second[mu][nu][i][j]*tang[b][nu];
+             TDDGT[a][i][j][b] = sum;
+           }
+      factor = wt*density/4/area/det/factorial;
       for ( m = 0 ; m < cpts ; m++ )
-        for ( i = 0 ; i < SDIM ; i++ )
-        {  for ( a = 0 ; a < dim ; a++ )
-             for ( b = 0 ; b <= a ; b++ )
-             { sum = 0.0;
-               for ( mu = 0 ; mu < SDIM ; mu++ )
-                  sum += tang[a][mu]*DGT[mu][i][b];
-               dA[a][b] = dA[b][a] = sum*gp[k][m]
-                     + gpp[k][a][m]*GT[i][b]
-                     + gpp[k][b][m]*GT[i][a];
-             }
-             mat_mult(adjA,dA,adjAdA[m][i],dim,dim,dim);
-             /* gradient is trace */
-             for ( a = 0, sum = 0.0 ; a < dim ; a++ )
-                sum += adjAdA[m][i][a][a];
-             DdetA[m][i] = sum;
-             grad[m][i] += factor*sum;
-          }
-
-      if ( mode == METHOD_GRADIENT ) continue;
-
-      /* now, second derivatives and Hessians */    
-        for ( i = 0 ; i < SDIM ; i++ )
-         for ( j = 0 ; j < SDIM ; j++ )
-          for ( a = 0 ; a < dim ; a++ )
-            for ( b = 0 ; b < dim ; b++ )
-             { sum = 0.0;
-               for ( mu = 0 ; mu < SDIM ; mu++ )
-                 for ( nu = 0 ; nu < SDIM ; nu++ )
-                    sum += tang[a][mu]*metric_second[mu][nu][i][j]*tang[b][nu];
-               TDDGT[a][i][j][b] = sum;
-             }
-        factor = wt*density/4/area/det/factorial;
-        for ( m = 0 ; m < cpts ; m++ )
-         for ( i = 0 ; i < SDIM ; i++ )
-          for ( n = 0 ; n <= m ; n++ )
-            for ( j = 0 ; j < SDIM ; j++ )
-            { tr1 = 0.0;
-              tr2 = 0.0;
-              for ( a = 0 ; a < dim ; a++ )
-                for ( b = 0 ; b < dim ; b++ )
-                { dda  = gpp[k][a][m]*gp[k][n]*DGT[i][j][b];
-                  dda += gpp[k][a][n]*gp[k][m]*DGT[j][i][b];
-                  dda += gpp[k][b][n]*gp[k][m]*DGT[j][i][a];
-                  dda += gpp[k][b][m]*gp[k][n]*DGT[i][j][a];
-                  dda += gpp[k][a][m]*gpp[k][b][n]*metric[i][j];
-                  dda += gpp[k][a][n]*gpp[k][b][m]*metric[j][i];
-                  dda += gp[k][m]*gp[k][n]*TDDGT[a][i][j][b];
-                  tr2 += adjA[a][b]*dda;
-                  tr1 += adjAdA[m][i][a][b]*adjAdA[n][j][b][a];
-                }
-              q_info->hess[m][n][i][j] += factor*(DdetA[m][i]*DdetA[n][j]
-                      - 2*tr1 + 2*det*tr2);
-            }     
+       for ( i = 0 ; i < SDIM ; i++ )
+        for ( n = 0 ; n <= m ; n++ )
+          for ( j = 0 ; j < SDIM ; j++ )
+          { tr1 = 0.0;
+            tr2 = 0.0;
+            for ( a = 0 ; a < dim ; a++ )
+              for ( b = 0 ; b < dim ; b++ )
+              { dda  = gpp[k][a][m]*gp[k][n]*DGT[i][j][b];
+                dda += gpp[k][a][n]*gp[k][m]*DGT[j][i][b];
+                dda += gpp[k][b][n]*gp[k][m]*DGT[j][i][a];
+                dda += gpp[k][b][m]*gp[k][n]*DGT[i][j][a];
+                dda += gpp[k][a][m]*gpp[k][b][n]*metric[i][j];
+                dda += gpp[k][a][n]*gpp[k][b][m]*metric[j][i];
+                dda += gp[k][m]*gp[k][n]*TDDGT[a][i][j][b];
+                tr2 += adjA[a][b]*dda;
+                tr1 += adjAdA[m][i][a][b]*adjAdA[n][j][b][a];
+              }
+            q_info->hess[m][n][i][j] += factor*(DdetA[m][i]*DdetA[n][j]
+                    - 2*tr1 + 2*det*tr2);
+          }     
      } /* end gauss loop */
 
   /* fill in symmetric part */

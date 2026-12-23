@@ -286,15 +286,6 @@ void facet_force_l(facet_id f_id)
   }
 
 end_euclidean:
-  /* accumulate star area around each vertex and edge */
-   fe_id = get_facet_fe(f_id);
-   for ( i = 0 ; i < FACET_VERTS ; i++ )  /* vertex loop */
-     { edge_id ee_id;
-       vertex_id vv_id;
-       ee_id = get_fe_edge(fe_id);
-       vv_id = get_edge_headv(ee_id);
-       fe_id = get_next_edge(fe_id);
-     }
 
   /* add to totals, unwrapping if necessary */
   for ( i = 0 ; i < FACET_VERTS ; i++ )  /* vertex loop */
@@ -374,7 +365,7 @@ void facet_volume_l(facet_id f_id)
 
 #define NEWTORVOL
 
-void film_grad_l()
+void film_grad_l(void)
 {
   body_id bi_id;  /* identifier for body i */
   body_id bj_id;  /* identifier for body j */
@@ -616,7 +607,7 @@ void film_grad_l()
 *          And quantity integrals.
 */
 
-void film_constr_grad()
+void film_constr_grad(void)
 {
   edge_id e_id;
   REAL side[MAXCOORD];

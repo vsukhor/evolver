@@ -21,7 +21,7 @@ int volgrads_changed_flag; /* whether volgrads recalced during move */
 *  Purpose:  calculate and make one move of vertices
 */
 
-void iterate()
+void iterate(void)
 {
   REAL energy0,energy1,energy2=0.0;
   int seekcount = 0;  /* to prevent infinite loop */
@@ -395,7 +395,7 @@ void burchard(int maxsteps)
 *   only current use is in square_grad()
 */
 
-void fix_vertices()
+void fix_vertices(void)
 {
   vertex_id v_id;
   REAL *force;
@@ -616,6 +616,7 @@ void local_move_vertices(
   REAL scale
 )
 {
+  (void)mode;
   REAL *velocity;
   REAL *x;
   int i;
@@ -676,7 +677,7 @@ void local_move_vertices(
 * purpose: one thread's part of move_vertices()
 */
 
-void thread_move_vertices()
+void thread_move_vertices(void)
 { int i; 
   
   THREAD_FOR_ALL_NEW(VERTEX,  /* following block is macro argument */
@@ -1093,6 +1094,7 @@ struct oldcoord *saver,
 int mode
 )
 {
+  (void)mode;
     if ( saver == &saved )
       saved_active = 0;
     if ( saver->coord )
@@ -1125,7 +1127,7 @@ int mode
 *                 temperature*max_length.
 */
 
-void jiggle()
+void jiggle(void)
 {
   vertex_id v_id;
   REAL *x;
@@ -1150,7 +1152,7 @@ void jiggle()
 *                 going back to the old coordinates if that fails.
 */
 
-void jiggle_command()
+void jiggle_command(void)
 {
   /* hessian_menu is using the saved coordinates during its subshell */
   int save_flag = !hessian_subshell_flag;
@@ -1184,7 +1186,7 @@ static REAL wavev[MAXCOORD];
 static REAL amp[MAXCOORD];
 static REAL phase;
 
-void long_jiggle()
+void long_jiggle(void)
 { REAL mag;
   REAL ww; 
   int j;
@@ -1218,7 +1220,7 @@ get_wv:
       do 
          { for ( j = 0 ; j < SDIM ; j++ )
               wavev[j] = 1 - 2*(REAL)(rand()&0x7FFF)/0x7FFFL;
-              ww = SDIM_dot(wavev,wavev);
+           ww = SDIM_dot(wavev,wavev);
          }
       while ( ww > 1.0 );
       /* invert to wavevector and scale to surface size */
@@ -1303,7 +1305,7 @@ get_amp:
 *
 */
 
-REAL gaussian()
+REAL gaussian(void)
 {
   int k;
   REAL sum = 0.0;
@@ -1324,7 +1326,7 @@ REAL gaussian()
 *    Input:     uses global variable for scale
 */
 
-REAL estimate_decrease()
+REAL estimate_decrease(void)
 { int i;
   REAL change = 0.0;
 
@@ -1349,7 +1351,7 @@ REAL estimate_decrease()
 * purpose: Calculate vertex part of estimated energy change.
 */
 
-REAL v_estimate()
+REAL v_estimate(void)
 {
   vertex_id v_id;
   REAL *force;
@@ -1390,7 +1392,7 @@ REAL v_estimate()
 *              Normalizes total volume of all bodies to 1.
 */
 
-void homothety()
+void homothety(void)
 {
   body_id b_id;
   vertex_id v_id;
@@ -1424,7 +1426,7 @@ void homothety()
 *
 */
 
-void cg_calc_gamma()
+void cg_calc_gamma(void)
 {
 
   REAL sum = 0.0;
@@ -1472,7 +1474,7 @@ void cg_calc_gamma()
 *
 * purpose: calculate vertex contributions to Ribiere conjugate gradient sum.
 */
-REAL ribiere_calc()
+REAL ribiere_calc(void)
 { int i;
   REAL rsum = 0.0;
   vertex_id v_id;
@@ -1500,7 +1502,7 @@ REAL ribiere_calc()
 *
 * purpose: calculate vertex contributions to Ribiere conjugate gradient sum.
 */
-REAL cg_sum_calc()
+REAL cg_sum_calc(void)
 { vertex_id v_id; 
   REAL sum = 0.0;
   FOR_ALL_VERTICES(v_id)
@@ -1520,7 +1522,7 @@ REAL cg_sum_calc()
 *
 */
 
-void cg_direction()
+void cg_direction(void)
 {
   int i;
 
@@ -1542,7 +1544,7 @@ void cg_direction()
 *
 * purpose: make conjugate gradient adjustments on vertices.
 */
-void cg_direction_local()
+void cg_direction_local(void)
 { int i;
   vertex_id v_id;
   REAL *v,*h;
@@ -1570,7 +1572,7 @@ void cg_direction_local()
 * purpose: reset conjugate gradient
 */
 
-void cg_restart()
+void cg_restart(void)
 {
 #ifdef MPI_EVOLVER
    if ( this_task == MASTER_TASK )
@@ -1593,7 +1595,7 @@ void cg_restart()
 *
 */
 
-static void runge_kutta_restore()
+static void runge_kutta_restore(void)
 {
   restore_coords(&saved,SAVE_IN_ATTR);
   if ( normal_motion_flag ) begin_normal_motion();
@@ -1618,7 +1620,7 @@ static void runge_kutta_restore()
 *
 */
 
-void runge_kutta()
+void runge_kutta(void)
 {
   static REAL step[4] = {0.0,0.5,0.5,1.0};   /* to points of stages */
   static REAL weight[4] = {1/6.0,1/3.0,1/3.0,1/6.0};
@@ -1682,7 +1684,7 @@ void runge_kutta()
 *
 */
 
-void apply_h_inverse_metric()
+void apply_h_inverse_metric(void)
 { REAL *scalarh;  /* scalar curvature in normal direction */
   REAL **normals; /* for soapfilm model */
   REAL *stars;     /* vertex areas */
@@ -2399,7 +2401,7 @@ void local_convert_forms_to_vectors(
 *           vertices are not on same constraint when they could be 
 */
 
-void check_pinning()
+void check_pinning(void)
 { edge_id e_id;
   vertex_id v_id;
   int i,j;

@@ -86,7 +86,6 @@ void local_calc_volgrads(
   vertex_id v_id;
   int i,k,n;
   struct boundary *bdry;
-  int qfixed = 0;
   struct gen_quant *gq;
   MAT2D(a,MAXCOORD,MAXCOORD);
 
@@ -104,7 +103,7 @@ void local_calc_volgrads(
     if ( gq->flags & Q_DELETED ) continue;
     if ( gq->flags & (Q_FIXED|Q_CONSERVED) )
     { if ( !valid_id(gq->b_id) || !web.pressure_flag ) 
-      { fixed_constraint_flag = 1; qfixed++;
+      { fixed_constraint_flag = 1;
         gq->vol_number = gen_quant_start + k++;
       }
       else 
@@ -290,7 +289,7 @@ void local_calc_volgrads(
 *          so can see if they want to leave constraint.
 */
 
-void calc_one_sided_grads()
+void calc_one_sided_grads(void)
 { vertex_id v_id;
   int list_alloc = 2*web.skel[VERTEX].count;
   int list_spot = 0;
@@ -356,7 +355,7 @@ void calc_one_sided_grads()
 * purpose: add forces due to dynamic pressure
 */
 
-void pressure_forces()
+void pressure_forces(void)
 { vertex_id v_id;
   int k;
   body_id b_id;
@@ -523,7 +522,7 @@ void one_sided_adjust(
 *           fixcount.
 */
 
-int find_fixed()
+int find_fixed(void)
 { int i,k;
   struct gen_quant *q;
   int redundant_bi = -1; /* for torus_filled */
@@ -581,7 +580,7 @@ int find_fixed()
 static int degfree; /* for check there is sufficient degrees of freedom */
 static int calc_leftside_hash_count; /* for estimating need */
 
-void calc_leftside()
+void calc_leftside(void)
 { int i,j,k;
   int bi,bj;
 
@@ -693,7 +692,7 @@ void calc_leftside()
 * purpose: Do local dot products of constraint gradients
 */
 
-void local_calc_leftside()
+void local_calc_leftside(void)
 { vertex_id v_id;
   int bi,bj;
   
@@ -748,7 +747,7 @@ void local_calc_leftside()
 *
 */
 
-void calc_lagrange()
+void calc_lagrange(void)
 { int i,k;
   body_id b_id;
   struct gen_quant *gq;
@@ -839,7 +838,7 @@ void calc_lagrange()
 *
 * purpose: local part of calculation of Lagrange multiplier right side.
 */
-void local_calc_rightside()
+void local_calc_rightside(void)
 { int bi;
   vertex_id v_id;
 
@@ -900,7 +899,7 @@ void local_calc_rightside()
 *
 * purpose: wrapper for local_lagrange_adjust()
 */
-void lagrange_adjust()
+void lagrange_adjust(void)
 { int i,k;
 
   if ( !fixed_constraint_flag ) return;
@@ -939,7 +938,7 @@ void lagrange_adjust()
 *          To be called after it, as it uses the same multipliers.
 */
 
-void lagrange_adjust_force()
+void lagrange_adjust_force(void)
 { vertex_id v_id;
   int i,k;
   MAT2D(basis,MAXCOORD,MAXCOORD);
@@ -990,7 +989,7 @@ void lagrange_adjust_force()
 *
 */
 
-int local_lagrange_adjust()
+int local_lagrange_adjust(void)
 { vertex_id v_id;
   int k;
   int loosened = 0;
@@ -1244,8 +1243,10 @@ void volume_restore (
 
   partner_move();  /* in case doing partners */
   
-  if ( vol_deficit ) temp_free((char *)vol_deficit);  vol_deficit = NULL;
-  if ( vol_restore ) temp_free((char *)vol_restore);  vol_restore = NULL;
+  if ( vol_deficit ) temp_free((char *)vol_deficit);
+  vol_deficit = NULL;
+  if ( vol_restore ) temp_free((char *)vol_restore);
+  vol_restore = NULL;
 
 } /* end volume_restore() */
 
@@ -1467,7 +1468,7 @@ void vgrad_init(void)
 * purpose: Deallocate constraint gradients structures.
 *
 */
-void vgrad_end()
+void vgrad_end(void)
 { struct vgradblock *block,*next;
 
   vgradlastused = vgradtop;
@@ -1485,11 +1486,16 @@ void vgrad_end()
     memset(&LS,0,sizeof(LS));
   }
   else
-    if ( rleftside ) free_matrix(rleftside);  rleftside = NULL;
-  if ( rightside ) temp_free((char *)rightside);  rightside = NULL;
-  if ( vpressures ) temp_free((char *)vpressures); vpressures = NULL;
-  if ( vgef ) free_matrix(vgef);  vgef = NULL;
-  if ( vgev ) free_matrix(vgev);  vgev = NULL;
+    if ( rleftside ) free_matrix(rleftside);
+  rleftside = NULL;
+  if ( rightside ) temp_free((char *)rightside);
+  rightside = NULL;
+  if ( vpressures ) temp_free((char *)vpressures);
+  vpressures = NULL;
+  if ( vgef ) free_matrix(vgef);
+  vgef = NULL;
+  if ( vgev ) free_matrix(vgev);
+  vgev = NULL;
   if ( optparam_congrads ) free_matrix(optparam_congrads);
   optparam_congrads = NULL;
 
@@ -1507,8 +1513,7 @@ void vgrad_end()
 * purpose: return pointer to first vgrad structure in vertex's chain
 */
 
-volgrad *get_vertex_vgrad(v_id)
-vertex_id v_id;
+volgrad *get_vertex_vgrad(vertex_id v_id)
 { if ( !vgradbase ) return NULL;
   return (volgrad*)VPTR(v_id,vgrad_attr)[0];
 } // end get_vertex_vgrad()
@@ -1538,7 +1543,7 @@ void set_vertex_vgrad(
 *
 */
 
-struct volgrad * new_vgrad()
+struct volgrad * new_vgrad(void)
 { struct volgrad * vg;
   struct vgradblock *newblock;
 

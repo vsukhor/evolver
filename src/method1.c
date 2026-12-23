@@ -21,10 +21,12 @@ REAL null_length_value(struct qinfo *e_info)
   return 0.0;
 }
 REAL null_length_grad(struct qinfo *e_info)
-{ return 0.0;
+{ (void)e_info;
+  return 0.0;
 }
 REAL null_length_hess(struct qinfo *e_info)
-{ return 0.0;
+{ (void)e_info;
+  return 0.0;
 }
 
 /***********************************************************************
@@ -35,10 +37,12 @@ REAL null_area_value(struct qinfo *f_info)
   return 0.0;
 }
 REAL null_area_grad(struct qinfo *f_info)
-{ return 0.0;
+{ (void)f_info;
+  return 0.0;
 }
 REAL null_area_hess(struct qinfo *f_info)
-{ return 0.0;
+{ (void)f_info;
+  return 0.0;
 }
 /*********************************************************************
 
@@ -59,6 +63,7 @@ void vertex_scalar_integral_init(
   struct method_instance  *mi
 )
 {
+  (void)mode; (void)mi;
 }
 
 /*********************************************************************
@@ -156,6 +161,7 @@ int mode, /* energy or gradient */
 struct method_instance *mi
 )
 {
+  (void)mode; (void)mi;
 }
 
 /*********************************************************************
@@ -1855,6 +1861,7 @@ void hooke_energy_init(
   struct method_instance *mi
 )
 {
+  (void)mode; (void)mi;
   if ( web.modeltype != LINEAR )
      kb_error(1766,"hooke_energy only for LINEAR model.\n",RECOVERABLE);
 
@@ -2046,7 +2053,8 @@ void hooke2_energy_init(
   int mode, /* energy or gradient */
   struct method_instance *mi
 )
-{ edge_id e_id;
+{ (void)mode; (void)mi;
+  edge_id e_id;
 
   if ( web.modeltype != LINEAR )
      kb_error(1451,"hooke2_energy only for LINEAR model.\n",RECOVERABLE);
@@ -2239,7 +2247,8 @@ void hooke3_energy_init(
   int mode, /* energy or gradient */
   struct method_instance *mi
 )
-{ edge_id e_id;
+{ (void)mode; (void)mi;
+  edge_id e_id;
   int n;
 
   if ( web.modeltype != LINEAR )
@@ -2464,6 +2473,7 @@ void circular_arc_length_init(
   struct method_instance *mi
 )
 { 
+  (void)mode; (void)mi;
   if ( (web.modeltype == LAGRANGE) && (web.lagrange_order >= 2) )
     kb_error(3371,"circular_arc_length method needs LINEAR or QUADRATIC model.\n",RECOVERABLE);
   circular_arc_flag = 1;
@@ -3091,9 +3101,10 @@ REAL spherical_arc_area_all ( struct qinfo *, int,int);
 *           in linear case.
 */
 
-REAL edge_symmetric_area_all(e_info,mode)
-struct qinfo *e_info;
-int mode; /* METHODVALUE, etc */
+REAL edge_symmetric_area_all(
+  struct qinfo *e_info,
+  int mode  /* METHODVALUE, etc */
+)
 { REAL **x,**g,****h;
   REAL area;
 
@@ -3148,23 +3159,20 @@ Or, in a form more amenable to small and zero angles,
 
 *********************************************************************/
 
-REAL caf(th)
-REAL th;
+REAL caf(REAL th)
 { if ( fabs(th) > .1 )
     return (th - sin(th)*cos(th))/sin(th)/sin(th);
   return th*(2./3 + th*th*(4./45 + th*th*(4./315 + th*th*(8./4725 
    + th*th*4./18711))));
 }
 
-REAL cafp(th)
-REAL th;
+REAL cafp(REAL th)
 { if ( fabs(th) > .1 )
    return  2*(sin(th) - th*cos(th))/sin(th)/sin(th)/sin(th);
   return 2./3 + th*th*(4./15 + th*th*(4./63 + th*th*(8./675 + th*th*4./2079)));
 }
 
-REAL cafpp(th)
-REAL th;
+REAL cafpp(REAL th)
 { if ( fabs(th) > .1 )
   { REAL s = sin(th), c = cos(th);
     return (4*th + 2*th*(c*c-s*s) - 6*s*c)/s/s/s/s;
@@ -3178,10 +3186,12 @@ REAL th;
 *  purpose:  check that we are in quadratic model.
 */
 
-void circular_arc_area_init(mode,mi)
-int mode; /* energy or gradient */
-struct method_instance *mi;
+void circular_arc_area_init(
+  int mode,  /* energy or gradient */
+  struct method_instance *mi
+)
 {
+  (void)mode; (void)mi;
   if ( (web.modeltype == LAGRANGE) && (web.lagrange_order >= 2) )
     kb_error(2860,"circular_arc_area method needs LINEAR or QUADRATIC model.\n",RECOVERABLE);
 }
@@ -3193,9 +3203,10 @@ struct method_instance *mi;
 * purpose: combined function for circular_arc_area method.
 */
 
-REAL circular_arc_area_all(e_info,mode)
-struct qinfo *e_info;
-int mode;
+REAL circular_arc_area_all(
+  struct qinfo *e_info,
+  int mode
+)
 { int i,j,ii,jj;
   REAL value = 0.0;
   REAL dx1,dx2,dy1,dy2,sinth,chord,costh,angle;
@@ -3344,8 +3355,7 @@ int mode;
 *
 */
 
-REAL circular_arc_area_value(e_info)
-struct qinfo *e_info;
+REAL circular_arc_area_value(struct qinfo *e_info)
 { REAL area;
   struct method_instance *mi = METH_INSTANCE(e_info->method);
 
@@ -3388,8 +3398,7 @@ struct qinfo *e_info;
 *
 */
 
-REAL circular_arc_area_grad(e_info)
-struct qinfo *e_info;
+REAL circular_arc_area_grad(struct qinfo *e_info)
 {
   if ( web.modeltype != QUADRATIC )
   { if ( web.symmetric_content )
@@ -3408,8 +3417,7 @@ struct qinfo *e_info;
 *
 */
 
-REAL circular_arc_area_hess(e_info)
-struct qinfo *e_info;
+REAL circular_arc_area_hess(struct qinfo *e_info)
 {
   if ( web.modeltype != QUADRATIC )
   { if ( web.symmetric_content )
@@ -3436,9 +3444,10 @@ struct qinfo *e_info;
 *
 */
 
-REAL spherical_arc_length_all(e_info,mode)
-struct qinfo *e_info;
-int mode;
+REAL spherical_arc_length_all(
+  struct qinfo *e_info,
+  int mode
+)
 { int i,j;
   REAL density = 1.0;
   REAL radius = sqrt(SDIM_dot(e_info->x[0],e_info->x[0]));
@@ -3496,22 +3505,19 @@ int mode;
   return value;
 } /* end spherical_arc_length_all */
  
-REAL spherical_arc_length_value(e_info)
-struct qinfo *e_info;
+REAL spherical_arc_length_value(struct qinfo *e_info)
 { if ( web.modeltype != LINEAR )
        return q_edge_tension_gradient(e_info);
   return spherical_arc_length_all(e_info,METHOD_VALUE);
 }
 
-REAL spherical_arc_length_grad(e_info)
-struct qinfo *e_info;
+REAL spherical_arc_length_grad(struct qinfo *e_info)
 { if ( web.modeltype != LINEAR )
        return q_edge_tension_gradient(e_info);
   return spherical_arc_length_all(e_info,METHOD_GRADIENT);
 }
 
-REAL spherical_arc_length_hess(e_info)
-struct qinfo *e_info;
+REAL spherical_arc_length_hess(struct qinfo *e_info)
 { if ( web.modeltype != LINEAR )
        return q_edge_tension_hessian(e_info);
   return spherical_arc_length_all(e_info,METHOD_HESSIAN);
@@ -3532,14 +3538,16 @@ void spherical_arc_area_init(
   struct method_instance *mi
 )
 {
+  (void)mode; (void)mi;
   if ( web.modeltype != LINEAR )
     kb_error(3944,"spherical_arc_area only in LINEAR mode.\n",RECOVERABLE);
 }
 
-REAL spherical_arc_area_all(e_info,mode,pole)
-struct qinfo *e_info;
-int mode;
-int pole; /* NORTH or SOUTH */
+REAL spherical_arc_area_all(
+  struct qinfo *e_info,
+  int mode,
+  int pole  /* NORTH or SOUTH */
+)
 { int i,j,ii,jj;
   REAL area;
   REAL *x[2];
@@ -3649,44 +3657,38 @@ int pole; /* NORTH or SOUTH */
 }
 
  
-REAL spherical_arc_area_n_value(e_info)
-struct qinfo *e_info;
+REAL spherical_arc_area_n_value(struct qinfo *e_info)
 { if ( web.modeltype != LINEAR )
        return 0;
   return spherical_arc_area_all(e_info,METHOD_VALUE,NORTH);
 }
 
-REAL spherical_arc_area_n_grad(e_info)
-struct qinfo *e_info;
+REAL spherical_arc_area_n_grad(struct qinfo *e_info)
 { if ( web.modeltype != LINEAR )
        return 0;
   return spherical_arc_area_all(e_info,METHOD_GRADIENT,NORTH);
 }
 
-REAL spherical_arc_area_n_hess(e_info)
-struct qinfo *e_info;
+REAL spherical_arc_area_n_hess(struct qinfo *e_info)
 { if ( web.modeltype != LINEAR )
        return 0;
   return spherical_arc_area_all(e_info,METHOD_HESSIAN,NORTH);
 }
 
  
-REAL spherical_arc_area_s_value(e_info)
-struct qinfo *e_info;
+REAL spherical_arc_area_s_value(struct qinfo *e_info)
 { if ( web.modeltype != LINEAR )
        return 0;
   return spherical_arc_area_all(e_info,METHOD_VALUE,SOUTH);
 }
 
-REAL spherical_arc_area_s_grad(e_info)
-struct qinfo *e_info;
+REAL spherical_arc_area_s_grad(struct qinfo *e_info)
 { if ( web.modeltype != LINEAR )
        return 0;
   return spherical_arc_area_all(e_info,METHOD_GRADIENT,SOUTH);
 }
 
-REAL spherical_arc_area_s_hess(e_info)
-struct qinfo *e_info;
+REAL spherical_arc_area_s_hess(struct qinfo *e_info)
 { if ( web.modeltype != LINEAR )
        return 0;
   return spherical_arc_area_all(e_info,METHOD_HESSIAN,SOUTH);

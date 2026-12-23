@@ -405,7 +405,7 @@ static void pairs_attribute_start(struct gen_quant_method *gm)
 *  purpose: initialize quantity structures for a surface
 */
 
-void quantity_init()
+void quantity_init(void)
 { int k;
 
   /* set lists to empty; memory deallocation taken care of by global
@@ -475,7 +475,7 @@ int find_method_instance(char *name)
 *          necessary.
 */
 
-int new_quantity_alloc()
+int new_quantity_alloc(void)
 { int retval;
 
   if ( gen_quant_free_head < 0 )
@@ -558,7 +558,7 @@ static struct {
 *
 *  purpose: Start of a definition in a command.
 */
-void definition_start()
+void definition_start(void)
 { memset(&definition,0,sizeof(definition));
   definition.active = 1;
   definition.quant = -1;
@@ -599,7 +599,7 @@ int definition_save_boundary(int bnum)
 *
 *  purpose: Called by kb_error() for errors, since not all of them jump.
 */
-void definition_error()
+void definition_error(void)
 { definition.errors++;
 } // end definition_error()
 
@@ -685,7 +685,7 @@ static void definition_move_exprs(
 *  purpose: Finish the definition of a constraint or boundary which may have 
 *           been defined before. A mere declaration does not undefine it.
 */
-static void definition_redo_constraint()
+static void definition_redo_constraint(void)
 { struct constraint *con = get_constraint(definition.con);
   struct constraint *old = &definition.old_con;
   struct expnode *base = con->formula;
@@ -711,7 +711,7 @@ static void definition_redo_constraint()
   con->attr |= old->attr & USURPED_BY_QUANTITY;
 } // end definition_redo_constraint()
 
-static void definition_redo_boundary()
+static void definition_redo_boundary(void)
 { struct boundary *bdry = web.boundaries + definition.bdry;
   struct boundary *old = &definition.old_bdry;
   struct expnode *base = bdry->coordf[0];
@@ -744,7 +744,7 @@ static void definition_redo_boundary()
 *  purpose: End of a definition in a command. Undoes it if it had errors.
 *  return:  1 if defined, 0 if undone.
 */
-int definition_end()
+int definition_end(void)
 { int k;
 
   if ( definition.errors )
@@ -768,7 +768,7 @@ int definition_end()
 *
 *  purpose: Undo a definition in a command, if there is an unfinished one.
 */
-void definition_abort()
+void definition_abort(void)
 { int k,i,j;
   int qnum = definition.quant;
 
@@ -923,7 +923,7 @@ int new_quantity(
     GEN_QUANT(q)->modulus = 1.0;
     GEN_QUANT(q)->timestamp = -1;
     GEN_QUANT(q)->tolerance = -1.0;
-    strncpy(GEN_QUANT(q)->name,name,sizeof(GEN_QUANT(q)->name));
+    kb_strncpy(GEN_QUANT(q)->name,name,sizeof(GEN_QUANT(q)->name));
   }
     
   GEN_QUANT(q)->flags = mode;
@@ -939,7 +939,7 @@ int new_quantity(
 *          necessary.
 */
 
-int new_method_instance_alloc()
+int new_method_instance_alloc(void)
 { int retval;
 
   if ( meth_inst_free_head <= 0 )
@@ -1044,7 +1044,7 @@ int new_method_instance(
   { sprintf(errmsg,"Method name too long: %s\n",inst_name);
     kb_error(2856,errmsg,RECOVERABLE);
   }
-  strncpy(m->name,inst_name,sizeof(m->name));
+  kb_strncpy(m->name,inst_name,sizeof(m->name));
 
   g = lookup_global_hash(inst_name,inst_num,METHODNAME,HASH_ADD);
   if ( g != 0 )
@@ -1115,7 +1115,7 @@ int dup_method_instance(
   { sprintf(errmsg,"Method name too long: %s\n",new_inst_name);
     kb_error(2504,errmsg,RECOVERABLE);
   }
-  strncpy(m->name,new_inst_name,sizeof(m->name));
+  kb_strncpy(m->name,new_inst_name,sizeof(m->name));
 
   g = lookup_global_hash(new_inst_name,inst_num,METHODNAME,HASH_ADD);
   if ( g != 0 )
@@ -1631,7 +1631,7 @@ static void attr_info_end(void)
 *          Do after each model change.
 *
 */
-void setup_q_info()
+void setup_q_info(void)
 { struct qinfo *q_info;
 
   // Main thread
@@ -1665,7 +1665,7 @@ void setup_q_info()
 * purpose: Zero out q_info structures; do when freeing my heap.
 *
 */
-void free_all_q_info()
+void free_all_q_info(void)
 { struct qinfo *q_info;
 
   // Main thread
@@ -1894,10 +1894,6 @@ void multi_calc_quants(int type /* element type */)
   int meth_offset = EXTRAS(type)[web.meth_attr[type]].offset; 
   int me = GET_THREAD_ID;  /* which process I am */
   int global_needs;
-
-#ifdef THREADS
- long long int multi_calc_quants_elapsed_time = 0;
-#endif
 
 PROF_START(multi_calc_quants)
 
@@ -2591,7 +2587,7 @@ RECOVERABLE);
 *
 *  purpose:  Processes add forces from other processes to own vertices.
 */
-void m_fix_grads()
+void m_fix_grads(void)
 { int me = GET_THREAD_ID;
   int pnum;
   int k;
@@ -3339,70 +3335,70 @@ void calc_quant_hess(
         } /* end method instance loop */
 
         /* Here we take care of compound quantities */
-        for ( k = compound_quant_list_head ; k >= 0 ; k = q->next_compound )
-        { q = GEN_QUANT(k);
-          if ( (q->flags & mode) && (q->flags & Q_COMPOUND) && (q->modulus != 0.0) ) 
-          {
-            for ( i = 0 ; i < q_info->vcount ; i++ )
-            { REAL dummy,partials[MAXCOORD];
-              REAL grad[MAXCOORD];
-              comp_quant_vertex = i; /* so eval_all knows */ 
-              comp_quant_type = type;
-              eval_all(&q->expr,NULL,SDIM,&dummy,partials,NULLID);
-              va = get_vertex_vhead(q_info->v[i]);
-              for ( j = 0 ; j < SDIM ; j++ )
-                   grad[j] = q->modulus*partials[j];
-              fill_grad(S,va,grad,rhs);
+      for ( k = compound_quant_list_head ; k >= 0 ; k = q->next_compound )
+      { q = GEN_QUANT(k);
+        if ( (q->flags & mode) && (q->flags & Q_COMPOUND) && (q->modulus != 0.0) ) 
+        {
+          for ( i = 0 ; i < q_info->vcount ; i++ )
+          { REAL dummy,partials[MAXCOORD];
+            REAL grad[MAXCOORD];
+            comp_quant_vertex = i; /* so eval_all knows */ 
+            comp_quant_type = type;
+            eval_all(&q->expr,NULL,SDIM,&dummy,partials,NULLID);
+            va = get_vertex_vhead(q_info->v[i]);
+            for ( j = 0 ; j < SDIM ; j++ )
+                 grad[j] = q->modulus*partials[j];
+            fill_grad(S,va,grad,rhs);
 
-              /* fixed quantity gradients for left side */
-              if ( (q->flags & (Q_FIXED|Q_CONSERVED)) && hess_mode )
-              { /* find entry */
-                int currentrow;
-                if ( va->proj )
-                { vec_mat_mul(grad,va->proj,g,SDIM, va->freedom);
-                  ggg = g;
-                }
-                else ggg = grad;
-                currentrow = S->quanrowstart + k;
-                for ( m = 0 ; m < va->freedom ; m++ )
-                { sp_hash_search(S,va->rownum+m,currentrow,q->modulus*ggg[m]);
-                }
+            /* fixed quantity gradients for left side */
+            if ( (q->flags & (Q_FIXED|Q_CONSERVED)) && hess_mode )
+            { /* find entry */
+              int currentrow;
+              if ( va->proj )
+              { vec_mat_mul(grad,va->proj,g,SDIM, va->freedom);
+                ggg = g;
+              }
+              else ggg = grad;
+              currentrow = S->quanrowstart + k;
+              for ( m = 0 ; m < va->freedom ; m++ )
+              { sp_hash_search(S,va->rownum+m,currentrow,q->modulus*ggg[m]);
               }
             }
+          }
 
-            /* second derivatives */
-            compound_hess_flag = CH_HESS;
-            if ( hess_mode )
-              for ( i = 0 ; i < q_info->vcount ; i++ )
-              { REAL dummy[MAXCOORD];
-                REAL partials[MAXCOORD];
-                va = get_vertex_vhead(q_info->v[i]);
-                if ( va->freedom == 0 ) continue;
+          /* second derivatives */
+          compound_hess_flag = CH_HESS;
+          if ( hess_mode )
+            for ( i = 0 ; i < q_info->vcount ; i++ )
+            { REAL dummy[MAXCOORD];
+              REAL partials[MAXCOORD];
+              va = get_vertex_vhead(q_info->v[i]);
+              if ( va->freedom == 0 ) continue;
 
-                for ( j = i ; j < q_info->vcount ; j++ )
-                { vb = get_vertex_vhead(q_info->v[j]);
-                  if ( vb->freedom == 0 ) continue;
-                  comp_quant_vertexi = i; /* so eval_all knows */ 
-                  comp_quant_vertexj = j; /* so eval_all knows */ 
-                  eval_second(&q->expr,NULL,SDIM,dummy,partials,seconds,NULLID);
+              for ( j = i ; j < q_info->vcount ; j++ )
+              { vb = get_vertex_vhead(q_info->v[j]);
+                if ( vb->freedom == 0 ) continue;
+                comp_quant_vertexi = i; /* so eval_all knows */ 
+                comp_quant_vertexj = j; /* so eval_all knows */ 
+                eval_second(&q->expr,NULL,SDIM,dummy,partials,seconds,NULLID);
+                for ( n = 0 ; n < SDIM ; n++ )
+                  for ( m = 0 ; m < SDIM ; m++ )
+                    q_info->hess[i][j][m][n] = q->modulus*seconds[m][n];
+                fill_mixed_entry(S,q_info->v[i],q_info->v[j],q_info->hess[i][j]);
+
+                if ( (i != j) && (q_info->v[i] == q_info->v[j]) ) /* also transpose */
+                { MAT2D(transpose,MAXCOORD,MAXCOORD);
                   for ( n = 0 ; n < SDIM ; n++ )
                     for ( m = 0 ; m < SDIM ; m++ )
-                      q_info->hess[i][j][m][n] = q->modulus*seconds[m][n];
-                  fill_mixed_entry(S,q_info->v[i],q_info->v[j],q_info->hess[i][j]);
+                      transpose[m][n] = q_info->hess[i][j][n][m];
+                  fill_mixed_entry(S,q_info->v[i],q_info->v[j],transpose);
+                }
+              } /* end inner vertex loop */
 
-                  if ( (i != j) && (q_info->v[i] == q_info->v[j]) ) /* also transpose */
-                  { MAT2D(transpose,MAXCOORD,MAXCOORD);
-                    for ( n = 0 ; n < SDIM ; n++ )
-                      for ( m = 0 ; m < SDIM ; m++ )
-                        transpose[m][n] = q_info->hess[i][j][n][m];
-                    fill_mixed_entry(S,q_info->v[i],q_info->v[j],transpose);
-                  }
-                } /* end inner vertex loop */
-
-              } /* end second derivatives */
-              compound_hess_flag = 0;
-           }
-         } /* end compound quantities */
+            } /* end second derivatives */
+          compound_hess_flag = 0;
+         }
+       } /* end compound quantities */
       } /* end all element loop */
    }
   }  /* end single thread */
@@ -3562,7 +3558,8 @@ void m_calc_quant_hess(
   REAL *rhs,   /* right side, for this thread only */
   struct linsys *S  /* to gather hessian, for this thread only */
 )
-{ int i,n,j,m,nn;
+{ (void)mode;
+  int i,n,j,m,nn;
   struct element *e_ptr;
   struct gen_quant *q;
   int flag;  /* 0 if doing global quantities, 1 for local */
@@ -4508,6 +4505,7 @@ void q_body_setup(
   int needs /* particular setup needs for current mode */
 )
 {
+  (void)S; (void)b_info; (void)needs;
 } // end q_body_setup()
 
 
@@ -4524,6 +4522,7 @@ void q_facetedge_setup(
   int needs  /* particular setup needs for current mode */
 )
 {
+  (void)S; (void)fe_info; (void)needs;
 } // end q_facetedge_setup()
 
 /*****************************************************************8
@@ -4590,7 +4589,8 @@ void ackerman_init(
   int mode,
   struct method_instance *mi
 )
-{ int sdim2=2*SDIM;
+{ (void)mi;
+  int sdim2=2*SDIM;
   if ( 2*SDIM > MAXCOORD )
      kb_error(1580,"ackerman method: Dimension too high for phase space motion.\n",RECOVERABLE);
 
@@ -4612,7 +4612,8 @@ void ackerman_init(
 */
 
 REAL ackerman_energy(struct qinfo *v_info)
-{ return 0.0;
+{ (void)v_info;
+  return 0.0;
 }
 
 /***********************************************************************
@@ -4644,7 +4645,7 @@ REAL ackerman_forces(struct qinfo *v_info)
 *          pressures also.
 */
 
-void ackerman_project()
+void ackerman_project(void)
 { vertex_id v_id;
   int i,j;
   REAL optv[MAXOPTPARAM];
@@ -4724,7 +4725,7 @@ void ackerman_project()
 *          inertia keep the usual velocity.
 */
 
-void ackerman_motion()
+void ackerman_motion(void)
 { vertex_id v_id;
   int i;
 

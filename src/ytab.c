@@ -743,15 +743,6 @@ int assignbacktrack (void);
 int temp_array_number = 1;
 
 
-#ifndef __GNUC__TOK
-#ifdef YYBISON
-/* for Bison */
-#ifndef __yy_memcpy
-static void __yy_memcpy (char *, char *, int );
-#endif
-#endif
-#endif
-
 /* for bison version 2.1 output */
 #define __STDC__TOK 1
 
@@ -772,7 +763,7 @@ int help_flag; /* avoid error message while doing help */
       }
 
 /* Backtrack to previous := in inputbuffer */
-int assignbacktrack ()
+int assignbacktrack (void)
 { int spot;
   for ( spot = inputbufferspot - 1; spot > 0 ; spot-- )
     if ( inputbuffer[spot-1] == ':' && inputbuffer[spot] == '=' )
@@ -11423,13 +11414,13 @@ yydestruct (yymsg, yytype, yyvaluep)
 # if defined (__STDC__) || defined (__cplusplus)
 int yyparse (void *YYPARSE_PARAM);
 # else
-int yyparse ();
+int yyparse (void);
 # endif
 #else /* ! YYPARSE_PARAM */
 #if defined (__STDC__) || defined (__cplusplus)
 int yyparse (void);
 #else
-int yyparse ();
+int yyparse (void);
 #endif
 #endif /* ! YYPARSE_PARAM */
 
@@ -11455,7 +11446,7 @@ int
 yyparse (void)
 #else
 int
-yyparse ()
+yyparse (void)
     ;
 #endif
 #endif
@@ -11515,6 +11506,7 @@ int yynerrs;
   yystate = 0;
   yyerrstatus = 0;
   yynerrs = 0;
+  (void)yynerrs;  /* only counted */
   yychar = YYEMPTY;		/* Cause a token to be read.  */
 
   /* Initialize stack pointers.
@@ -14572,7 +14564,7 @@ return_ok:
   case 440:
 #line 1854 "command.yac"
     {                           /* qapj */
-           strncpy((yyval).lexeme,(yyvsp[-1]).lexeme,31);
+           kb_strncpy((yyval).lexeme,(yyvsp[-1]).lexeme,sizeof((yyval).lexeme));
           /*  if ( $$.i == 0 )  ?? */
           // $$.i = add_global($1.lexeme);  // wait until successful right side
           /*  else $$.i = $1.i; */ /* local ?? */
@@ -14583,7 +14575,7 @@ return_ok:
   case 441:
 #line 1862 "command.yac"
     {                    /* qapk */
-           strncpy((yyval).lexeme,(yyvsp[-1]).lexeme,31);
+           kb_strncpy((yyval).lexeme,(yyvsp[-1]).lexeme,sizeof((yyval).lexeme));
   //           $$.i = add_perm_global($1.lexeme);  
    //          perm_globals($$.i)->flags |= PERMANENT;   
              perm_flag++;
@@ -14594,7 +14586,7 @@ return_ok:
   case 442:
 #line 1870 "command.yac"
     {                                /* qapl */
-           strncpy((yyval).lexeme,(yyvsp[0]).lexeme,31);
+           kb_strncpy((yyval).lexeme,(yyvsp[0]).lexeme,sizeof((yyval).lexeme));
            /* if ( $$.i == 0 )  ??  */
 //                $$.i = add_global($2.lexeme);  
            /*  else $$.i = $2.i; ?? */ /* local */
@@ -14603,13 +14595,13 @@ return_ok:
 
   case 443:
 #line 1875 "command.yac"
-    { (yyval).i = (yyvsp[-2]).i;(yyval).qnum = assignbacktrack(); ;}
+    { (yyval).i = (yyvsp[-2]).i; kb_strncpy((yyval).lexeme,(yyvsp[-2]).lexeme,sizeof((yyval).lexeme)); (yyval).qnum = assignbacktrack(); ;}
     break;
 
   case 444:
 #line 1877 "command.yac"
     {                                  /* qapm */
-           strncpy((yyval).lexeme,(yyvsp[0]).lexeme,31);
+           kb_strncpy((yyval).lexeme,(yyvsp[0]).lexeme,sizeof((yyval).lexeme));
             /* if ( $$.i == 0 )  ?? */
  //              $$.i = add_global($2.lexeme);
              /* else $$.i = $2.i;  ?? */
@@ -17741,10 +17733,10 @@ vnexit: ;
                  subtree_swap(&(yyvsp[-1]).i,&kk); /* so datastart before indexset */
                  mm = makenode(ARRAY_LVALUE_INDEXED_NODE,kk,(yyvsp[-1]).i);
                  subtree_swap(&(yyvsp[0]).i,&mm); /* so index applied before rexpr */
-                 if ( (yyvsp[0]).datatype == REAL_TYPE || (yyvsp[0]).datatype == INTEGER_TYPE )
-                   nn = makenode(ARRAY_ASSIGNOP_SCALAR_NODE,mm,(yyvsp[0]).i);
-                 else if ( (yyvsp[0]).datatype == ARRAY_TYPE )
+                 if ( (yyvsp[0]).datatype == ARRAY_TYPE )
                    nn = makenode(ARRAY_ASSIGNOP_ARRAY_NODE,mm,(yyvsp[0]).i);
+                 else // scalar on right
+                   nn = makenode(ARRAY_ASSIGNOP_SCALAR_NODE,mm,(yyvsp[0]).i);
 
                  list[nn].flags |= SET_ASSIGNOP;
                  list[nn].op1.assigntype = ASSIGN_OP;
@@ -17767,10 +17759,10 @@ vnexit: ;
                  list[kk].op1.localnum = 0;
                  list[kk].op2.name_id = set_name_eltype((yyvsp[-1]).qnum,(yyvsp[-1]).etype);
                  subtree_swap(&(yyvsp[0]).i,&kk); /* so rexpr before datastart */
-                 if ( (yyvsp[0]).datatype == REAL_TYPE || (yyvsp[0]).datatype == INTEGER_TYPE )
-                   nn = makenode(ARRAY_ASSIGNOP_SCALAR_NODE,kk,(yyvsp[0]).i);
-                 else if ( (yyvsp[0]).datatype == ARRAY_TYPE )
+                 if ( (yyvsp[0]).datatype == ARRAY_TYPE )
                    nn = makenode(ARRAY_ASSIGNOP_ARRAY_NODE,kk,(yyvsp[0]).i);
+                 else // scalar on right
+                   nn = makenode(ARRAY_ASSIGNOP_SCALAR_NODE,kk,(yyvsp[0]).i);
                  list[nn].op1.assigntype = ASSIGN_OP;
                  list[nn].op2.name_id = set_name_eltype((yyvsp[-1]).qnum,(yyvsp[-1]).etype);
                  list[nn].flags |= SET_ASSIGNOP;
@@ -17849,10 +17841,10 @@ vnexit: ;
                  mm = makenode(ARRAY_LVALUE_INDEXED_NODE,kk,(yyvsp[-3]).i);
                  list[mm].op2.name_id = attr_name_id;
                  subtree_swap(&(yyvsp[-2]).i,&mm); /* so rexpr after offsetting */
-				 if ( (yyvsp[-2]).datatype == REAL_TYPE || (yyvsp[-2]).datatype == INTEGER_TYPE  )
-                   nn = makenode(ARRAY_ASSIGNOP_SCALAR_NODE,mm,(yyvsp[-3]).i);
-                 else if ( (yyvsp[-2]).datatype == ARRAY_TYPE )
+                 if ( (yyvsp[-2]).datatype == ARRAY_TYPE )
                    nn = makenode(ARRAY_ASSIGNOP_ARRAY_NODE,mm,(yyvsp[-3]).i);
+                 else // scalar on right
+                   nn = makenode(ARRAY_ASSIGNOP_SCALAR_NODE,mm,(yyvsp[-3]).i);
                  list[nn].flags |= SET_ASSIGNOP;
                  list[nn].op1.assigntype = ASSIGN_OP;
                  list[nn].op2.name_id = attr_name_id;
@@ -18787,7 +18779,7 @@ yyreturn:
 * function: yybegin()
 * purpose: entry point for parsing
 */
-int yybegin()
+int yybegin(void)
 { int retval;
 
   PROF_START(yyparse);
@@ -18843,8 +18835,7 @@ int yyerror(char *s)
 */
 
 
-char *tokname(toknum)
-int toknum;
+char *tokname(int toknum)
 { 
   char *name;
 

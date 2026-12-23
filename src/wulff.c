@@ -61,7 +61,7 @@ void wulff_initialize(char *wulffname)
   web.wulff_flag = 1;
 
   /* save  name */
-  strncpy(web.wulff_name,wulffname,sizeof(web.wulff_name));
+  kb_strncpy(web.wulff_name,wulffname,sizeof(web.wulff_name));
 
   /* test special names */
   if ( (strncmp(wulffname,"hemisphere",10) == 0  )
@@ -209,7 +209,8 @@ void wulff_method_init(
   int mode,
   struct method_instance *mi
 )
-{ char response[200];
+{ (void)mode; (void)mi;
+  char response[200];
 
   if ( web.modeltype != LINEAR )
     kb_error(2859,"Wulff energy can only be done in LINEAR model.\n",

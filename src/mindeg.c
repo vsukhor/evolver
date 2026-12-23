@@ -79,7 +79,7 @@ static int total_fill;  /* total number of fill in factored matrix */
 static REAL total_flops; /* total operation count, counting mul+add as 2 */
 static int passes;  /* number of times through main loop */
 
-void dsolve();
+void dsolve(struct linsys *);
 extern int mindeg_debug_level;  /*
                           0  none
                           1  print lowest degree
@@ -294,7 +294,6 @@ void md_vertex_setup(struct linsys *S)
 void md_region_string(struct linsys *S)
 { int j,k,p,q;
   size_t n1,n2;
-  int rcount;
   struct region *r;
   char *entrymark;  /* for tagging done entries of A */
   int size;
@@ -309,7 +308,6 @@ void md_region_string(struct linsys *S)
   for ( j = 0 ; j < vhead_count ; j++ ) vhead[j].flags &= ~HV_DONE;
 
   /* fill in one region per edge detected in array */
-  rcount = 0;
   for ( p = 0 ; p < S->N ; p++ )
   { for ( q =  S->IA[p]-A_OFF ; q < S->IA[p+1]-A_OFF ; q++ )
     { int s1,s2;
@@ -390,7 +388,6 @@ void md_region_string(struct linsys *S)
         vhead[n2].flags |= HV_DONE;
       }
 
-      rcount++;
     }
   }
 
@@ -431,7 +428,6 @@ void md_region_string(struct linsys *S)
       }
     }
     vhead[n1].flags |= HV_DONE;
-    rcount++;
   }
 
   temp_free(entrymark);
@@ -1745,6 +1741,7 @@ void xmd_solve(
   int mtype   /* definiteness (not used) */
 )
 {
+  (void)mtype;
   int n; /* row index */
   int i;
   int *jp;  /* pointer into LIJA */
@@ -2012,7 +2009,8 @@ void dsolve(  /* solve as dense matrix */
 *
 */
 void xmd_factor(struct linsys *S, int mtype)
-{ int i,j;
+{ (void)mtype;
+  int i,j;
   int rnum;
   struct region *r;
   
@@ -2347,16 +2345,20 @@ void mkl_free(struct linsys *S)
 
 #else
 void mkl_factor(struct linsys *S, int mtype)
-{ kb_error(6010,"This Evolver not enabled for MKL.\n",RECOVERABLE);
+{ (void)S; (void)mtype;
+  kb_error(6010,"This Evolver not enabled for MKL.\n",RECOVERABLE);
 }
 void mkl_solve(struct linsys *S, REAL *b, REAL *x, int mtype)
-{ kb_error(6011,"This Evolver not enabled for MKL.\n",RECOVERABLE);
+{ (void)S; (void)b; (void)x; (void)mtype;
+  kb_error(6011,"This Evolver not enabled for MKL.\n",RECOVERABLE);
 }
 void mkl_solve_multi(struct linsys *S, REAL **b, REAL **x, int nrhs, int mtype)
-{ kb_error(6012,"This Evolver not enabled for MKL.\n",RECOVERABLE);
+{ (void)S; (void)b; (void)x; (void)nrhs; (void)mtype;
+  kb_error(6012,"This Evolver not enabled for MKL.\n",RECOVERABLE);
 }
 void mkl_free(struct linsys *S)
-{ kb_error(6013,"This Evolver not enabled for MKL.\n",RECOVERABLE);
+{ (void)S;
+  kb_error(6013,"This Evolver not enabled for MKL.\n",RECOVERABLE);
 }
 #endif
 

@@ -26,7 +26,7 @@ static FILE *fd;
 *  Purpose:  Get file name from user.
 */
 
-void fil_init()
+void fil_init(void)
 {
   char file_name[200];
 
@@ -116,7 +116,7 @@ void fil_facet(struct tsort *t)
 *  Purpose:    End output.
 */
 
-void fil_finish()
+void fil_finish(void)
 {
   fclose(fd);
 }
@@ -195,7 +195,7 @@ int OFF_edge_comp(
 *  Purpose:  Get file name from user.
 */
 
-void OFF_start()
+void OFF_start(void)
 {
   char file_name[200];
 
@@ -237,6 +237,7 @@ void OFF_edge(
   edge_id e_id
   )
 {
+  (void)e_id;
  
   int e_color;
 
@@ -259,6 +260,7 @@ void OFF_facet(
   facet_id f_id
 )
 {
+  (void)f_id;
   int i,k;
 
   if ( OFF_vertex_count > OFF_verts_alloc - 5 )
@@ -291,7 +293,7 @@ void OFF_facet(
 *  Purpose:    End output.
 */
 
-void OFF_end()
+void OFF_end(void)
 { int i,j,keep;
   int *translate;
 
@@ -351,7 +353,7 @@ void OFF_end()
 */
 char *binary_off_filename; /* set by binary_off_file command */
 
-void binary_OFF_start()
+void binary_OFF_start(void)
 { 
   OFF_vertex_count = 0;
   OFF_edge_count = 0;
@@ -383,6 +385,7 @@ void binary_OFF_edge(
   edge_id e_id
 )
 {
+  (void)e_id;
   int i,k;
   int e_color;
 
@@ -425,6 +428,7 @@ void binary_OFF_facet(
   facet_id f_id
 )
 {
+  (void)f_id;
   int i,k;
   struct graphdata ggdata[2];
  
@@ -466,7 +470,7 @@ void binary_OFF_facet(
 *  Purpose:  Sort and merge vertices and edges; write output file 
 */
 
-void binary_OFF_end()
+void binary_OFF_end(void)
 { int i,j,k,keep;
   int *translate;
 

@@ -79,7 +79,7 @@ REAL interpolyderiv(
 * function: scoeff_init()
 * purpose:  initialize gaussian coefficient arrays
 */
-void scoeff_init()
+void scoeff_init(void)
 {
     int i,j;
 
@@ -296,7 +296,7 @@ void edge_area_q(facetedge_id fe_id)
 *  Purpose:  Calculate area gradients at vertices.
 */
 
-void string_grad_q()
+void string_grad_q(void)
 {
   body_id bi_id;  /* identifier for body i */
   body_id bj_id;  /* identifier for body j */

@@ -38,7 +38,7 @@ int scomp(vertex_id *a,vertex_id *b)
   return 0; /* equal */
 } // end scomp()
 
-int simplex_equiangulate()
+int simplex_equiangulate(void)
 {
   int i,j,k;
   facet_id f_id,ff_id;
@@ -289,7 +289,7 @@ int void_test2(struct fstruct *fp)
 * function: simplex_delaunay_test()
 */
 
-void simplex_delaunay_test()
+void simplex_delaunay_test(void)
 {
   facet_id f_id;
   

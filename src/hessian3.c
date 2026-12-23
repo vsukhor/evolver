@@ -103,9 +103,9 @@ void area_hessian(
             otherD[j][k] = 
                     density*(other - 2*first[i][j]*first[jj][k])/two_area;
           }
-          fill_self_entry(S,v_id[i],self2);
-          if ( v[jj]->freedom > 0 ) 
-            fill_mixed_entry(S,v_id[i],v_id[jj],otherD);
+       fill_self_entry(S,v_id[i],self2);
+       if ( v[jj]->freedom > 0 ) 
+         fill_mixed_entry(S,v_id[i],v_id[jj],otherD);
         }
   }
 }  /* end area_hessian() */
@@ -224,6 +224,7 @@ void  edge_constr_hessian(
   REAL ****second
 )
 {
+  (void)S;
   REAL *tcoord,*hcoord;
   struct constraint *constr;
   int i,m;
@@ -530,7 +531,8 @@ void odrv_flag_check (integer , integer );
 *
 */
 void ysmp_factor(struct linsys *S, int mtype)
-{ int i,j;
+{ (void)mtype;
+  int i,j;
   int PATH,FLAG=0,ESP=0;
   REAL *RSP,EMAX;
 
@@ -575,16 +577,16 @@ void ysmp_factor(struct linsys *S, int mtype)
   if ( !hessian_quiet_flag )
   { if ( ESP < 0 )
      sprintf(msg,"YSMP allocation at %p of %d*8 short by %d*8. Expanding.\n",
-               S->ISP,S->NSP,-ESP);
+               (void*)S->ISP,S->NSP,-ESP);
     else
      sprintf(msg,"YSMP allocation at %p of %d*8 over by %d*8. Reducing.\n",
-               S->ISP,S->NSP,ESP);
+               (void*)S->ISP,S->NSP,ESP);
     outstring(msg);
   }
   S->ISP = (int*)temp_realloc((char*)(S->ISP),
           (S->NSP-ESP+10)*sizeof(REAL));
   if ( !hessian_quiet_flag )
-  { sprintf(msg,"New allocation at %p.\n",S->ISP);  outstring(msg); }
+  { sprintf(msg,"New allocation at %p.\n",(void*)S->ISP);  outstring(msg); }
   S->NSP += -ESP + 10;
   RSP = (REAL *) S->ISP;
   sdrvmd_(&S->N,S->P,S->IP,S->IA,S->JA,S->A,NULL,NULL,&S->NSP,
@@ -618,7 +620,8 @@ void ysmp_solve(
   REAL *x, /* solution, may be B */
   int mtype  /* definiteness (not used) */
 )
-{ int PATH,FLAG=0,ESP;
+{ (void)mtype;
+  int PATH,FLAG=0,ESP;
   REAL *RSP,EMAX;
 
   PROF_START(hessian_factor);
@@ -837,18 +840,16 @@ void linear_metric_setup(
 )
 {
   int i,jj,k,kk,m;
-  size_t j;
+  int j;
   int sum;
   edge_id e_id;
   vertex_id v_id;
-  int ti=0,hi=0;
   REAL len;
   MAT2D(weights,MAXCOORD+1,MAXCOORD+1);
   MAT2D(temp_mat,MAXCOORD,MAXCOORD);
   REAL **mat;
   int col;
-  size_t end;
-  int ii[MAXCOORD+1];
+  int end;
   int dim;
 
   if ( optparamcount > 0 )
@@ -910,7 +911,7 @@ void linear_metric_setup(
                nbrlist[nbrcount++] = v[k];
             }
           }
-          f_id = get_next_vertex_facet(v_id,f_id);
+        f_id = get_next_vertex_facet(v_id,f_id);
       } while ( !equal_element(f_id,start_f));
       /* now count total degrees of freedom */
       for ( j = vh->rownum, jj = 0 ; jj < vh->freedom ; jj++,j++ )
@@ -1021,36 +1022,36 @@ void linear_metric_setup(
           }
 
           /* cross terms */
-          for ( k = i+1 ; k < 2 ; k++ )
-          { struct hess_verlist *vv = vh[k];
-            REAL cfudge = v->slant*vv->slant;
-            if ( v->proj && vv->proj )
-            { tr_mat_mul(v->proj,vv->proj,temp_mat,SDIM,v->freedom,
-                    vv->freedom);
-              mat = temp_mat;
-            }
-            else if ( v->proj )
-            { tr_mat_mul(v->proj,identmat,temp_mat,SDIM,v->freedom,
+        for ( k = i+1 ; k < 2 ; k++ )
+        { struct hess_verlist *vv = vh[k];
+          REAL cfudge = v->slant*vv->slant;
+          if ( v->proj && vv->proj )
+          { tr_mat_mul(v->proj,vv->proj,temp_mat,SDIM,v->freedom,
                   vv->freedom);
-              mat = temp_mat;
-            }
-            else if ( vv->proj ) mat = vv->proj;
-            else mat = identmat;
-
-            for ( jj = 0 ; jj < v->freedom ; jj++ )  
-              for ( kk = 0 ; kk < vv->freedom ; kk++ )  
-              { col = vv->rownum + kk + A_OFF ;
-                end = M->IA[v->rownum+jj+1]-A_OFF;
-                for ( j = M->IA[v->rownum+jj]+1-A_OFF ; (int)j < end ; j++ )
-                  if ( (M->JA[j] < A_OFF) || (M->JA[j] == col)  )
-                  { M->JA[j] = col; 
-                    M->A[j] += cfudge*mat[jj][kk]*len/6*linear_metric_mix;
-                    break;
-                  }
-                if ( j == end )
-                    kb_error(1852,"Internal error in linear_metric_setup.\n",RECOVERABLE);
-              }
+            mat = temp_mat;
           }
+          else if ( v->proj )
+          { tr_mat_mul(v->proj,identmat,temp_mat,SDIM,v->freedom,
+                vv->freedom);
+            mat = temp_mat;
+          }
+          else if ( vv->proj ) mat = vv->proj;
+          else mat = identmat;
+
+          for ( jj = 0 ; jj < v->freedom ; jj++ )  
+            for ( kk = 0 ; kk < vv->freedom ; kk++ )  
+            { col = vv->rownum + kk + A_OFF ;
+              end = M->IA[v->rownum+jj+1]-A_OFF;
+              for ( j = M->IA[v->rownum+jj]+1-A_OFF ; (int)j < end ; j++ )
+                if ( (M->JA[j] < A_OFF) || (M->JA[j] == col)  )
+                { M->JA[j] = col; 
+                  M->A[j] += cfudge*mat[jj][kk]*len/6*linear_metric_mix;
+                  break;
+                }
+              if ( j == end )
+                  kb_error(1852,"Internal error in linear_metric_setup.\n",RECOVERABLE);
+            }
+        }
         }
      }
   }
@@ -1123,8 +1124,8 @@ void linear_metric_setup(
                 M->A[j] += fudge*weights[i][i]*area*mat[jj][k];
                 break;
               }
-              if ( j == end )
-                 kb_error(1853,"Internal error in linear_metric_setup.\n",RECOVERABLE);
+            if ( j == end )
+               kb_error(1853,"Internal error in linear_metric_setup.\n",RECOVERABLE);
           }
 
         /* cross terms */
@@ -1154,7 +1155,7 @@ void linear_metric_setup(
             }
             else 
               tr_mat_mul(v->proj,identmat,temp_mat,SDIM,v->freedom,vv->freedom);
-              mat = temp_mat;
+            mat = temp_mat;
           }
           else if ( vv->proj )
           {
@@ -1219,7 +1220,7 @@ void linear_metric_setup(
   // Sort within rows to get columns in increasing order.  Just bubble sort.
   for ( i = 0 ; i < M->N ; i++ )
   { int start = M->IA[i] - A_OFF + 1;
-    size_t k;
+    int k;
     end = M->IA[i+1] - A_OFF;
     for ( j = start ; j < end ; j++ )
       for ( k = start+1 ; k < end ; k++ )
@@ -1296,7 +1297,6 @@ void linear_metric_setup_quadratic(
   MAT2D(temp_mat,MAXCOORD,MAXCOORD);
   REAL **mat;
   int col,end;
-  int ii[FACET_CTRL];
   vertex_id vv[FACET_CTRL];
   int lo;
 
@@ -1407,9 +1407,6 @@ void linear_metric_setup_quadratic(
       vv[0] = get_edge_tailv(e_id);
       vv[1] = get_edge_midv(e_id);
       vv[2] = get_edge_headv(e_id);
-      ii[0] = loc_ordinal(vv[0]);
-      ii[1] = loc_ordinal(vv[1]);
-      ii[2] = loc_ordinal(vv[2]);
       get_edge_verts(e_id,x,NULL);
       len = get_edge_length(e_id);
 
@@ -1456,9 +1453,9 @@ void linear_metric_setup_quadratic(
                 M->A[j] += vh->slant*vh->slant*weights[i][i]*mat[jj][k];
                 break;
               }
-              if ( j == end )
-                 kb_error(1856,"Internal error in linear_metric_setup.\n",
-                    RECOVERABLE);
+            if ( j == end )
+               kb_error(1856,"Internal error in linear_metric_setup.\n",
+                  RECOVERABLE);
           }
 
         /* cross terms */
@@ -1516,8 +1513,6 @@ void linear_metric_setup_quadratic(
          fe_id = get_next_edge(fe_id);
        }
        area = get_facet_area(f_id);
-       for ( i = 0 ; i < FACET_CTRL ; i++ ) 
-          ii[i] = loc_ordinal(ix[i]);
 
        /* weight matrix */
        get_facet_verts(f_id,x,NULL);
@@ -1567,9 +1562,9 @@ void linear_metric_setup_quadratic(
                  M->A[j] += v->slant*v->slant*weights[i][i]*mat[jj][k];
                  break;
                }
-               if ( j == end )
-                  kb_error(1858,"Internal error in linear_metric_setup.\n",
-                      RECOVERABLE);
+             if ( j == end )
+                kb_error(1858,"Internal error in linear_metric_setup.\n",
+                    RECOVERABLE);
            }
 
          /* cross terms */
@@ -1639,7 +1634,6 @@ if ( col <= v->rownum+jj+1 )
   // bubblesort each row.
   for ( i = 0 ; i < M->N ; i++ )
   { int ii = M->IA[i]-A_OFF;
-    int jj = M->IA[i+1]-A_OFF;
     { for (  j = ii+1 ; j < M->IA[i+1]-A_OFF ; j++ )
       { k = j;
         while ( k > ii && M->JA[k] < M->JA[k-1] )
@@ -1772,31 +1766,31 @@ void linear_metric_setup_lagrange(
           }
 
           /* cross terms */
-          for ( k = 0 ; k < ctrl ; k++ )
-          { struct hess_verlist *vv = get_vertex_vhead(v[k]);
-            if ( ii[k] <= ii[i] ) continue;
-            if ( vh->proj && vv->proj )
-            { tr_mat_mul(vh->proj,vv->proj,temp_mat,SDIM,vh->freedom,vv->freedom);
-              mat = temp_mat;
-            }
-            else if ( vh->proj )
-            { tr_mat_mul(vh->proj,identmat,temp_mat,SDIM,vh->freedom,vv->freedom);
-              mat = temp_mat;
-            }
-            else if ( vv->proj ) mat = vv->proj;
-            else mat = identmat;
-
-            for ( jj = 0 ; jj < vh->freedom ; jj++ )  
-              for ( kk = 0 ; kk < vv->freedom ; kk++ )  
-                { col = vv->rownum + kk;
-                  row = vh->rownum+jj;
-                  if ( col < row )
-                  { int temp = col; col = row; row = temp; }
-                  mlist[count].col = col;
-                  mlist[count].row = row;
-                  mlist[count++].val = vh->slant*vv->slant*mat[jj][kk]*weights[i][k];
-                }
+        for ( k = 0 ; k < ctrl ; k++ )
+        { struct hess_verlist *vv = get_vertex_vhead(v[k]);
+          if ( ii[k] <= ii[i] ) continue;
+          if ( vh->proj && vv->proj )
+          { tr_mat_mul(vh->proj,vv->proj,temp_mat,SDIM,vh->freedom,vv->freedom);
+            mat = temp_mat;
           }
+          else if ( vh->proj )
+          { tr_mat_mul(vh->proj,identmat,temp_mat,SDIM,vh->freedom,vv->freedom);
+            mat = temp_mat;
+          }
+          else if ( vv->proj ) mat = vv->proj;
+          else mat = identmat;
+
+          for ( jj = 0 ; jj < vh->freedom ; jj++ )  
+            for ( kk = 0 ; kk < vv->freedom ; kk++ )  
+              { col = vv->rownum + kk;
+                row = vh->rownum+jj;
+                if ( col < row )
+                { int temp = col; col = row; row = temp; }
+                mlist[count].col = col;
+                mlist[count].row = row;
+                mlist[count++].val = vh->slant*vv->slant*mat[jj][kk]*weights[i][k];
+              }
+        }
         }
      }
   }

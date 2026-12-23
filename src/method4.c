@@ -96,6 +96,7 @@ void string_gravity_init(
   struct method_instance *mi
 )
 {
+  (void)mode; (void)mi;
   /* method modulus is gravitation constant */
   if ( gravity_quantity_num >= 0 )
      GEN_QUANT(gravity_quantity_num)->modulus =
@@ -154,7 +155,7 @@ REAL string_gravity_all(
   int i,j;
   REAL jac; /* jacobian */
   REAL sum = 0.0;  /* quadratic z sum of facet */
-  REAL djdx[MAXCOORD],dsdz[MAXCOORD];
+  REAL djdx[MAXCOORD] = {0.0},dsdz[MAXCOORD] = {0.0};
   REAL c = 1/6.;  /* coefficient */
   REAL gdensity;
 
@@ -393,10 +394,12 @@ void curvature_binormal_init(
   struct method_instance *mi
 ) 
 {
+  (void)mode; (void)mi;
 }
 
 REAL curvature_binormal_energy(struct qinfo *v_info)
-{ return 0.0;
+{ (void)v_info;
+  return 0.0;
 }
 
 REAL curvature_binormal_force(struct qinfo *v_info)
@@ -444,6 +447,7 @@ void ddd_gamma_sq_init(
   struct method_instance *mi
 )
 {
+  (void)mode; (void)mi;
 }
 
 REAL ddd_gamma_sq_energy(struct qinfo *e_info)
@@ -604,7 +608,7 @@ REAL gap_energy(struct qinfo *e_info)
     ff = SDIM_dot(grad,grad);
     if ( ff <= 0.0 )
     { sprintf(errmsg,"Edge %s is on a CONVEX constraint at zero gradient.\n",
-          ELNAME(e_info->id)+1);
+          ELNAME(e_info->id));
       kb_error(2149,errmsg,WARNING);
       ff = 1.0;
     }
@@ -745,6 +749,7 @@ void linear_elastic_init(
   struct method_instance *mi
 )
 { 
+  (void)mode; (void)mi;
 
   if ( web.modeltype != LINEAR )
      kb_error(2529,"linear_elastic method only for LINEAR model.\n",RECOVERABLE);
@@ -1017,6 +1022,7 @@ void linear_elastic_B_init(
   struct method_instance *mi
 )
 { 
+  (void)mode; (void)mi;
 
   if ( web.modeltype != LINEAR )
      kb_error(2155,"linear_elastic_B method only for LINEAR model.\n",RECOVERABLE);
@@ -1154,7 +1160,7 @@ REAL linear_elastic_B_all(
           for ( c = 0 ; c < web.dimension ; c++ )
             for ( d = 0 ; d < web.dimension ; d++ )
                 sum -= Q[a][c]*dSdv[c][d][m][i]*Q[d][b];
-            dQdv[a][b][m][i] = sum;
+          dQdv[a][b][m][i] = sum;
         }
   }
 
@@ -1427,6 +1433,7 @@ void relaxed_elastic_init(
   struct method_instance *mi
 )
 { 
+  (void)mode; (void)mi;
 
   if ( web.modeltype != LINEAR )
      kb_error(2159,"relaxed_elastic method only for LINEAR model.\n",RECOVERABLE);
@@ -1587,7 +1594,7 @@ REAL relaxed_elastic_all(
           for ( c = 0 ; c < web.dimension ; c++ )
             for ( d = 0 ; d < web.dimension ; d++ )
                 sum -= Q[a][c]*dSdv[c][d][m][i]*Q[d][b];
-            dQdv[a][b][m][i] = sum;
+          dQdv[a][b][m][i] = sum;
         }
   }
 
@@ -1709,11 +1716,11 @@ REAL relaxed_elastic_all(
              }
   }
   /* calculate ddstuff */
-    for ( i = 0 ; i < SDIM  ; i++ )
-     for ( j = 0 ; j < SDIM  ; j++ )
-      for ( a = 0 ; a < web.dimension ; a++ )
-        for ( b = 0 ; b < web.dimension ; b++ )
-         ddstuff[a][b][i][j] = 0.0;
+  for ( i = 0 ; i < SDIM  ; i++ )
+   for ( j = 0 ; j < SDIM  ; j++ )
+    for ( a = 0 ; a < web.dimension ; a++ )
+      for ( b = 0 ; b < web.dimension ; b++ )
+       ddstuff[a][b][i][j] = 0.0;
   if ( eps2 + poisson*eps1 <= 0.0 )
   { /* relaxed in one dimension */
     if ( part & ONE_STRESS )
@@ -1949,6 +1956,7 @@ void relaxed_elastic_A_init(
   struct method_instance *mi
 )
 { 
+  (void)mode; (void)mi;
 
   if ( web.modeltype != LINEAR )
      kb_error(2163,"relaxed_elastic_A method only for LINEAR model.\n",RECOVERABLE);

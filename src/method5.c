@@ -46,6 +46,7 @@ void SVK_init(
   struct method_instance *mi
 )
 { 
+  (void)mode; (void)mi;
   if ( web.modeltype != LINEAR )
      kb_error(2811,"Saint-Veant - Kirchhoff method only for LINEAR model.\n",RECOVERABLE);
 
@@ -340,6 +341,7 @@ void Neo_Hookean_init(
   struct method_instance *mi
 )
 { 
+  (void)mode; (void)mi;
 
   if ( web.modeltype != LINEAR )
      kb_error(2819,"Neo_Hookean method only for LINEAR model.\n",RECOVERABLE);
@@ -896,7 +898,8 @@ void general_linear_elastic_init(
   int mode, /* energy or gradient */
   struct method_instance *mi
 )
-{ struct extra *ex;
+{ (void)mode; (void)mi;
+  struct extra *ex;
 
   if ( web.modeltype != LINEAR )
      kb_error(4015,"general_linear_elastic method only for LINEAR model.\n",
@@ -1247,6 +1250,7 @@ void dirichlet_elastic_init(
   struct method_instance *mi
 )
 { 
+  (void)mode; (void)mi;
 
   if ( web.modeltype != LINEAR )
      kb_error(4529,"dirichlet_elastic method only for LINEAR model.\n",RECOVERABLE);
@@ -1433,6 +1437,7 @@ void bouzidi_init(
   struct method_instance *mi
 )
 { 
+  (void)mode; (void)mi;
   /* the functions below are only a framework */
   kb_error(6120,"Method bouzidi is not implemented.\n",RECOVERABLE);
 } // end bouzidi_init()
@@ -1448,7 +1453,8 @@ void bouzidi_init(
 */
 
 REAL bouzidi_value(struct qinfo *f_info)
-{ return 1.0;
+{ (void)f_info;
+  return 1.0;
 }
 
 /***********************************************************************
@@ -1459,7 +1465,8 @@ REAL bouzidi_value(struct qinfo *f_info)
 */
 
 REAL bouzidi_gradient(struct qinfo *f_info)
-{ return 0.0;
+{ (void)f_info;
+  return 0.0;
 }
 
 /***********************************************************************
@@ -1470,5 +1477,6 @@ REAL bouzidi_gradient(struct qinfo *f_info)
 */
 
 REAL bouzidi_hessian(struct qinfo *f_info)
-{ return 0.0;
+{ (void)f_info;
+  return 0.0;
 }

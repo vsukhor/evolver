@@ -50,7 +50,8 @@ void star_sqcurve_method_init(
   int mode, /* METHOD_VALUE or METHOD_GRADIENT */
   struct method_instance *mi
 )
-{ int k,n;
+{ (void)mode;
+  int k,n;
   struct gen_quant_method *gm;
   int eltype;
 
@@ -441,7 +442,7 @@ REAL star_sqcurve_method_all(
              v_info->grad[0][i] -= g;
             }
          }
-        break;
+      break;
 
      case PERP_SQ:
         for ( k = 0 ; k < pairs ; k++ )
@@ -1117,10 +1118,12 @@ REAL star_sqcurve_method_hess(struct qinfo *v_info)
 
 **************************************************************************/
 
-void circle_willmore_init(mode,mi)
-int mode; /* METHOD_VALUE or METHOD_GRADIENT */
-struct method_instance *mi;
-{ REAL vertex_adjust;
+void circle_willmore_init(
+  int mode,  /* METHOD_VALUE or METHOD_GRADIENT */
+  struct method_instance *mi
+)
+{ (void)mode;
+  REAL vertex_adjust;
 
   if ( web.modeltype != LINEAR )
     kb_error(4007,"circle_willmore method requires the LINEAR model.\n",
@@ -1194,25 +1197,20 @@ REAL circle_willmore_all(
 
 
   /* Hessian */
- 
-  
 
-    return value;
+  return value;
   
 } // end circle_willmore_all()
 
-REAL circle_willmore_value(e_info)
-struct qinfo *e_info;
+REAL circle_willmore_value(struct qinfo *e_info)
 { return circle_willmore_all(e_info,METHOD_VALUE);
 }
 
-REAL circle_willmore_grad(e_info)
-struct qinfo *e_info;
+REAL circle_willmore_grad(struct qinfo *e_info)
 { return circle_willmore_all(e_info,METHOD_GRADIENT);
 }
 
-REAL circle_willmore_hess(e_info)
-struct qinfo *e_info;
+REAL circle_willmore_hess(struct qinfo *e_info)
 { return circle_willmore_all(e_info,METHOD_HESSIAN);
 }
 

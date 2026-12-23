@@ -50,7 +50,7 @@ struct erl *edgeredrawlist;
 *  Purpose:  Get file name from user, write file header.
 */
 
-void ps_init()
+void ps_init(void)
 { char response[100];
   int xlo,xhi,ylo,yhi;  /* int according to PostScript manual */
   REAL extra;
@@ -784,7 +784,7 @@ if ( edgeredrawflag )
 *  Purpose:    End PostScript output.
 */
 
-void ps_finish()
+void ps_finish(void)
 { int i;
 
  

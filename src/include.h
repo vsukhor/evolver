@@ -637,7 +637,7 @@ extern "C" {
 #endif
 
 #ifndef MAXINT
-#define MAXINT (~(1<<(8*sizeof(int)-1)))
+#define MAXINT ((int)(~0U>>1))
 #endif
 
 #ifndef FPRESET

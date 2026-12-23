@@ -80,8 +80,14 @@ void Begin_geomview(
   { sprintf(pipename,"/tmp/%.80s.XXXXXX",base_name); 
 #ifdef LINUX
     /* gcc complains about mktemp, so we use mkstemp */
-    mkstemp(pipename); /* actually creates file */
-    unlink(pipename);  /* so can recreate it later as pipe */
+    { int fd = mkstemp(pipename); /* actually creates file */
+      if ( fd < 0 )
+      { sprintf(errmsg,"Cannot create temporary file %s\n",pipename);
+        kb_error(7763,errmsg,RECOVERABLE);
+      }
+      close(fd);
+      unlink(pipename);  /* so can recreate it later as pipe */
+    }
 #else
     mktemp(pipename);
 #endif
@@ -96,18 +102,20 @@ void Begin_geomview(
 #else
      int gv_pid;
      int to_gv_pipe[2];
-     pipe(gv_pipe); /* from geomview stdout */
-     pipe(to_gv_pipe); /* to geomview stdin */
+     int count;
+     if ( pipe(gv_pipe) < 0  /* from geomview stdout */
+          || pipe(to_gv_pipe) < 0 ) /* to geomview stdin */
+       kb_error(7764,"Cannot create pipes to geomview.\n",RECOVERABLE);
      signal(SIGINT,SIG_IGN);  /* to avoid geomview 1.6 CTRL-C bug */
      gv_pid = fork();
      if ( gv_pid == 0 ) 
         { /* child */
           close(0);
-          dup(to_gv_pipe[0]);
+          if ( dup(to_gv_pipe[0]) < 0 ) perror("geomview");
           close(to_gv_pipe[0]);
           close(to_gv_pipe[1]);
           close(1);
-          dup(gv_pipe[1]);
+          if ( dup(gv_pipe[1]) < 0 ) perror("geomview");
           close(gv_pipe[0]);
           close(gv_pipe[1]);
           signal(SIGINT,SIG_IGN);
@@ -125,7 +133,8 @@ void Begin_geomview(
      /* get geomview version */
      fprintf(pfd,"(echo (geomview-version) \"\n\")\n");
      fflush(pfd);
-     read(gv_pipe[0],gv_version,sizeof(gv_version));
+     count = (int)read(gv_pipe[0],gv_version,sizeof(gv_version)-1);
+     gv_version[count > 0 ? count : 0] = 0;
      if ((strcmp(gv_version,"\"1.6") > 0)&&(strcmp(gv_version,"\"1.6.1p7") < 0))
      { geomview_bug_flag = 1;
      }
@@ -179,7 +188,7 @@ void Begin_geomview(
 *
 */
 
-void end_geomview_object()
+void end_geomview_object(void)
 {
   if ( geomview_flag  && geom_name[0] )
      fprintf(pfd,"(delete %s)\n", geom_name);
@@ -193,15 +202,13 @@ void end_geomview_object()
 *
 */
 
-void End_geomview()
+void End_geomview(void)
 {
   fprintf(pfd,"(exit)\n"); 
   fclose(pfd);
 #ifndef WIN32
   if ( geompipe_flag == GEOM_NAMED_PIPE)
-  { sprintf(msg,"rm %s",pipename);
-    system(msg);
-  }
+    unlink(pipename);
 #endif
   geomview_flag = 0;
   geompipe_flag = GEOM_TO_GEOMVIEW;
@@ -218,7 +225,7 @@ void End_geomview()
 * purpose: initialize for new surface in geomview.
 *
 */
-void geomview_start()
+void geomview_start(void)
 {
   vertex_id v_id;
   int i,k;
@@ -455,7 +462,7 @@ do_edges:
 *
 */
 
-void geomview_end()
+void geomview_end(void)
 { int i,j,k;
   float *vv = vvlist;
   struct flist_t *ff = fflist;
@@ -469,7 +476,7 @@ void geomview_end()
   setting_backcull = 0; /* so read_pick() knows */
   /* if ( gdim < 4 ) */
   { /* command format wrapper */
-    strncpy(geom_name,base_name,sizeof(geom_name)-1);
+    kb_strncpy(geom_name,base_name,sizeof(geom_name));
     fprintf(pfd,"(geometry %s ",geom_name); 
     if ( transforms_flag && (transform_count>1) && !transform_colors_flag )
       fprintf(pfd," { INST \nunit { = \n");

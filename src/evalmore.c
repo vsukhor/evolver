@@ -52,6 +52,27 @@ int stat();
 * Return: stacktop pointer
 */
 
+/**************************************************************************
+*
+* function: format_only_string()
+*
+* purpose:  Convert the format string of a printf that has no other arguments:
+*           %% becomes %, and anything else is kept as it is.
+*
+* return:   allocated string, for the caller to free.
+*/
+
+static char *format_only_string(char *s)
+{ char *result = mycalloc(strlen(s)+1,1);
+  char *c = result;
+
+  for ( ; *s ; s++ )
+  { *(c++) = *s;
+    if ( s[0] == '%' && s[1] == '%' ) s++;
+  }
+  return result;
+} // end format_only_string()
+
 void other_stuff(
   struct treenode * node,
   int *recalc_flag,
@@ -1486,6 +1507,7 @@ void other_stuff(
                             kb_error(3453, errmsg,RECOVERABLE);
                          }
                    }
+                   break;
    
                  case PTR_TYPE:
                    switch ( assign_type )
@@ -1499,6 +1521,8 @@ void other_stuff(
                            kb_error(3454, errmsg, RECOVERABLE);
                          }
                    }
+                   break;
+
                  case BOUNDARY_TYPE:
                  case CONSTRAINT_TYPE:
                  case QUANTITY_TYPE:
@@ -1680,7 +1704,7 @@ void other_stuff(
            break;
    
            case SET_ORIGINAL_NODE:
-             set_original(id,(int)*(stacktop--)-1 | ((element_id)id_type(id)<<TYPESHIFT)
+             set_original(id,((int)*(stacktop--)-1) | ((element_id)id_type(id)<<TYPESHIFT)
                   | VALIDMASK);
              break;
    
@@ -2614,7 +2638,8 @@ void other_stuff(
        break;
 
     case SYSTEM_NODE:
-       system(*(char**)(stacktop--));
+       if ( system(*(char**)(stacktop--)) == -1 )
+         kb_error(7762,"Unable to run a shell for the system command.\n",WARNING);
        break;
 
     case CHDIR_NODE:
@@ -2839,6 +2864,7 @@ void more_other_stuff(
   struct locallist_t *localbase
 )
 { 
+  (void)q_id;
   char response[100];
   int old; /* old state of toggle */
   int n,i;
@@ -3107,12 +3133,12 @@ void more_other_stuff(
          break;
 
     case OOGLFILE_NODE:
-         strncpy(pix_file_name,*(char**)(stacktop--),sizeof(pix_file_name));
+         kb_strncpy(pix_file_name,*(char**)(stacktop--),sizeof(pix_file_name));
          do_gfile('2',pix_file_name);
          break;
 
     case BINARY_OFF_FILE_NODE:
-         strncpy(pix_file_name,*(char**)(stacktop--),sizeof(pix_file_name));
+         kb_strncpy(pix_file_name,*(char**)(stacktop--),sizeof(pix_file_name));
          do_gfile('7',pix_file_name);
          break;
 
@@ -3126,7 +3152,7 @@ void more_other_stuff(
            web.torus_body_flag = 0; 
            web.torus_clip_flag = 0; 
          }
-         strncpy(ps_file_name,*(char**)(stacktop--),sizeof(ps_file_name));
+         kb_strncpy(ps_file_name,*(char**)(stacktop--),sizeof(ps_file_name));
          do_gfile('3',ps_file_name);
          break;
 
@@ -3813,16 +3839,18 @@ void more_other_stuff(
           if ( node->op1.string ) s = node->op1.string;
           else s = *(char**)(stacktop--);
           oldquiet = quiet_flag; quiet_flag = 0;
-          sprintf(msg,s);
-          outstring(msg);
+          s = format_only_string(s);
+          outstring(s);
+          myfree(s);
           quiet_flag = oldquiet;
           break;
 
     case ERRPRINTFHEAD_NODE:
           if ( node->op1.string ) s = node->op1.string;
           else s = *(char**)(stacktop--);
-          sprintf(errmsg,s);
-          erroutstring(errmsg);
+          s = format_only_string(s);
+          erroutstring(s);
+          myfree(s);
           break;
 
     case SPRINTFHEAD_NODE:
@@ -5606,6 +5634,7 @@ REAL get_internal_variable(int vartok /* token number of variable */)
     case V_CPU_COUNTER:
       { long long int cycles; 
         PROF_NOW(cycles);
+        (void)cycles;  /* unused without profiling */
         return (REAL)PROF_CYCLES(cycles);
       }
 
@@ -5664,11 +5693,10 @@ REAL get_internal_variable(int vartok /* token number of variable */)
 #else
 #ifdef WIN32
       { struct _heapinfo hinfo;
-        size_t mem_use=0,mem_free=0;
+        size_t mem_use=0;
         hinfo._pentry = NULL;
         while ( _heapwalk(&hinfo) == _HEAPOK )
            if (hinfo._useflag) { mem_use+= hinfo._size; }
-           else {  mem_free += hinfo._size; }
         return (REAL)(mem_use);
       }          
 
@@ -6061,6 +6089,7 @@ tree stuff not working
             case MKL_FACTORING: outstring("(was MKL)\n"); break;
          }
      }
+     break;
      case MKL_FACTORING:
       { 
          sp_mul_func = bk_mul;

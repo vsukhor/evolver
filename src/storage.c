@@ -68,11 +68,11 @@ struct facet * Fptr (element_id);
 struct body * Bptr (element_id); 
 struct facetedge * Feptr (element_id);
 
-struct vertex * Vptr(id) vertex_id id; { return vptr(id); }
-struct edge * Eptr(id) edge_id id; { return eptr(id); }
-struct facet * Fptr(id) facet_id id; { return fptr(id); }
-struct body * Bptr(id) body_id id; { return bptr(id); }
-struct facetedge * Feptr(id) facetedge_id id; { return feptr(id); }
+struct vertex * Vptr(vertex_id id) { return vptr(id); }
+struct edge * Eptr(edge_id id) { return eptr(id); }
+struct facet * Fptr(facet_id id) { return fptr(id); }
+struct body * Bptr(body_id id) { return bptr(id); }
+struct facetedge * Feptr(facetedge_id id) { return feptr(id); }
 
 /***********************************************************************
 *
@@ -107,8 +107,7 @@ void expand(
 #endif
 
   for ( n = 0 ; n < blockcount[type] ; n++ )
-  { INDIRECT_TYPE *iptr;
-     char *spot;
+  { char *spot;
      struct blocklist_struct *b = blocklist[type] + n;
 
      newblock = mycalloc(b->count,newsize);
@@ -130,8 +129,7 @@ void expand(
      /* update indirect pointers */
      /* keeping in mind structures not necessarily in id order 
         due to reorder command */
-     for ( i=0,spot=newblock, iptr=web.skel[type].ibase+b->start_ord ; 
-                i<b->count ; i++,spot+=newsize,iptr++ )
+     for ( i=0,spot=newblock ; i<b->count ; i++,spot+=newsize )
      {  
 #ifdef MPI_EVOLVER
          element_id id = ((struct element *)spot)->local_id;
@@ -145,7 +143,7 @@ void expand(
         if ( el_ptr->self_id ) /* replace in hash table */
           elhash_replace(id,el_ptr);
         else /* add to freelist */
-        { *(struct element **)&(el_ptr->forechain) = web.skel[type].freehead;
+        { memcpy(&el_ptr->forechain,&web.skel[type].freehead,sizeof(struct element *));
           web.skel[type].freehead = el_ptr;
         }
       }
@@ -220,7 +218,7 @@ void extend(
   }
   else kb_error(2474,"Internal error: bad mode for extend().\n",RECOVERABLE);
   
-  if ( (web.skel[type].maxcount + number) > OFFSETMASK )
+  if ( (long long int)(web.skel[type].maxcount + number) > (long long int)OFFSETMASK )
   { sprintf(errmsg, "Trying to allocate more %s than ID format allows, %lld\n",
           typenames[type],(long long int)OFFSETMASK);
     kb_error(3712,errmsg,RECOVERABLE);
@@ -357,7 +355,7 @@ extend_exit:
 *
 * purpose: deallocate element lists and free lists, for replace_load()
 */
-void free_element_lists()
+void free_element_lists(void)
 {
   int type,i;
   for ( type = VERTEX ; type <= FACETEDGE ; type++ )
@@ -397,6 +395,7 @@ element_id new_element(
   element_id desired_id /* or NULLID */
 )
 {
+  (void)desired_id;
   element_id newid;
   struct element *newptr,*last;
   ORDTYPE ord;
@@ -703,9 +702,10 @@ void unfree_element(element_id id)
 *          Returns NULLID if said element does not exist.
 */
 
-element_id get_ordinal_id(type,ord)
-int type; /* type of element */
-int ord;  /* ordinal of element, signed */
+element_id get_ordinal_id(
+  int type,  /* type of element */
+  int ord  /* ordinal of element, signed */
+)
 { element_id id;
   struct element *ep;
 
@@ -730,10 +730,10 @@ int ord;  /* ordinal of element, signed */
 * purpose: turn partial id into full id
 */
 
-element_id get_full_id(type,partid)
-int type; /* type of element */
-element_id partid;  /* ordinal of element, 0-based, with sign bit and mpi task number */
-                    /* partid should also have VALIDMASK if not known bad */
+element_id get_full_id(
+  int type,  /* type of element */
+  element_id partid  /* ordinal of element, 0-based, with sign bit and mpi task number */
+)
 { element_id id;
   struct element *ep;
 #ifdef MPI_EVOLVER
@@ -814,7 +814,7 @@ int generate_all(
 *
 * purpose: implement 'c' command memory usage report
 */
-void memory_report()
+void memory_report(void)
 {
     size_t mem;
     int k;
@@ -919,7 +919,7 @@ void memory_report()
 #if defined(_UNISTD_H)
   if ( verbose_flag )
   { /* do this only on unix systems with unistd.h */
-    sprintf(msg,"\nTotal data memory arena %Lu\n",
+    sprintf(msg,"\nTotal data memory arena %llu\n",
       (unsigned long long)((char*)sbrk(0)-(char*)&evolver_version));
     outstring(msg); 
   }
@@ -965,7 +965,7 @@ void memory_report()
 *
 */
 
-void reset_skeleton()
+void reset_skeleton(void)
 {
   int i;
   int three = FACET_VERTS;
@@ -1300,14 +1300,16 @@ static char * keynames[NUMELEMENTS] = {"vertex_order_key",
     "facetedge_order_key"};
 int esort (char*,char*);
 
-int esort (a,b)  /* sort routine */
-char *a, *b;
+int esort (
+  char *a,
+  char *b
+)
 { if ( *(REAL*)(a+key_offset) < *(REAL*)(b+key_offset) ) return -1;
   if ( *(REAL*)(a+key_offset) > *(REAL*)(b+key_offset) ) return  1;
   return 0;
 }
 
-void reorder_storage()
+void reorder_storage(void)
 { struct element *newblock[NUMELEMENTS];
   int i,j,n;
 
@@ -1416,7 +1418,7 @@ void reorder_storage()
 *
 */
 
-void renumber_all()
+void renumber_all(void)
 { int type;
   struct element *ep=NULL;
   element_id id;
@@ -1747,7 +1749,7 @@ REAL get_extra_attrib_value(
     case LONG_TYPE: 
       return (REAL)(((long int*)get_extra_ptr(id,ext))[inx]);
     case PTR_TYPE: 
-      return (REAL)(unsigned long int)(((char**)get_extra_ptr(id,ext))[inx]);
+      return (REAL)(size_t)(((char**)get_extra_ptr(id,ext))[inx]);
     default: kb_error(3101,
       "get_extra_attribute_value() trying to get nonumeric type.\n",
            RECOVERABLE);
@@ -1844,7 +1846,7 @@ struct element * elhash_lookup(element_id id)
 *
 */
 
-void elhash_bigger()
+void elhash_bigger(void)
 { int oldsize = web.elhashsize;
   struct element ** oldtable;
   int n;
@@ -1917,7 +1919,7 @@ void elhash_extend(
   else kb_error(2476,"Internal error: bad mode for elhash_extend().\n",
     RECOVERABLE);
   
-  if ( (web.skel[type].maxcount + number) > OFFSETMASK )
+  if ( (long long int)(web.skel[type].maxcount + number) > (long long int)OFFSETMASK )
   { sprintf(errmsg, "Trying to allocate more %s than ID format allows, %lld\n",
           typenames[type],(long long int)OFFSETMASK);
     kb_error(3214,errmsg,RECOVERABLE);
@@ -1953,10 +1955,10 @@ void elhash_extend(
   oldptr = (struct element *)newblock;
   for ( k = 0 ; k < number ; k++ )
   { newptr = (struct element *)(newblock + k*web.sizes[type]); 
-    *(struct element**)&(oldptr->forechain) = newptr;
+    memcpy(&oldptr->forechain,&newptr,sizeof(newptr));
     oldptr = newptr;
   }
-  *(struct element**)&(oldptr->forechain) = web.skel[type].freehead;
+  memcpy(&oldptr->forechain,&web.skel[type].freehead,sizeof(struct element *));
   web.skel[type].freehead = (struct element *)newblock;
   
 elhash_extend_exit:
@@ -1983,7 +1985,7 @@ struct element *elhash_new_element(
     /* allocate another batch */
     elhash_extend(type,EXTEND_BATCH);
   newptr = web.skel[type].freehead;
-  web.skel[type].freehead = *(struct element**)&(newptr->forechain);
+  memcpy(&web.skel[type].freehead,&newptr->forechain,sizeof(struct element *));
 
   if ( web.skel[type].maxcount == 0 )
     web.skel[type].maxcount = 1024;

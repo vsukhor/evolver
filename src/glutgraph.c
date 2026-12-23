@@ -220,7 +220,9 @@ void set_graphics_title(int which, char *title)
 
 struct vercol { float c[4]; float n[3]; float x[3]; int inx; };
 static  int mainmenu, submenu;  /* menu identifiers */
+#ifdef MPI_EVOLVER
 static  int mpi_taskmenu;  /* for task-picking menu */
+#endif
 static char opengl_version[20]; /* from glGetString */
 int close_flag = 0; /* whether close_show has been done */
 void Ogl_close (void);
@@ -281,7 +283,7 @@ static int ati_gpu_flag = 0; // whether we can query ATI gpu state
 #define TEXTURE_FREE_MEMORY_ATI                 0x87FC
 #define RENDERBUFFER_FREE_MEMORY_ATI            0x87FD
 
-void gpu_memory_report()
+void gpu_memory_report(void)
 {
   if ( ati_gpu_flag )
   { GLint v[4];
@@ -319,7 +321,7 @@ void gpu_memory_report()
 * purpose: display text lines in graphics window.
 */
 
-void glut_text_display()
+void glut_text_display(void)
 { char *c;
   int i;
   struct graph_thread_data *td = GET_DATA;
@@ -742,7 +744,7 @@ void Ogl_finish(void)
 {                
 }
 
-void graph_new_surface()
+void graph_new_surface(void)
 { int k;
   struct graph_thread_data *td;
  
@@ -1293,6 +1295,7 @@ void mouse_loc_func(int x, int y)
           else
           /* reset back to rotate by default and fall through */
             td->mouse_mode = MM_ROTATE;
+          /* fall through */
  
       case MM_ROTATE:    
        mat_mult(td->to_focus,td->view,td->view,HOMDIM,HOMDIM,HOMDIM);
@@ -1334,14 +1337,12 @@ void mouse_loc_func(int x, int y)
       case MM_SPIN: /* about z axis */
         { MAT2D(rot,MAXCOORD+1,MAXCOORD+1);
           REAL dth;
-          REAL dang; /* fourth dimension */
           for ( i = 0 ; i < HOMDIM ; i++ )
           { for ( j = 0 ; j < HOMDIM ; j++ )
               rot[i][j] = 0.0;
             rot[i][i] = 1.0;
           }
           dth = (td->newx - td->oldx)/300.0*M_PI;
-          dang = (td->newy - td->oldy)/300.0*M_PI;
           if ( SDIM == 2 )
           { rot[0][0] = rot[1][1] = cos(dth);
             rot[0][1] = -(rot[1][0] = sin(dth));
@@ -1502,7 +1503,8 @@ void reshape_func(int x, int y)
 */
 
 void specialkey_func(int key, int x, int y)
-{ struct graph_thread_data *td = GET_DATA;
+{ (void)x; (void)y;
+  struct graph_thread_data *td = GET_DATA;
   switch ( key )
   { 
     case GLUT_KEY_RIGHT: /* right arrow */
@@ -1529,7 +1531,8 @@ void key_func(
   int x, 
   int y
 )
-{ struct graph_thread_data *td = GET_DATA;
+{ (void)x; (void)y;
+  struct graph_thread_data *td = GET_DATA;
   int i,j;
 
   switch ( key )
@@ -1949,7 +1952,7 @@ void key_func(
  }
  #endif
 
- void myMenuInit()
+ void myMenuInit(void)
  { mainmenu = glutCreateMenu(mainmenu_func);
    glutSetMenu(mainmenu);
    glutAddMenuEntry("Left button modes:",' ');
@@ -2063,6 +2066,7 @@ BOOL __stdcall handle_func(HWND hwnd, LPARAM lParam)
 
  void glut_catcher(int x)
  {
+  (void)x;
    signal(SIGKICK,glut_catcher);
  }
 
@@ -2079,7 +2083,8 @@ void * draw_thread(void *arglist)
 #else
 void __cdecl draw_thread(void *arglist)
 #endif
-{ int i,j;
+{ (void)arglist;
+  int i,j;
   int argc = 1; /* to keep glutInit happy */
   char *argv = "Evolver";
   struct graph_thread_data *td;
@@ -2273,7 +2278,7 @@ void __cdecl draw_thread(void *arglist)
   go_display_flag = 1; /* default, since fast graphics */
 
   /* version check */
-  strncpy(opengl_version,(char*)glGetString(GL_VERSION),sizeof(opengl_version));
+  kb_strncpy(opengl_version,(char*)glGetString(GL_VERSION),sizeof(opengl_version));
   if ( strcmp(opengl_version,"1.1") >= 0 ) 
      td->arraysflag = 1;
 
@@ -2303,7 +2308,7 @@ void __cdecl draw_thread(void *arglist)
 * purpose: start up graphics thread 
 */
 
-void init_Oglz()
+void init_Oglz(void)
 { 
   if ( !initz_flag )
   { initz_flag = 1;
@@ -2536,8 +2541,8 @@ do_the_edges:
       e_glVertex3dv(td,g[kk].x);
     if ( !td->arraysflag )
         glEnd();
-	if ( pick_flag ) 
-	{ 
+    if ( pick_flag ) 
+    { 
       my_glLoadName(g[k].v_id);
 	  glBegin(GL_POINTS);
         glVertex3d((GLdouble)g[k].x[0],(GLdouble)g[k].x[1],(GLdouble)g[k].x[2]);
@@ -2654,7 +2659,7 @@ int depth_comp(const void *a, const void *b)
 * Function: opacity_sort
 * Purpose: Create facet display index list in depth order.
 */
-void opacity_sort()
+void opacity_sort(void)
 { struct graph_thread_data *td = GET_DATA;
   int *vspot;
   int i;
@@ -2736,7 +2741,7 @@ int eecomp(int *a, int *b)
 *          should check before drawing if arrays have changed since last 
 *          declaration.
 */
-void declare_arrays()
+void declare_arrays(void)
 { struct graph_thread_data *td = GET_DATA;
 
   GL_ERROR_CHECK
@@ -2774,7 +2779,7 @@ void declare_arrays()
 * purpose: draw one image of surface. separated out so can be
 *          called twice in stereo mode.
 */
-void draw_one_image()
+void draw_one_image(void)
 { struct graph_thread_data *td = GET_DATA;
 
   if ( td->dlistflag )
@@ -2927,7 +2932,7 @@ void draw_one_image()
 
   /* Bounding box, if using lazy_transforms */
   if ( box_flag && td->arraysflag && td->doing_lazy && !web.torus_flag )
-  { int k,m,a[MAXCOORD];
+  { int k,m,a[MAXCOORD] = {0};
     GLdouble tail[3],head[3];
     glColor4fv(rgba[bounding_box_color]);
     if ( SDIM == 2 )
@@ -2972,7 +2977,7 @@ void draw_one_image()
 * purpose: Handle redraw messages from operating system.
 */
 
-void draw_screen()
+void draw_screen(void)
 { struct graph_thread_data *td = GET_DATA;
  
   Matrix viewf;
@@ -3182,6 +3187,7 @@ void draw_screen()
     static REAL last_mutex_time;
     REAL now = get_internal_variable(V_CLOCK);
     int timeout = (now-last_mutex_time > .5) ? LONG_TIMEOUT : IMMEDIATE_TIMEOUT;
+    (void)timeout;  /* some versions of TRY_GRAPH_MUTEX do not wait */
     if ( TRY_GRAPH_MUTEX(timeout) )
     { /* regenerate display list */
       graph_start = Oglz_start;
@@ -3321,7 +3327,7 @@ original loading of view matrix
 * purpose: Mac OS X kludge to prevent excessive redisplays on 
 *          mouse movement.
 */
-void idle_func()
+void idle_func(void)
 { struct graph_thread_data *td = GET_DATA;
 
   if ( close_flag ) 
@@ -3364,7 +3370,7 @@ void idle_func()
 *
 * purpose: called by Evolver to display on screen.
 */
-void display()
+void display(void)
 { struct graph_thread_data *td;
   int i,j;
 
@@ -3448,7 +3454,7 @@ int fecomp(void *aa, void*bb)
 } // end fecomp()
 
 
-void make_strips()
+void make_strips(void)
 { int *edgeinx; /* oriented edge numbers, sorted by first vertex */
   int *evlist;  /* vertex indexed list of offsets into edgeinx */
   int v;
@@ -3464,7 +3470,6 @@ void make_strips()
   int *bestverts;
   int *bestfacets;
   int way;
-  int bestway;
   struct graph_thread_data *td = GET_DATA;
 
   /* strip arrays */
@@ -3676,7 +3681,6 @@ void make_strips()
 
       if ( striplength[way] > bestlength )
       { bestlength = striplength[way];
-        bestway = way;
         memcpy(bestverts,td->stripdata+td->striparray[stripnum].start,bestlength*sizeof(int));
         memcpy(bestfacets,trialstrip,(bestlength-2)*sizeof(int));
       }
@@ -3750,7 +3754,7 @@ int hashfunc(struct vercol *a)
 *          OpenGL.  Also needed for strips.
 */
 
-void make_indexlists()
+void make_indexlists(void)
 { struct graph_thread_data *td = GET_DATA;
   int i,j;
   int rawcount = td->edgecount+td->facetcount;  /* number of unsorted vertices */
@@ -3840,11 +3844,12 @@ void make_indexlists()
 * Return: 1 if success, 0 if failure
 */
 
-int build_arrays()
+int build_arrays(void)
 {  static REAL last_mutex_time;
    struct graph_thread_data *td = GET_DATA;
    REAL now = get_internal_variable(V_CLOCK);
    int timeout = (now-last_mutex_time > .5) ? LONG_TIMEOUT : IMMEDIATE_TIMEOUT;
+   (void)timeout;  /* some versions of TRY_GRAPH_MUTEX do not wait */
 
 #ifdef MPI_EVOLVER
   if ( this_task == MASTER_TASK )
