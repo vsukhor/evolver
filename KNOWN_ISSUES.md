@@ -11,12 +11,7 @@ were not affected.
 
 Every quantity method was checked in two ways: that its forces match the slope of its
 energy, and that a surface has the same value on a torus as in ordinary space. The faults
-found that way are fixed. One other fault is known:
-
-- **Functions you define with `function` have no derivatives.** In the formula of an energy
-  or constraint, forces and Hessians treat such a function as a constant. That is right if
-  its arguments do not depend on the coordinates; if they do, as in `fn1(x,y)`, the energy
-  is right but the surface moves wrongly. Write the formula out instead.
+found that way are fixed. No other faults are known.
 
 ## Limitations, not bugs
 
@@ -62,6 +57,15 @@ found that way are fixed. One other fault is known:
 - **`g` in squared gradient mode needs a Hessian** for every energy in use, and stops with
   an error if there is none, as for gap energy. It also converges slowly: use it to get
   near, then `hessian_seek`.
+- **Some functions defined with `function` cannot be used on the coordinates** in the
+  formula of an energy or constraint, because Evolver cannot differentiate them. `g` and
+  `hessian` then stop with ERROR 7768. This goes for functions that print, loop over
+  elements, change the surface, assign to global arrays, put a value that depends on the
+  arguments in a global variable, or handle whole local arrays, other than by setting or
+  scaling all their items. Calls in such a formula may be at most 200 deep (ERROR 7771).
+- **Recursion has a limit.** Functions and procedures with arguments may call each other
+  100,000 deep. Commands that run themselves, and attribute formulas that use themselves, may
+  go 800 deep, or 200 in a thread other than the main one. Beyond that comes ERROR 7772.
 - **In squared gradient mode, `g` shows the area as 0**, since only the squared gradient is
   calculated. Turn the mode off and `recalc` to see it.
 - **In squared gradient mode, `total_energy` can be larger than the value a seek prints.**
@@ -190,8 +194,11 @@ found that way are fixed. One other fault is known:
 | Forces from `incompleteEllipticF` were wrong if its second argument depended on the coordinates | `8db5e27` |
 | In the formula of an energy or constraint, `x[1]` was a component of the edge vector or facet normal for integrals over edges and facets, and never had derivatives. It is now the same as `x` | `8db5e27` |
 | Forces and Hessians of a formula that calls a function with arguments used the wrong numbers for the rest of the formula | `8db5e27` |
+| Forces and Hessians treated a function defined with `function` as a constant, so with arguments that depend on the coordinates, as in `fn1(x,y)`, the surface moved wrongly. The energy was right | `341d88f` |
 | `facet_merge` could merge the wrong vertices with each other unless both facets had bodies, or a different vertex into one the facets share, which left a tangled surface | `c05f11c` |
 | Popping a vertex in the corner of three constraints took it off the first one, even if an edge there was still on it. It now comes off one that no edge is on, or stays | `c05f11c` |
+| Popping the end of a triple line in the corner of two constraints chose between them by an unset direction, so the same command could give different surfaces. The end now goes to the one the line is more perpendicular to | `f124ab2` |
+| After an error in the formula of an attribute, automatic recalculation stayed off, so areas, volumes and energies were out of date after a change to the surface | `5fb3d69` |
 | In the simplex model, deleting several facets in one command used outdated lists of the facets at each vertex, so the lists no longer matched the surface | `047812c` |
 | In the simplex model, deleting a facet did not compare all its edges, nor all coordinates in more than three dimensions, so it could remove an edge that was not the shortest | `047812c` |
 | In the simplex model, deleting an edge treated its second end as an ordinary vertex even if it was on a boundary. Found by reading | `047812c` |
@@ -234,6 +241,7 @@ All fixed in `be8e2c4`, except the last.
 | `full_gravity_method` without `convert_to_quantities`; it failed in some runs only | `82c37e8` |
 | `stress_integral` while loading, if its integrand used coordinates; now refused with ERROR 1784. The integrand is only a number, such as 11 or 33, that picks the stress component | `2a2db43` |
 | `help`, when `doc/` is on `EVOLVERPATH` | `d0e7e18` |
+| Commands, functions, procedures or attribute formulas that call themselves without end used up all memory or the system's stack, and crashed. They now stop with ERROR 7772 | `5fb3d69` |
 
 ### Memory errors
 
