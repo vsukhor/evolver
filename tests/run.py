@@ -45,6 +45,7 @@ def build(variant, src, build_root, jobs):
     sources = [src / f"{n}.c" for n in source_names()]
     if not re.search(r"\bset_graphics_title\s*\(", (src / "nulgraph.c").read_text(errors="replace")):
         sources.append(HERE / "nulgraph_stub.c")
+    sources.append(HERE / "free_memory_stub.c")
     newest_header = max(h.stat().st_mtime for h in src.glob("*.h"))
 
     def compile_one(c):
@@ -117,13 +118,14 @@ def energy(label):
     return f'printf "@@ST {label} %.17g\\n",total_energy\n'
 
 
-def evolver(exe, model, script, args=(), timeout=60, prepend="", path=None):
-    """prepend goes before the datafile's own text; path overrides EVOLVERPATH."""
+def evolver(exe, model, script, args=(), timeout=60, prepend="", path=None, env=None):
+    """prepend goes before the datafile's own text; path overrides EVOLVERPATH;
+    env has further environment variables."""
     with tempfile.TemporaryDirectory(prefix="evtest_") as tmp:
         (Path(tmp) / Path(model).name).write_bytes(prepend.encode() + Path(model).read_bytes())
         env = dict(os.environ, EVOLVERPATH=path or str(SAMPLES),
                    ASAN_OPTIONS="detect_leaks=0:halt_on_error=0",
-                   TSAN_OPTIONS="halt_on_error=0")
+                   TSAN_OPTIONS="halt_on_error=0", **(env or {}))
         text = script + mark("END") + "q\nq\n"
         p = subprocess.Popen([str(exe), *args, Path(model).name], cwd=tmp, env=env,
                              stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -3314,6 +3316,24 @@ def simplex_delete_shortest_case(exe):
     return r
 
 
+def painter_sweeps_case(exe, setup, sweeps):
+    """With little memory free, the painter algorithm draws a surface in several sweeps.
+    The limit was much too large; with a right one, the sweeps crashed or lost facets."""
+    drawn = []
+    with tempfile.TemporaryDirectory(prefix="evmodel_") as tmp:
+        for name, env in (("whole", {}), ("swept", {"EVTEST_FREERAM": "100000"})):
+            r = evolver(exe, SAMPLES / "cube.fe", setup + f'postscript "{tmp}/{name}"\n', env=env)
+            yield f"survives_{name}", r.ended, r.why()
+            path = Path(tmp) / f"{name}.ps"
+            text = path.read_text() if path.exists() else ""
+            drawn.append([l for l in text.splitlines() if not l.startswith("%")])
+    count = r.out.count("Sweep completed")
+    yield "sweeps", count >= sweeps, f"{count} sweeps"
+    yield "same", len(drawn[0]) > 100 and drawn[0] == drawn[1], \
+        f"{len(drawn[0])} lines drawn at once, {len(drawn[1])} in sweeps"
+    return r
+
+
 def recovery_cases():
     for name, setup, command, single in TRAPPED:
         yield f"recovery/{name}", lambda exe, a=(name, setup, command, single): trapped_case(exe, *a)
@@ -3682,6 +3702,11 @@ def recovery_cases():
     yield "recovery/long_history", long_history_case
     yield "recovery/simplex_delete", simplex_delete_case
     yield "recovery/simplex_delete_shortest", simplex_delete_shortest_case
+    for name, setup, sweeps in (("cube", "r\nr\nr\n", 2),
+                                ("turned", "r\nr\nr\nshow_trans \"rrruuu\"\n", 2),
+                                ("flat", "r\nr\nr\nset vertex x .5\n", 0)):
+        yield (f"recovery/painter_sweeps_{name}",
+               lambda exe, a=(setup, sweeps): painter_sweeps_case(exe, *a))
     for name, script in CONTEXTS.items():
         yield f"recovery/context_{name}", lambda exe, s=script: context_case(exe, s)
 

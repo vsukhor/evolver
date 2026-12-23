@@ -47,7 +47,7 @@ static int painter_multiple_sweep_flag;  // for really big surfaces
 #define MULTIPLE_SWEEP_GO   3
 #define MULTIPLE_SWEEP_DONE 4
 #define SWEEPBINS 1000
-static size_t sweep_mins[SWEEPBINS], sweep_maxs[SWEEPBINS];
+static size_t sweep_mins[SWEEPBINS];
 static REAL sweep_low = -10.0;
 static REAL sweep_high = 10.0;
 static REAL sweep_delta;
@@ -55,6 +55,11 @@ static REAL sweep_top; //  current cutoff min
 static REAL sweep_bottom; // previous cutoff
 static size_t sweep_k;  // keeping track in sweep_mins[]
 static size_t sweep_total,sweep_done; // for reporting progress
+/* index of the coordinate that is divided into sweeps: depth, or height in the plane */
+#define SWEEPCOORD ((SDIM == 2) ? 1 : 2)
+#define MINSWEEPCOUNT 1000 /* least number of items to allocate for a sweep */
+static struct tsort **tlist;  /* depth-sorted pointers to items */
+static size_t k_top;  /* top of tlist */
 
 /* results of comparing depth of facets */
 #define  DISJOINT      1
@@ -290,32 +295,28 @@ void multiple_sweep_prep(void)
   bbox_maxx = bbox_maxy = -1e20;
 
   memset((void*)sweep_mins,0,sizeof(sweep_mins));
-  memset((void*)sweep_maxs,0,sizeof(sweep_maxs));
   sweep_delta = (sweep_high - sweep_low)/SWEEPBINS;
   painter_multiple_sweep_flag = MULTIPLE_SWEEP_PREP;
   raw_generate();
 
-  // see if we are ever going to have more than maxcount
-  // items in a sweep
-  for ( total = 0, k = 0 ; k < SWEEPBINS ; k++ )
-  { total += sweep_mins[k] - (k ? sweep_maxs[k-1] : 0);
-    if ( total > maxcount )
-      kb_error(5532,"depth sort: too many items in sweep.\n",
-         RECOVERABLE);
+  sweep_total = 0;
+  for ( k = 0 ; k < SWEEPBINS ; k++ )
     sweep_total += sweep_mins[k];
-  }
 
   // Now set up for first sweep
   count = 0;
   sweep_done = 0;
   for ( total = 0, k = 0 ; k < SWEEPBINS ; k++ )
-  { if ( total + sweep_mins[k] > maxcount )
-       break;
+  { if ( (total > 0) && (total + sweep_mins[k] > maxcount) )
+       break;  // but always do some items; trilist can grow
     total += sweep_mins[k];
   }
   sweep_k = k;
   sweep_done = total;
-  sweep_top = sweep_low + (k-1)*sweep_delta;
+  if ( sweep_k >= SWEEPBINS )
+    sweep_top = 1e30;
+  else
+    sweep_top = sweep_low + k*sweep_delta;
   sweep_bottom = -1e30;
 
   painter_multiple_sweep_flag = MULTIPLE_SWEEP_GO;
@@ -331,18 +332,12 @@ void multiple_sweep_prep(void)
 */
 void sweep_prep_one(struct tsort *t)
 {
-    int bin = (int)((t->mins[SDIM-1] - sweep_low)/sweep_delta);
+    int bin = (int)((t->mins[SWEEPCOORD] - sweep_low)/sweep_delta);
     if ( bin < 0 ) 
       bin = 0;
     if ( bin >= SWEEPBINS )
       bin = SWEEPBINS - 1;
     sweep_mins[bin]++;
-    bin = (int)((t->maxs[SDIM-1] - sweep_low)/sweep_delta);
-    if ( bin < 0 ) 
-      bin = 0;
-    if ( bin >= SWEEPBINS )
-      bin = SWEEPBINS - 1;
-    sweep_maxs[bin]++;
 
   /* find bounding box */
   if ( need_bounding_box )
@@ -373,21 +368,34 @@ void reset_multiple_sweep(void)
     return;
   }
 
-  // compactify left-over trilist, with extra ones tacked on at end
-  for ( k = 0, j = 0 ; k < count ; k++ )
-    if ( trilist[k].flag )
-      trilist[j++] = trilist[k];
-  for ( k = 0 ; k < TEXTRA ; k++ )
-    if ( textra[k].flag )
-      trilist[j++] = textra[k];
-  memset((void*)(trilist+j),0,(maxcount-j)*sizeof(struct tsort));
-  memset((void*)(textra),0,TEXTRA*sizeof(struct tsort));
-  count = j-TEXTRA;
+  // Keep the items not displayed yet.  They are all in tlist, but some are
+  // in textra or in blocks added for more fragments, not in trilist.
+  if ( SDIM == 2 )
+    count = 0;  // all displayed
+  else
+  { struct tsort *newlist;
+    for ( k = 0, j = 0 ; k < k_top ; k++ )
+      if ( tlist[k]->flag ) j++;
+    if ( j + TEXTRA > maxcount ) maxcount = j + TEXTRA;
+    newlist = (struct tsort *)temp_calloc(maxcount,sizeof(struct tsort));
+    for ( k = 0, j = 0 ; k < k_top ; k++ )
+      if ( tlist[k]->flag )
+      { newlist[j] = *tlist[k];
+        newlist[j].next = newlist[j].prev = NULL;
+        j++;
+      }
+    temp_free((char*)trilist);
+    trilist = newlist;
+    memset((void*)(textra),0,TEXTRA*sizeof(struct tsort));
+    count = j;
+    temp_free((char*)tlist); tlist = NULL;
+    temp_free((char*)qtree); qtree = NULL;
+  }
 
   // Now get bounds for next sweep
   for ( total = count, k = sweep_k ; k < SWEEPBINS ; k++ )
-  { if ( total + sweep_mins[k] > maxcount )
-       break;
+  { if ( (k > sweep_k) && (total + sweep_mins[k] > maxcount) )
+       break;  // but always do at least one bin; trilist can grow
     total += sweep_mins[k];
     sweep_done += sweep_mins[k];
   }
@@ -396,7 +404,7 @@ void reset_multiple_sweep(void)
   if ( sweep_k >= SWEEPBINS )
     sweep_top = 1e30;
   else 
-    sweep_top = sweep_low + (k-1)*sweep_delta;
+    sweep_top = sweep_low + k*sweep_delta;
 
 } // end reset_multiple_sweep()
 
@@ -443,7 +451,7 @@ void painter_start(void)
     sysinfo(&s);
     if ( allocsize > (size_t)(s.freeram)*s.mem_unit/4 )
     { painter_multiple_sweep_flag = 1;
-      maxcount = (size_t)(s.freeram)*s.mem_unit/4;
+      maxcount = (size_t)(s.freeram)*s.mem_unit/4/sizeof(struct tsort);
     }
   }
 #else
@@ -452,7 +460,10 @@ void painter_start(void)
     maxcount = 1000000;
   }
 #endif
+  if ( maxcount < MINSWEEPCOUNT ) maxcount = MINSWEEPCOUNT;
   trilist = (struct tsort *)temp_calloc(maxcount,sizeof(struct tsort));
+  tlist = NULL;  // could be left over from an interrupted run
+  qtree = NULL;
   count = 0;
   if ( painter_multiple_sweep_flag )
   { erroutstring("Very big surface, so painter algorithm doing multiple sweeps.\n");
@@ -485,8 +496,8 @@ void painter_edge(
   if ( gdata->color == CLEAR ) return;
   if ( count >= maxcount-2 )
   { trilist = (struct tsort *)temp_realloc((char*)trilist,
-         (maxcount+200)*sizeof(struct tsort));
-    maxcount += 200;
+         (maxcount+maxcount/4+200)*sizeof(struct tsort));
+    maxcount += maxcount/4+200;
   }
 
   t = trilist + count;
@@ -528,7 +539,7 @@ void painter_edge(
     return;
   }
   else if ( painter_multiple_sweep_flag == MULTIPLE_SWEEP_GO )
-  { if ( t->mins[SDIM-1] > sweep_top || t->mins[SDIM-1] <= sweep_bottom ) 
+  { if ( t->mins[SWEEPCOORD] > sweep_top || t->mins[SWEEPCOORD] <= sweep_bottom ) 
       return;
   }
 
@@ -585,8 +596,8 @@ void painter_facet(
 
   if ( count >= maxcount )
   { trilist = (struct tsort *)temp_realloc((char*)trilist,
-         (maxcount+200)*sizeof(struct tsort));
-    maxcount += 200;
+         (maxcount+maxcount/4+200)*sizeof(struct tsort));
+    maxcount += maxcount/4+200;
   }
   t = trilist + count;
   t->flag = FACET | (gdata->flags&LABEL_FACET);
@@ -670,7 +681,7 @@ void painter_facet(
     return;
   }
   else if ( painter_multiple_sweep_flag == MULTIPLE_SWEEP_GO )
-  { if ( t->mins[SDIM-1] > sweep_top || t->mins[SDIM-1] <= sweep_bottom ) 
+  { if ( t->mins[SWEEPCOORD] > sweep_top || t->mins[SWEEPCOORD] <= sweep_bottom ) 
       return;
   }
 
@@ -692,7 +703,6 @@ void painter_facet(
  REAL sep_line_calls;
  REAL sep_plane_calls;
 
- struct tsort **tlist;
  /*struct tsort *depthhead;*/
 
 /*************************************************************************
@@ -749,8 +759,6 @@ void painter_process_trilist(void)
   size_t loopcount; /* for emergency loop bailout */
   struct tsort **ll,*tt;
   size_t quadalloc;
-  size_t k_top;  /* top of tlist */
-
 
   if ( SDIM == 2 )  /* don't bother with depth */
   { for ( k = 0 ; k < count ; k++ )
@@ -914,8 +922,11 @@ repeat_tests:
     continue;
   }
 
-  if ( tlist ) temp_free((char *)tlist);
-  if ( qtree ) temp_free((char *)qtree);
+  if ( painter_multiple_sweep_flag ) 
+    return;  // reset_multiple_sweep() needs tlist
+
+  temp_free((char *)tlist); tlist = NULL;
+  temp_free((char *)qtree); qtree = NULL;
 
 }  // end painter_process_trilist()
 
@@ -957,7 +968,7 @@ void painter_end(void)
 
   while ( painter_multiple_sweep_flag )
   { reset_multiple_sweep();
-    if ( painter_multiple_sweep_flag == MULTIPLE_SWEEP_DONE )
+    if ( breakflag || painter_multiple_sweep_flag == MULTIPLE_SWEEP_DONE )
       break;
     raw_generate();
     painter_process_trilist();
@@ -978,6 +989,8 @@ void painter_end(void)
   }
 
   temp_free((char *)trilist); trilist = NULL;
+  if ( tlist ) { temp_free((char *)tlist); tlist = NULL; }
+  if ( qtree ) { temp_free((char *)qtree); qtree = NULL; }
 
   if ( visibility_test )
     visibility_end();

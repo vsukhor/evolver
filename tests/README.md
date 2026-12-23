@@ -41,6 +41,8 @@ patterns for check names and, if the check only fails sometimes, `"intermittent"
 - **Unstable cases.** Some steps amplify rounding error enormously, and threads add
   numbers in a different order. If a 1e-12 nudge changes the serial result, the threaded
   result is checked only for crashes, and the case is reported as skipped.
+- **Little memory.** `free_memory_stub.c` replaces `sysinfo()` in the test builds. A case sets
+  `EVTEST_FREERAM` to a number of bytes to make Evolver believe that no more is free.
 - **One worker.** `one_worker_matches_serial` uses `-p1`, where races are impossible, so
   a failure there is a logic error in the threaded code.
 
