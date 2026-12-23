@@ -7,11 +7,13 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
 endif()
 string(REGEX REPLACE "[-/]DNDEBUG" "" CMAKE_C_FLAGS_RELEASE "${CMAKE_C_FLAGS_RELEASE}")
 
-# The sources are C89. Under the C23 default of recent gcc, "void f();" means
-# "no arguments", and painter.c and mindeg.c do not compile.
-set(CMAKE_C_STANDARD 90)
+# The sources are C89 with a few features of C99, such as // comments and
+# "long long". Extensions are on for the POSIX functions.
+set(CMAKE_C_STANDARD 99)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_C_EXTENSIONS ON)
+
+option(EVOLVER_WERROR "Treat compiler warnings as errors" ON)
 
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${PROJECT_SOURCE_DIR}/bin")
 # Visual Studio would otherwise add a directory named after the build type.
@@ -47,6 +49,35 @@ set(sources
 list(TRANSFORM sources REPLACE "(.+)" "src/\\1.c")
 
 add_executable(evolver ${sources})
+
+if(MSVC)
+  # /W4 is the counterpart of -Wall -Wextra -pedantic. Turned off are warnings
+  # that those options do not give either:
+  #   4244 4245 4267 4305 4310  conversions that can lose data
+  #   4057                      pointers to types that differ only in sign
+  #   4127                      constant condition
+  #   4131                      old-style function definition (bison's skeleton)
+  #   4204 4221                 initialisers that C99 allows
+  #   4324                      structure padded for alignment
+  #   4456 4457 4458 4459       declaration hides another one
+  #   4611                      setjmp and C++ destructors
+  #   4702                      unreachable code
+  #   4706                      assignment used as a condition
+  #   4996                      "deprecated" standard functions such as strcpy
+  target_compile_options(evolver PRIVATE /W4
+    /wd4244 /wd4245 /wd4267 /wd4305 /wd4310 /wd4057 /wd4127 /wd4131 /wd4204
+    /wd4221 /wd4324 /wd4456 /wd4457 /wd4458 /wd4459 /wd4611 /wd4702 /wd4706
+    /wd4996)
+  if(EVOLVER_WERROR)
+    target_compile_options(evolver PRIVATE /WX)
+  endif()
+else()
+  target_compile_options(evolver PRIVATE -Wall -Wextra -pedantic)
+  if(EVOLVER_WERROR)
+    target_compile_options(evolver PRIVATE -Werror)
+  endif()
+endif()
+
 if(WIN32)
   target_compile_definitions(evolver PRIVATE WIN32 MSC WINTHREADS OOGL)
   target_link_libraries(evolver PRIVATE GLUT::GLUT OpenGL::GLU OpenGL::GL psapi)

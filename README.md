@@ -92,6 +92,9 @@ Then:
     cmake -S . -B build
     cmake --build build --config Release
 
+Compiler warnings are treated as errors. If another compiler or version stops on one, add
+`-DEVOLVER_WERROR=OFF` to the first command.
+
 The program is `bin/evolver`. To try it from this directory:
 
     export EVOLVERPATH=$PWD/fe:$PWD/doc
@@ -107,12 +110,11 @@ for your system, as [README.unix.txt](README.unix.txt) explains, or give the set
 command line. For Linux:
 
     cd src
-    make CC="gcc -O3 -std=gnu90" CFLAGS="-DLINUX -DOOGL -DPTHREADS" \
+    make CC="gcc -O3" CFLAGS="-DLINUX -DOOGL -DPTHREADS" \
          GRAPH=glutgraph.o GRAPHLIB="-lGL -lGLU -lglut -lpthread"
 
-This makes `src/evolver`. Current gcc needs `-std=gnu90`, also if you edit the Makefile. Do not
-use `make -j` for the first build, since the Makefile deletes old object files while it runs. The
-message `[[: not found` is harmless.
+This makes `src/evolver`. Do not use `make -j` for the first build, since the Makefile deletes old
+object files while it runs. The message `[[: not found` is harmless.
 
 ### Tests
 
