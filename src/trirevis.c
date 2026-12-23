@@ -703,7 +703,8 @@ int delete_facet(facet_id f_id)
   {
      get_fe_side(fe[i],side);
      sside[i] = SDIM_dot(side,side);
-     fe[i+1] = get_next_edge(fe[i]);
+     if ( i+1 < FACET_EDGES )
+       fe[i+1] = get_next_edge(fe[i]);
   }
 
   /* weed by eliminating shortest side. eliminate obtuse vertex,

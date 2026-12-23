@@ -3064,6 +3064,16 @@ def stability_none_free_case(exe):
     return r
 
 
+def delete_facet_case(exe):
+    """Deleting a facet wrote past an array on the stack; the asan suite sees that."""
+    r = evolver(exe, SAMPLES / "cube.fe", "r\nr\ndelete facet where id < 20\n"
+                + mark("CHECK") + "C\n" + mark("CHECKEND") + "g 5\n")
+    yield "survives", r.ended, r.why()
+    yield "deletes", "Facets deleted: 19" in r.out, r.out[-300:]
+    yield "consistent", "Checks completed" in r.between("CHECK", "CHECKEND"), r.out[-300:]
+    return r
+
+
 def recovery_cases():
     for name, setup, command, single in TRAPPED:
         yield f"recovery/{name}", lambda exe, a=(name, setup, command, single): trapped_case(exe, *a)
@@ -3413,6 +3423,7 @@ def recovery_cases():
     for name, args in SQUARE_GRAD_CONVERGES.items():
         yield (f"recovery/square_grad_converges_{name}",
                lambda exe, a=args: square_grad_converges_case(exe, *a))
+    yield "recovery/delete_facet", delete_facet_case
     for name, script in CONTEXTS.items():
         yield f"recovery/context_{name}", lambda exe, s=script: context_case(exe, s)
 
