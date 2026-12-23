@@ -218,7 +218,8 @@ void khyp_wrap(
      gk = CHOP(wrap>>GENUS2BITS);
      if (gk<g1) gk += 8;
 
-     copy(x,z[0]+1);
+     for (j=0; j<SDIM; j++)
+          z[0][j+1] = x[j];
      z[0][0] = 1.;
      for (g=gk-1,j=0; g>=g1; g--,j=1-j)
      {
