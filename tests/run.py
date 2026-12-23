@@ -3565,6 +3565,46 @@ def function_refused_case(exe, body, message):
     return Run(0, out)
 
 
+# Commands, functions and formulas that call themselves without end: definition, use.
+ENDLESS = {
+    "function": ("function real fn1(real uu) { return fn1(uu+1); }", "print fn1(1)"),
+    "procedure": ("procedure fn1(real uu) { fn1(uu+1); }", "fn1(1)"),
+    "command": ("fn1 := { print 1 }\nfn1 := { fn1 }", "fn1"),
+    "attribute": ("define vertex attribute at real function { self.at := self.at; }",
+                  "print vertex[1].at"),
+    "energy": ("function real fn1(real uu) { return fn1(uu+1); }\ndefine quantity quant energy "
+               "method vertex_scalar_integral global scalar_integrand: fn1(2)", "g"),
+}
+
+
+def endless_case(exe, define, use, args=()):
+    """Endless recursion used all memory or the system's stack, and crashed. It has to stop with
+    an error, at any prompt, and leave the surface and shallower recursion working."""
+    after = 'printf "@@ST deep{} %g\\n",down(20000)\n'
+    r = evolver(exe, FIXTURES / "trap_cube.fe",
+                "function real down(real uu) { if uu < 1 then return 0; return down(uu-1)+1; }\n"
+                + f"{define}\n{use}\n" + after.format(1) + f"{use}\nsubcommand\n{use}\n"
+                + after.format(2) + "q\n" + after.format(3), args=list(args))
+    yield "survives", r.ended, r.why()
+    yield "stops with an error", r.out.count("ERROR 7772") >= 3, r.why()
+    for i in (1, 2, 3):
+        yield (f"recursion still works, {i}", *close(r.state(f"deep{i}"), [20000.0], 0))
+    return r
+
+
+def attribute_error_case(exe):
+    """An error in the formula of an attribute left automatic recalculation off."""
+    r = evolver(exe, FIXTURES / "trap_cube.fe",
+                "define vertex attribute at real function { self.at := 1/(self.id-1); }\n"
+                "print vertex[1].at\nvertex[1].x := 5\n"
+                'printf "@@ST before %.15g\\n",total_area\nrecalc\n'
+                'printf "@@ST after %.15g\\n",total_area\n')
+    yield "survives", r.ended, r.why()
+    yield "has the error", "ERROR 1258" in r.out, r.why()
+    yield "recalculates after it", *close(r.state("before"), r.state("after"), 1e-14)
+    return r
+
+
 def function_integrals_case(exe, script, args=()):
     """Functions in a constraint and in edge and facet integrals, against the formulas written
     out."""
@@ -4217,6 +4257,9 @@ def recovery_cases():
     for name, script in FUNCTION_SCRIPTS.items():
         yield (f"recovery/derivatives_integrals_{name}",
                lambda exe, s=script: function_integrals_case(exe, s))
+    for name, a in ENDLESS.items():
+        yield f"recovery/endless_{name}", lambda exe, a=a: endless_case(exe, *a)
+    yield "recovery/attribute_error", attribute_error_case
     yield "recovery/indexed_coordinate", indexed_coordinate_case
     for name, *args in surface_cases():
         yield f"recovery/surface/{name}", lambda exe, a=args: surface_case(exe, *a)
@@ -4405,6 +4448,8 @@ def threads_cases(counts, repeats):
         yield (f"threads/plane_quadratic_{name}",
                lambda exe, f=f"plane_{name}.fe": plane_quadratic_case(exe, f, ["-p4"]))
     yield "threads/sq_torsion", lambda exe: sq_torsion_case(exe, "torsion_torus.fe", ["-p4"])
+    yield ("threads/endless_energy",
+           lambda exe: endless_case(exe, *ENDLESS["energy"], [f"-p{max(counts)}"]))
     for name, script in FUNCTION_SCRIPTS.items():
         yield (f"threads/function_{name}",
                lambda exe, s=script: function_integrals_case(exe, s, [f"-p{max(counts)}"]))

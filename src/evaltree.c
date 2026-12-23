@@ -215,8 +215,13 @@ static void debug_shell(
   char *prompt,
   int end_stepping  /* whether to turn single stepping off */
 )
-{
+{ struct thread_data *td = GET_THREAD_DATA;
+  int stack_used = (int)(td->stack_top - td->eval_stack);
+  int frame_spot = td->frame_spot;
+
   setjmp(jumpbuf[subshell_depth]);
+  td->stack_top = td->eval_stack + stack_used;  /* set properly on return from error */
+  td->frame_spot = frame_spot;
   debugging_flag = 1;
   if ( end_stepping ) single_step_debugging = 0;
   exec_commands(NULL,prompt);
@@ -235,13 +240,36 @@ static void subcommand_shell(
   struct treenode *node  /* for the stack trace */
 )
 { struct thread_data *td = GET_THREAD_DATA;
-  REAL *subshell_stack = td->stack_top;
+  /* an offset, since the stack may have been reallocated */
+  int stack_used = (int)(td->stack_top - td->eval_stack);
+  int frame_spot = td->frame_spot;
 
   setjmp(jumpbuf[subshell_depth]);
-  td->stack_top = subshell_stack;  // set stack properly on return from error
+  td->stack_top = td->eval_stack + stack_used;  // set stack properly on return from error
+  td->frame_spot = frame_spot;
   PUSH_TRACE;
   exec_commands(NULL,prompt);
 } // end subcommand_shell()
+
+/*****************************************************************
+*
+*  Function eval_attribute_formula()
+*
+*  Purpose: evaluates the formula of an attribute that has one, which
+*           stores the values as a side effect. Does not recalculate
+*           the surface for that.
+*/
+
+void eval_attribute_formula(
+  struct extra *ext,
+  element_id id
+)
+{ struct thread_data *td = GET_THREAD_DATA;
+
+  td->attr_formulas++;  /* reset by kb_error() after an error */
+  eval(&ext->code,NULL,id,NULL);
+  td->attr_formulas--;
+} // end eval_attribute_formula()
 
 /*****************************************************************
 *
@@ -393,27 +421,47 @@ REAL eval (
       case SETUP_FRAME_NODE: /* first node of any procedure */
         { int parent_frame_spot;
           int stackused = (int)(stacktop-newstack);
+          int depth = 1;
+          int entry_depth = 1;
           
+          /* find parent frame, if any. The first frame is at 1, so 0 is none. */
+          parent_frame_spot = td->frame_spot;
+          if ( (stacktop != newstack) && (parent_frame_spot > 0) )
+          { parent_frame = (struct eval_frame*)(newstack + parent_frame_spot);
+            depth = parent_frame->depth + 1;
+            entry_depth = parent_frame->entry_depth + (entry_flag ? 1 : 0);
+            if ( (depth > MAXFRAMEDEPTH) || (entry_depth >
+                ((this_thread == main_thread_id) ? MAXEVALDEPTH : MAXTHREADEVALDEPTH)) )
+            { sprintf(errmsg,
+                "Too many commands, functions or formulas within each other%s%.100s. Endless recursion?\n",
+                 ex_current.name[0] ? ", in " : "",ex_current.name);
+              if ( return_node )
+                sprintf(errmsg+strlen(errmsg),"(source file %s, line %d)\n",
+                   file_names[return_node->file_no],return_node->line_no);
+              kb_error(7772,errmsg,RECOVERABLE);
+            }
+          }
+          else parent_frame_spot = 0;
+
           /* check stack space */
           localbase = ex_current.locals;
           if ( ex_current.locals )
             localcount = ex_current.locals->totalsize;
           else localcount = 0;
           if ( stackmax  <  stackused + localcount + ex_current.stack_max + FRAME_SPACE + 20 ) 
-          { 
-            stackmax = stackused + localcount + ex_current.stack_max + FRAME_SPACE + 300;
-            newstack = (REAL*)realloc(newstack,stackmax*sizeof(REAL) );
+          { int newmax = stackused + localcount + ex_current.stack_max + FRAME_SPACE + 300;
+            REAL *bigger = (REAL*)realloc(newstack,newmax*sizeof(REAL) );
+            if ( bigger == NULL )
+              kb_error(7773,"Not enough memory for the evaluation stack.\n",RECOVERABLE);
+            newstack = bigger;
+            stackmax = newmax;
             stacktop = newstack + stackused;
             newstack[stackmax-1]  = STACKMAGIC;  /* sentinel */         
           } 
 
-          /* find parent frame, if any */
-          parent_frame_spot = td->frame_spot;
-          if ( stacktop == newstack  )
-             parent_frame = NULL;
-
-          else
-             parent_frame = (struct eval_frame*)(newstack + parent_frame_spot);
+          /* the stack may have moved */
+          parent_frame = parent_frame_spot ?
+             (struct eval_frame*)(newstack + parent_frame_spot) : NULL;
           stacktop++;
 
           /* Set up first frame at current stack position */
@@ -426,7 +474,9 @@ REAL eval (
           this_frame->self_id = self_id;
           this_frame->return_node = return_node;
           this_frame->flags = entry_flag;
-          if ( stackused == 0 )
+          this_frame->depth = depth;
+          this_frame->entry_depth = entry_depth;
+          if ( parent_frame == NULL )
             this_frame->flags |= BASE_OF_WHOLE_STACK;
           entry_flag = 0;
           if ( parent_frame ) 
@@ -2817,15 +2867,12 @@ REAL eval (
            }
          }
          if ( ext->code.start ) 
-         { int oldflag = autorecalc_flag;
-           autorecalc_flag = 0;
-
+         { 
            PROF_EVAL_END(ex_profiling);
            PUSH_TRACE;
-           eval(&ext->code,NULL,id,NULL);  /* side-effect fills in values */
+           eval_attribute_formula(ext,id);  /* fills in values */
            POP_TRACE;
            PROF_EVAL_START(ex_profiling);
-           autorecalc_flag = oldflag;
           }
          switch ( ext->type )
          { case REAL_TYPE: *++stacktop = ((REAL*)get_extra(id,n))[spot]; 
@@ -6325,7 +6372,7 @@ the_exit:
   { if ( web.counts_changed && (this_thread == main_thread_id) )
        flush_counts();
 
-    if ( recalc_flag && autorecalc_flag ) recalc();
+    if ( recalc_flag && autorecalc_flag && !td->attr_formulas ) recalc();
     else if ( update_display_flag ) update_display();
   }
   PROF_EVAL_END(ex_original);

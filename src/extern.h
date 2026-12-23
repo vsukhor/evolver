@@ -2283,6 +2283,7 @@ struct thread_data {  /* per thread data, pointed to by thread_data_key */
 #define ATTR_DEPTH_MAX 4
          struct qinfo attr_info[ATTR_DEPTH_MAX];
          int attr_depth;   /* how many are in use */
+         int attr_formulas;  /* attribute formulas being evaluated */
 
 #ifdef _MSC_VER
      __int64 stagestart[MAXTHREADSTAGES];

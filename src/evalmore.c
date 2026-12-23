@@ -2384,10 +2384,7 @@ void other_stuff(
          
           ext = EXTRAS(node->op2.eltype) + n;
           if ( ext->code.start )
-          { int oldflag = autorecalc_flag;
-            autorecalc_flag = 0;
-            eval(&ext->code,NULL,id,NULL);  /* side-effect fills in values */
-            autorecalc_flag = oldflag;
+          { eval_attribute_formula(ext,id);  /* fills in values */
           }
 
           part = (struct array *)temp_calloc(1,sizeof(struct array)+

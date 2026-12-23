@@ -291,7 +291,8 @@ The return value is given in a
 Note that the function arguments act as <a href="#local">local</a>
  variables, i.e. their scope
 is the function body, and they have stack storage so functions may be
-recursive.
+recursive.  Calls may be up to 100,000 deep;
+beyond that, endless recursion is assumed, and ERROR 7772 stops the command.
 Function prototypes may be used to declare functions before their bodies
 are defined with the same syntax, just replacing the body of the function
 with a semicolon. Prototype syntax:

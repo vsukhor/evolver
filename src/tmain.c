@@ -1154,6 +1154,7 @@ void worker_task(struct thread_data *data)
   { data->stack_top = data->eval_stack;
     data->frame_spot = 0;
     data->attr_depth = 0;
+    data->attr_formulas = 0;
     if ( thread_stages ) /* so others don't wait for this one */
       SET_THREAD_STAGE(thread_stages+data->worker_id,THREAD_FAILED_STAGE);
   }

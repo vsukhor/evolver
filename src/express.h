@@ -144,7 +144,17 @@ struct eval_frame {  /* for access to parent eval's */
    int  parent_frame_spot;             /* top-most frame location */
    struct treenode *return_node; /* for procedure return address */
    int  flags; 
+   int  depth;                   /* number of frames up to here */
+   int  entry_depth;             /* number of those that are calls of eval() */
 };
+
+/* Limits for the above, against endless recursion. Procedures and functions
+   with arguments take space only on the evaluation stack. Other commands and
+   attribute formulas call eval(), so take space on the system's stack, which
+   may be small for threads other than the main one. */
+#define MAXFRAMEDEPTH 100000
+#define MAXEVALDEPTH 800
+#define MAXTHREADEVALDEPTH 200
 
 /* flag bits */
 /* #define IN_ELEMENT_LOOP  0x0800  defined elsewhere in this file */

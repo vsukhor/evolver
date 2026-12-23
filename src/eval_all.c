@@ -1235,10 +1235,7 @@ void eval_all(
          }
 
          if ( ext->code.start ) 
-         { int oldflag = autorecalc_flag;
-           autorecalc_flag = 0;
-           eval(&ext->code,NULL,id,NULL);  /* side-effect fills in values */
-           autorecalc_flag = oldflag;
+         { eval_attribute_formula(ext,id);  /* fills in values */
           }
          switch ( ext->type )
          { case REAL_TYPE: 
