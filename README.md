@@ -43,6 +43,11 @@ limitations that remain.
 - **Conversions.** `convert_to_quantities`, and changing between the linear, quadratic and
   Lagrange models, could change or lose parts of the energy, such as edge tensions and
   lengths measured with a metric.
+- **Your own formulas** in energies and constraints. Forces or Hessians were wrong for some of
+  them, such as those with `x[1]` in place of `x`, powers like `x**2.5`, or
+  `incompleteEllipticF`.
+- **Commands on arrays and on the surface.** Array expressions such as `c += a*b` or
+  `2*(a[1]*b)` could give wrong values, and `facet_merge` could join the wrong vertices.
 - **The simplex model** had wrong forces, lost parts of the energy and crashed in several places.
 - **Motion modes.** Squared gradient mode ignored fixed volumes, `runge_kutta` was no more
   accurate than ordinary steps, and `ackerman` gave no inertia.

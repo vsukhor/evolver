@@ -11,7 +11,12 @@ were not affected.
 
 Every quantity method was checked in two ways: that its forces match the slope of its
 energy, and that a surface has the same value on a torus as in ordinary space. The faults
-found that way are fixed. No other faults are known now.
+found that way are fixed. One other fault is known:
+
+- **Functions you define with `function` have no derivatives.** In the formula of an energy
+  or constraint, forces and Hessians treat such a function as a constant. That is right if
+  its arguments do not depend on the coordinates; if they do, as in `fn1(x,y)`, the energy
+  is right but the surface moves wrongly. Write the formula out instead.
 
 ## Limitations, not bugs
 
@@ -169,14 +174,6 @@ found that way are fixed. No other faults are known now.
 | `ackerman` gave no inertia: declared before the other energies it did nothing, and declared after them nothing moved. Now forces become accelerations wherever it is declared, also with constraints, fixed volumes and `-p`, and velocities are restored if a step fails | `a3af752` |
 | `bouzidi`, which is not in the manual, was only a framework that gave 1 for every facet and no force. It is now refused with ERROR 6120 | `881044d` |
 | `runge_kutta` moved by the last of its four stages alone, so it was no more accurate than ordinary steps (0.909525 instead of 0.904837 on a test vertex). Optimizing parameters and `scale_scale` were not taken into account, and an error during a step left the scale at half. It is now of fourth order, also with constraints, boundaries, fixed volumes and `normal_motion`. **Motions with it are now different** | `35a6896` |
-
-If you used `squared_gradient on`, or `G` in `hessian_menu`, on a surface with a fixed
-volume or quantity, repeat those runs. The same goes for `approximate_curvature` with
-vertices that move along a boundary, for `full_gravity_method`, for `stability_test` on
-surfaces with fixed or constrained vertices, for `twist` on refined curves, and for
-`sq_torsion` on refined curves or on a torus. It also goes for the quadratic model with
-surfaces in two dimensions, or with strings and gravity, unless you used
-`convert_to_quantities`.
 | `set name := value`, for a new name, defined a variable called `set`. For a variable that exists, use `name := value` | `58ff982` |
 | Macros (`#define`) with names of 30 characters or more were never recognised. The first 63 characters now count | `58ff982` |
 | Only the first 100 characters of `transform_expr` were kept, so a long expression was wrong in `print`, in dumps and when it was evaluated again. The limit is now 999 | `58ff982` |
@@ -189,9 +186,24 @@ surfaces in two dimensions, or with strings and gravity, unless you used
 | The dot product of integer arrays read them as real numbers | `90c634c` |
 | An array product, sum or multiple assigned to an array with a different number of indices, or a product to one of a different size, gave part of the result or wrote past the end. These now stop with ERROR 7766 or 4530 | `90c634c` |
 | A line of more than about 200 characters, typed or piped in at the prompt, was read in pieces, so a name or number at the join was cut in two: a syntax error or a wrong value. There is no limit now | `a489ab8` |
+| The Hessian of a formula with a power other than a whole-number constant, as in `x**2.5`, `x^y` or `x^pp`, was wrong, so `hessian` converged slowly or not at all. Forces were right | `8db5e27` |
+| Forces from `incompleteEllipticF` were wrong if its second argument depended on the coordinates | `8db5e27` |
+| In the formula of an energy or constraint, `x[1]` was a component of the edge vector or facet normal for integrals over edges and facets, and never had derivatives. It is now the same as `x` | `8db5e27` |
+| Forces and Hessians of a formula that calls a function with arguments used the wrong numbers for the rest of the formula | `8db5e27` |
+| `facet_merge` could merge the wrong vertices with each other unless both facets had bodies, or a different vertex into one the facets share, which left a tangled surface | `c05f11c` |
+| Popping a vertex in the corner of three constraints took it off the first one, even if an edge there was still on it. It now comes off one that no edge is on, or stays | `c05f11c` |
 | In the simplex model, deleting several facets in one command used outdated lists of the facets at each vertex, so the lists no longer matched the surface | `047812c` |
 | In the simplex model, deleting a facet did not compare all its edges, nor all coordinates in more than three dimensions, so it could remove an edge that was not the shortest | `047812c` |
 | In the simplex model, deleting an edge treated its second end as an ordinary vertex even if it was on a boundary. Found by reading | `047812c` |
+
+If you used `squared_gradient on`, or `G` in `hessian_menu`, on a surface with a fixed
+volume or quantity, repeat those runs. The same goes for `approximate_curvature` with
+vertices that move along a boundary, for `full_gravity_method`, for `stability_test` on
+surfaces with fixed or constrained vertices, for `twist` on refined curves, and for
+`sq_torsion` on refined curves or on a torus. It also goes for the quadratic model with
+surfaces in two dimensions, or with strings and gravity, unless you used
+`convert_to_quantities`, and for energies with `incompleteEllipticF`, with `x[1]` in place of
+`x`, or with a function of the coordinates.
 
 ### Threads (`-p`)
 
@@ -249,6 +261,9 @@ All fixed in `be8e2c4`, except the last.
 | A dot product of rows of arrays, as in `a[1]*b[2]`, in the formula of an energy or constraint crashed when forces or the Hessian were calculated | `90c634c` |
 | The command history kept old commands with their end cut off, and `history` then read past the buffer. Only whole commands are kept, up to 7900 characters | `a489ab8` |
 | Deleting an edge in the simplex model overflowed a buffer if more than 100 facets met at a vertex. Found by reading | `047812c` |
+| With `star_finagling on`, deleting an edge could read past the end of its list of neighbors | `c05f11c` |
+| An answer that is no number, to a command that asks for one such as `l` or `t`, read and wrote just outside an array | `c05f11c` |
+| Popping a vertex on a constraint could overflow a buffer if more than 20 edges of one kind met there. Found by reading | `c05f11c` |
 
 ### Samples
 
