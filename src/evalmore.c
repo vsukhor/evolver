@@ -2359,6 +2359,12 @@ void other_stuff(
           id = *(element_id*)get_localp((node+node->left)->op2.localnum);
          
           ext = EXTRAS(node->op2.eltype) + n;
+          if ( ext->code.start )
+          { int oldflag = autorecalc_flag;
+            autorecalc_flag = 0;
+            eval(&ext->code,NULL,id,NULL);  /* side-effect fills in values */
+            autorecalc_flag = oldflag;
+          }
 
           part = (struct array *)temp_calloc(1,sizeof(struct array)+
                   ext->array_spec.dim*sizeof(int));
