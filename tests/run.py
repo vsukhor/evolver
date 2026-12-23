@@ -3708,10 +3708,13 @@ def surface_cases():
     yield ("wall_two_films",
            surfaces.wall_cone(feet + tops, [(1, 5), (5, 2), (3, 6), (6, 4)], floor, [1]),
            "pop vertex[7]", {"popped": 1, "euler": 2})
-    yield ("wall_two_walls", surfaces.wall_cone(
-        [(at(20), [1]), (at(-60), [1]), (at(90, .5), [2]), (at(0, .6), [])],
-        [(4, 1), (4, 2), (4, 3)], corner, [1, 2]),
-        "pop vertex[5]", {"popped": 1, "vertices": 6, "edges": 9, "facets": 4})
+    # It comes off the wall that the triple line is less perpendicular to.
+    for name, height, counts in (("low", .6, (7, 11, 5)), ("high", .8, (6, 9, 4))):
+        yield (f"wall_two_walls_{name}", surfaces.wall_cone(
+            [(at(20), [1]), (at(-60), [1]), (at(90, .5), [2]), (at(0, height), [])],
+            [(4, 1), (4, 2), (4, 3)], corner, [1, 2]),
+            "pop vertex[5]",
+            {"popped": 1, **dict(zip(("vertices", "edges", "facets"), counts))})
     # In a corner the vertex only comes off a wall that no edge is on.
     middle = (at(45, .6), [])
     walls = 'printf "@@ST walls %d %d %d\\n",' + ",".join(

@@ -4615,7 +4615,7 @@ int triple_con_pop(vertex_id v_id)
 *
 * purpose: Pop triple line coming into junction of two constraints.
 *          Moves triple line end to the constraint it is most
-*          parallel to.  Presumably triple edge got there by deletion
+*          perpendicular to, as films meet walls at right angles.  Presumably triple edge got there by deletion
 *          of a short edge, so probably wants to go on the constraint
 *          with the single edge.
 *
@@ -4628,7 +4628,6 @@ int double_con_pop(
   edge_id *con_edges  /* the edges on constraints */
 )
 {
-  (void)triple;
   conmap_t *vmap = get_v_constraint_map(v_id);
   conmap_t cons[2];
   conmap_t concounts[2];
@@ -4689,8 +4688,15 @@ int double_con_pop(
  
   /* calculate gradients */
   for ( i = 0 ; i < 2 ; i++ )
+  { REAL mag;
     eval_all(get_constraint(cons[i])->formula,get_coord(v_id),SDIM,
       &dummy,con_normal[i],v_id);
+    mag = sqrt(dot(con_normal[i],con_normal[i],SDIM));
+    if ( mag > 0.0 )
+      for ( j = 0 ; j < (unsigned int)SDIM ; j++ )
+        con_normal[i][j] /= mag;
+  }
+  get_edge_side(triple,tripvec);
 
   if (fabs(dot(tripvec,con_normal[0],SDIM)) < fabs(dot(tripvec,con_normal[1],SDIM)))
   { /* v_id goes to single-edge constraint */
