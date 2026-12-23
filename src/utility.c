@@ -588,7 +588,7 @@ void list_free(
       case TEMP_BLOCK: typename = "TEMP_BLOCK"; break;
       case PERM_BLOCK: typename = "PERM_BLOCK"; break;
       case GRAPH_BLOCK: typename = "GRAPH_BLOCK"; break;
-      default: headtypename = "corrupt";
+      default: typename = "corrupt";
     }
 #ifdef MEMSTRINGS
     sprintf(errmsg,"Internal error: Trying to free memory block of type %s from %s list.\nAllocated from %s:%d\n",
