@@ -74,9 +74,10 @@ void Begin_geomview(
   else base_name++;  /* skip '/' */
 
   /* using named pipe */
-  if ( outname ) strcpy(pipename,outname);
+  /* outname may be a long shell command; popen() below uses it in full */
+  if ( outname ) strncpy(pipename,outname,sizeof(pipename)-1);
   else 
-  { sprintf(pipename,"/tmp/%s.XXXXXX",base_name); 
+  { sprintf(pipename,"/tmp/%.80s.XXXXXX",base_name); 
 #ifdef LINUX
     /* gcc complains about mktemp, so we use mkstemp */
     mkstemp(pipename); /* actually creates file */
@@ -468,7 +469,7 @@ void geomview_end()
   setting_backcull = 0; /* so read_pick() knows */
   /* if ( gdim < 4 ) */
   { /* command format wrapper */
-    strncpy(geom_name,base_name,sizeof(geom_name));
+    strncpy(geom_name,base_name,sizeof(geom_name)-1);
     fprintf(pfd,"(geometry %s ",geom_name); 
     if ( transforms_flag && (transform_count>1) && !transform_colors_flag )
       fprintf(pfd," { INST \nunit { = \n");
