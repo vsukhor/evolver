@@ -409,7 +409,7 @@ void edge_average(
   if ( attr & FIXED ) goto dotail;
   if (  mode != RAWEST )
   { if ( attr & BOUNDARY )
-     { if ( !get_eattr(e_id) & BOUNDARY ) goto dotail;
+     { if ( !(get_eattr(e_id) & BOUNDARY) ) goto dotail;
         if ( get_boundary(headv) != get_edge_boundary(e_id) )
           goto dotail;
      }
@@ -446,7 +446,7 @@ dotail:
   if ( attr & FIXED ) return;
   if (  mode != RAWEST )
   { if ( attr & BOUNDARY )
-     { if ( !get_eattr(e_id) & BOUNDARY ) return;
+     { if ( !(get_eattr(e_id) & BOUNDARY) ) return;
         if ( get_boundary(tailv) != get_edge_boundary(e_id) )
           return;
      }

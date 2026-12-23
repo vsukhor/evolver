@@ -179,7 +179,6 @@ void set_facet_body(
        /* and content integrands on edges */
        for ( i = 0 ; i < FACET_EDGES ; i++, fe = get_next_edge(fe))
        { e_id = get_fe_edge(fe);
-         if ( !get_eattr(e_id) & BDRY_CONTENT ) continue;
          map = get_e_constraint_map(e_id);
          for ( k = 1 ; k <= map[0] ; k++ )
          { struct constraint *con = get_constraint(map[k]);
