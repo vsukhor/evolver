@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Short check that an evolver executable works: python3 tests/smoke.py bin/evolver
 
-Unlike run.py, this needs no compiler and also runs on Windows and macOS. It does not open
+Unlike run.py, this needs no compiler and also runs on Windows. It does not open
 the graphics window.
 """
 import os, re, subprocess, sys

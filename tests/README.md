@@ -15,8 +15,8 @@ modified.
 | `threads` | With `-p1,2,4,8` against the serial result: every sample in `fe/`, and a selection of quantity methods. Also the injected errors of `recovery`, raised inside worker threads |
 | `tsan` | A selection of samples and models with `-p4` under ThreadSanitizer, looking for data races |
 
-`smoke.py` is a short check of a finished executable, which also runs on Windows and macOS:
-`python3 tests/smoke.py bin/evolver`. GitHub Actions runs it on all three systems, and the
+`smoke.py` is a short check of a finished executable, which also runs on Windows:
+`python3 tests/smoke.py bin/evolver`. GitHub Actions runs it on both systems, and the
 suites above on Linux; see `.github/workflows/ci.yml`.
 
 To test other code, use `--src DIR` (another C source tree with the same file

@@ -1,7 +1,7 @@
 # Surface Evolver 2.70a, patched
 
 [![CI](https://github.com/vsukhor/evolver/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/vsukhor/evolver/actions/workflows/ci.yml)
-[![Systems: Linux, macOS, Windows](https://img.shields.io/badge/systems-Linux%20%7C%20macOS%20%7C%20Windows-blue)](#compilers-and-systems-checked)
+[![Systems: Linux, Windows](https://img.shields.io/badge/systems-Linux%20%7C%20Windows-blue)](#compilers-and-systems-checked)
 [![gcc 11 to 16](https://img.shields.io/badge/gcc-11%20to%2016-blue)](#compilers-and-systems-checked)
 [![clang 22](https://img.shields.io/badge/clang-22-blue)](#compilers-and-systems-checked)
 [![Visual C++](https://img.shields.io/badge/Visual%20C%2B%2B-CI%20build-blue)](#compilers-and-systems-checked)
@@ -78,7 +78,7 @@ for this reason.
 
 ### Building and testing
 
-- A CMake build for Linux, macOS and Windows is included in addition to the original makefile.
+- A CMake build for Linux and Windows is included in addition to the original makefile.
 - Regression tests in [tests/](tests/README.md), also run with memory and thread checkers.
 
 ### Compilers and systems checked
@@ -88,7 +88,6 @@ for this reason.
 | Linux (Ubuntu), x64 | gcc 11, 12, 13, 14, 15 and 16 | compiles without warnings |
 | Linux (Ubuntu), x64 | the system's gcc | full tests, by GitHub Actions |
 | Linux, x64 | clang 22 | compiles without warnings; not run |
-| macOS, arm64 | Apple clang | build and short check, by GitHub Actions |
 | Windows, x64 | Visual C++ | build and short check, by GitHub Actions |
 
 "Without warnings" means with `-Wall -Wextra -pedantic`. The gcc and clang versions were checked by
@@ -104,7 +103,6 @@ You need CMake 3.21 or later and:
 
 - **Linux:** gcc, and the development files of OpenGL, GLU and GLUT (on Ubuntu, `freeglut3-dev`,
   `libgl-dev` and `libglu1-mesa-dev`).
-- **macOS:** the Xcode command line tools. OpenGL and GLUT come with the system.
 - **Windows:** Visual C++, and freeglut from [vcpkg](https://vcpkg.io)
   (`vcpkg install freeglut:x64-windows`). Give the first command below
   `-DCMAKE_TOOLCHAIN_FILE=` with the path of `scripts/buildsystems/vcpkg.cmake` in vcpkg.
