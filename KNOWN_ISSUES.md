@@ -11,16 +11,7 @@ were not affected.
 
 Every quantity method was checked in two ways: that its forces match the slope of its
 energy, and that a surface has the same value on a torus as in ordinary space. The faults
-found that way are fixed.
-
-- **A command line of more than about 200 characters is read in pieces**, and a name or number
-  at the join is cut in two. This gives a syntax error or, for a number, possibly a wrong
-  value. Break long commands over several lines.
-- **`simplex_delete_facet` looks at only some edges of the facet** (`simplex.c`), because its
-  inner loop counts up the variable of the outer loop. Found by reading; not reproduced.
-- **On Linux, the painter algorithm can ask for too much memory** for a surface too big for a
-  quarter of the free memory (`painter.c`): it takes the number of bytes as the number of
-  facets. Found by reading; not reproduced.
+found that way are fixed. No other faults are known now.
 
 ## Limitations, not bugs
 
@@ -192,6 +183,10 @@ surfaces in two dimensions, or with strings and gravity, unless you used
 | Choosing Metis ordering for `hessian` installed the MKL solver, in versions built with Metis | `58ff982` |
 | Assigning to an attribute that holds an element or a pointer also ran the assignment for the types after it. Found by reading | `58ff982` |
 | Three messages about an edge left out the first digit of its number | `58ff982` |
+| A line of more than about 200 characters, typed or piped in at the prompt, was read in pieces, so a name or number at the join was cut in two: a syntax error or a wrong value. There is no limit now | `a489ab8` |
+| In the simplex model, deleting several facets in one command used outdated lists of the facets at each vertex, so the lists no longer matched the surface | `047812c` |
+| In the simplex model, deleting a facet did not compare all its edges, nor all coordinates in more than three dimensions, so it could remove an edge that was not the shortest | `047812c` |
+| In the simplex model, deleting an edge treated its second end as an ordinary vertex even if it was on a boundary. Found by reading | `047812c` |
 
 ### Threads (`-p`)
 
@@ -244,6 +239,10 @@ All fixed in `be8e2c4`, except the last.
 | Assigning a value that is not a plain number to all of an array attribute, with `set`, used an unset variable. Found by reading | `58ff982` |
 | The bounding box of a surface in more than three dimensions was drawn with unset corners. Found by reading | `58ff982` |
 | Many names that filled their buffer lacked an end. Found from compiler warnings | `58ff982` |
+| On Linux, the painter algorithm (as in `postscript`) took the bytes it may use for a very large surface as the number of facets, and so asked for far too much memory | `d1f3493` |
+| Drawing such a surface in several sweeps, which the wrong limit had hidden, crashed or lost facets. It also gave up with ERROR 5532 if too many facets lay at one depth; it now uses more memory instead | `d1f3493` |
+| The command history kept old commands with their end cut off, and `history` then read past the buffer. Only whole commands are kept, up to 7900 characters | `a489ab8` |
+| Deleting an edge in the simplex model overflowed a buffer if more than 100 facets met at a vertex. Found by reading | `047812c` |
 
 ### Samples
 
