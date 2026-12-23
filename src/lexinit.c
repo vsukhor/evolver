@@ -785,6 +785,7 @@ void initialize()  /* initialize from data file */
                 kb_error(1067,"Need new identifier. \n",DATAFILE_ERROR);
 
              strncpy(name,yytext,ATTR_NAME_SIZE);
+             name[ATTR_NAME_SIZE] = 0;
              tok = yylex();
              if ( tok == DATATYPE_TOK )
              { attr_type = yylval.datatype;
@@ -820,17 +821,27 @@ void initialize()  /* initialize from data file */
              }
              anum = add_attribute(e_type,name,attr_type,dim,sizes,DUMP_ATTR,NULL,MPI_NO_PROPAGATE);
              if ( (tok == FUNCTION_TOK) && (dim == 0) )
-             { /* have calculable attribute */
-               struct extra *ext = EXTRAS(e_type) + anum;
-               esize = exparse(SDIM,&(ext->code),USERCOPY);
-               sprintf(ext->code.name,"attribute '%.40s' formula",name);
-               tok = yylex();
-               if ( esize <= 0 )
+             { /* have calculable attribute; its code is commands, so have
+                  the command parser read it, as for FUNCTION_TOK below */
+               struct extra *ext;
+               char header[ATTR_NAME_SIZE+100];
+               sprintf(header,"define %s attribute %s %s function _anti_line_no_",
+                   typenames[e_type],name,datatype_name[attr_type]);
+               datafile_flag = 0;
+               function_kludge_flag = 1;
+               command(header,NO_HISTORY);
+               function_kludge_flag = 0;
+               datafile_flag = 1;
+               verb_flag = 0;
+               ext = EXTRAS(e_type) + anum;
+               if ( ext->code.start )
+                 sprintf(ext->code.name,"attribute '%.40s' formula",name);
+               else
                { sprintf(errmsg,
                  "Bad function definition for attribute %s.\n",name);
                  kb_error(2099,errmsg,DATAFILE_ERROR);
                }
-               ext->flags |= FUNCTION_ATTR;
+               tok = yylex();
              }
             
             } /* end DEFINE */

@@ -3121,6 +3121,62 @@ def binary_printf_case(exe, order):
     return r
 
 
+LONG_ATTRIBUTE = "a" * 63  # the greatest length that is kept
+ATTRIBUTE_FORMULAS = f"""define vertex attribute vv2 real function {{ self.vv2 := self.x+2*self.y }}
+define facet attribute minz real function
+    {{self.minz := min(self.vertex,z);}}
+define edge attribute idsum integer function {{
+  local ids;
+  ids := 0;
+  foreach self.vertex vv do ids += vv.id;
+  self.idsum := ids
+}}
+define vertex attribute {LONG_ATTRIBUTE} real function {{ self.{LONG_ATTRIBUTE} := self.z }}
+parameter after = 3
+"""
+
+
+def attribute_formula_case(exe, where):
+    """Attributes with a formula were refused in datafiles, and "print" of one attribute gave
+    the stored value without using the formula."""
+    text = (SAMPLES / "cube.fe").read_text()
+    sums = [3, 1, 7, 21, 7]  # over 14 vertices, since the faces get one in the middle
+    show = ('printf "@@ST {} %g %g %g %g %g\\n",vertex[3].vv2,facet[5].minz,edge[3].idsum,'
+            f"sum(vertex,vv2),sum(vertex,{LONG_ATTRIBUTE})\n").format
+    with tempfile.TemporaryDirectory(prefix="evmodel_") as tmp:
+        model, dumped = Path(tmp) / "formula.fe", Path(tmp) / "dumped.fe"
+        model.write_text(ATTRIBUTE_FORMULAS + text if where == "datafile" else
+                         "parameter after = 3\n" + text)
+        script = "" if where == "datafile" else ATTRIBUTE_FORMULAS.rpartition("parameter")[0]
+        r = evolver(exe, model, script + mark("PRINT") + "print vertex[3].vv2\n" + mark("PRINTED")
+                    + 'printf "@@ST after %g\\n",after\n' + show("first")
+                    + f'dump "{dumped}"\n')
+        yield "survives", r.ended, r.why()
+        yield "accepted", "ERROR" not in r.out, r.out[-300:]
+        shown = re.findall(r"[-\d.]+", r.between("PRINT", "PRINTED"))
+        yield "print", shown[:1] == ["3"], f"{shown}"
+        yield "rest_read", *close(r.state("after"), [3], 0)
+        yield "values", *close(r.state("first"), sums, 1e-12)
+        if dumped.exists():
+            again = evolver(exe, dumped, show("again"))
+            yield "reloaded", *close(again.state("again"), sums, 1e-12)
+        else:
+            yield "reloaded", False, "no dump"
+    return r
+
+
+def attribute_bad_formula_case(exe):
+    """A formula with an error must be refused, not crash or be ignored."""
+    with tempfile.TemporaryDirectory(prefix="evmodel_") as tmp:
+        model = Path(tmp) / "bad.fe"
+        model.write_text("define vertex attribute vv2 real function { self.vv2 := := }\n"
+                         + (SAMPLES / "cube.fe").read_text())
+        r = evolver(exe, model, "")
+    yield "survives", r.rc is not None and r.rc >= 0, r.why()
+    yield "refused", "ERROR 3988" in r.out or "ERROR 2099" in r.out, r.out[-300:]
+    return r
+
+
 def recovery_cases():
     for name, setup, command, single in TRAPPED:
         yield f"recovery/{name}", lambda exe, a=(name, setup, command, single): trapped_case(exe, *a)
@@ -3475,6 +3531,10 @@ def recovery_cases():
         yield f"recovery/facet_crosscut_{name}", lambda exe, a=setup: facet_crosscut_case(exe, a)
     for order in ("big", "little"):
         yield f"recovery/binary_printf_{order}", lambda exe, a=order: binary_printf_case(exe, a)
+    for where in ("datafile", "command"):
+        yield (f"recovery/attribute_formula_{where}",
+               lambda exe, a=where: attribute_formula_case(exe, a))
+    yield "recovery/attribute_bad_formula", attribute_bad_formula_case
     for name, script in CONTEXTS.items():
         yield f"recovery/context_{name}", lambda exe, s=script: context_case(exe, s)
 
