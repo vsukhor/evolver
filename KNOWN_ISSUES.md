@@ -304,6 +304,7 @@ All fixed in `318cb46`, except the last.
 | For `gap_energy`, the manual used only one end of the edge. It now has the formula that is used | `9ee56d2` |
 | The manual said that `relaxed_elastic1` and `relaxed_elastic2` are eigenvalues. They are the energies of the facets stressed in one direction and in both | `9ee56d2` |
 | For `simplex_vector_integral`, the manual did not say that the integrand is averaged over the vertices in more than two dimensions, and said that there is no Hessian | `9ee56d2` |
+| For `simplex_k_vector_integral`, the manual said that there is a Hessian. There is one only in the Lagrange model; otherwise `hessian` stops with ERROR 1554 | `f34d197` |
 
 ### Building
 
