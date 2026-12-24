@@ -1114,7 +1114,8 @@ the map from the current surface to the next.  This is according to
 a scheme of Konrad Polthier and Ulrich Pinkall <a href="biblio.htm#refPP">[PP]</a>.  
 At minimum Dirichlet
 integral, the area is minimized also.  Works only on area with fixed
-boundary; no volume constraints or anything else.  Seems to converge
+boundary; no volume constraints or anything else.  Works only on
+soapfilm surfaces in the linear model; elsewhere it is refused.  Seems to converge
 very slowly near minimum, so not a substitute for other iteration
 methods.  But if you have just a simple soap film far, far from
 the minimum, then this method can make a big first step.
@@ -3111,7 +3112,8 @@ Uses a positive definite approximation to the area Hessian
 to do one Newton iteration, following a scheme due to
 Renka and Neuberger <a href="biblio.htm#refRN">[RN]</a>. 
 Works only on area with fixed
-boundary; no volume constraints or anything else.  Seems to converge
+boundary; no volume constraints or anything else.  Works only on
+soapfilm surfaces in the linear model; elsewhere it is refused.  Seems to converge
 very slowly near minimum, so not a substitute for other iteration
 methods.  But if you have just a simple soap film far, far from
 the minimum, then this method can make a big first step.

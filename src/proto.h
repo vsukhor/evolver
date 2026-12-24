@@ -52,7 +52,7 @@ int  get_name_datatype(int,struct locallist_t *);
 char * get_name_name(int,struct locallist_t *);
 struct array *get_name_arrayptr(int,REAL*,struct locallist_t *);
 int  check_array_dims_same(int ,int, int, int);
-void one_sided_volume_adjust(vertex_id);
+int one_sided_volume_adjust(vertex_id);
 int one_sided_lagrange_adjust(vertex_id);
 int mat_approx_solve(REAL**,int,REAL*);
 REAL vertex_total_vol_grad(vertex_id,REAL*);

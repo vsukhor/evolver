@@ -3635,7 +3635,7 @@ void more_other_stuff(
           { convert_to_quantities();
             recalc();
           }
-         flip_toggle(&dirichlet_flag,node->op1.toggle_state,"Sobolev area mode");
+         flip_toggle(&sobolev_flag,node->op1.toggle_state,"Sobolev area mode");
          dirichlet_flag = 0;
          break;
 

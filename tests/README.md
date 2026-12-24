@@ -78,6 +78,17 @@ patterns for check names and, if the check only fails sometimes, `"intermittent"
   `methods.py`), for a flat square film and a straight string with fixed ends. The quadratic
   model and Lagrange order 2 must give exactly the eigenvalues of P2 finite elements on the
   same mesh; order 3 must lie above those of the smooth problem and closer to them.
+- **Hessian tools beyond `hessian`.** A straight string of 8 edges with `linear_metric` has
+  eigenvalues in closed form (`string_eigenvalues`): `ritz`, `lanczos`, `eigenprobe` and the
+  eigenvalue choices of `hessian_menu` are checked against them, and the menu's dump files
+  must give the Hessian, the metric, and factors that multiply back to the shifted matrix.
+  Plain `lanczos` does no reorthogonalization, so only its value nearest the probe is checked.
+  `saddle` gets a string whose flat state is a saddle point. With optimizing parameters, the
+  energy is quadratic and the fixed quantity linear, so one `hessian` step must land on the
+  minimum, worked out in the test. `dirichlet`, `sobolev` and the two area modes must lower the
+  area of a bumpy film toward its minimum, and be refused outside the linear soapfilm model.
+  A bubble on one-sided constraints must keep its volume, and `h_inverse_metric` must move a
+  closed string by the discrete surface-diffusion formula, keeping its area.
 - **Little memory.** `free_memory_stub.c` replaces `sysinfo()` in the test builds. A case sets
   `EVTEST_FREERAM` to a number of bytes to make Evolver believe that no more is free.
 - **One worker.** `one_worker_matches_serial` uses `-p1`, where races are impossible, so

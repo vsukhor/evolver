@@ -1153,6 +1153,30 @@ int one_sided_lagrange_adjust(vertex_id v_id)
  
 /*******************************************************************
 *
+* function: solve_vol_restore()
+*
+* purpose: find the volume restoration coefficients vol_restore from
+*          vol_deficit and the current constraint gradients.
+*/
+
+static void solve_vol_restore(void)
+{
+  if ( sparse_constraints_flag )
+  { if ( LS.A == NULL ) calc_leftside(); 
+    if ( ysmp_flag == MKL_FACTORING )
+      mkl_solve(&LS,vol_deficit,vol_restore,MKL_POS_DEF);
+    else
+      ysmp_solve(&LS,vol_deficit,vol_restore,MKL_POS_DEF);
+    free_system(&LS);
+  }
+  else
+  { if ( rleftside == NULL ) calc_leftside();
+    LD_solve(rleftside,vol_deficit,vol_restore,fixcount);
+  }
+} /* end solve_vol_restore() */
+
+/*******************************************************************
+*
 * function: volume_restore()
 *
 * purpose: adjust surface to global constraints.
@@ -1198,18 +1222,31 @@ void volume_restore (
   }
 
   /* solve for volume restoration coefficients */
-  if ( sparse_constraints_flag )
-  { if ( LS.A == NULL ) calc_leftside(); 
-    if ( ysmp_flag == MKL_FACTORING )
-      mkl_solve(&LS,vol_deficit,vol_restore,MKL_POS_DEF);
-    else
-      ysmp_solve(&LS,vol_deficit,vol_restore,MKL_POS_DEF);
-    free_system(&LS);
+  solve_vol_restore();
+
+#ifndef MPI_EVOLVER
+  /* Vertices the restoring motion pulls off one-sided constraints are
+     loosened first, and the coefficients found again from their changed
+     gradients; moving them with coefficients found while they were held
+     overshoots the targets. */
+  if ( one_sided_present )
+  { int loosened;
+    do
+    { vertex_id v_id;
+      loosened = 0;
+      FOR_ALL_VERTICES(v_id)
+        if ( get_vattr(v_id) & CONSTRAINT )
+          loosened += one_sided_volume_adjust(v_id);
+      if ( loosened )
+      { if ( !sparse_constraints_flag && rleftside )
+        { free_matrix(rleftside);
+          rleftside = NULL;
+        }
+        solve_vol_restore();
+      }
+    } while ( loosened );
   }
-  else
-  { if ( rleftside == NULL ) calc_leftside();
-    LD_solve(rleftside,vol_deficit,vol_restore,fixcount);
-  }
+#endif
   
   /* subtract multiples of volume gradients from force */
   /* and combine multiples of gradients for restoring motion */
@@ -1271,8 +1308,10 @@ void local_volume_restore(
     int ord = loc_ordinal(v_id);
     ATTR attr = get_vattr(v_id);
 
+#ifdef MPI_EVOLVER
 	  if ( (attr & CONSTRAINT) && one_sided_present )
       one_sided_volume_adjust(v_id);
+#endif
 
     x = get_coord(v_id);
     if ( attr & BOUNDARY )
@@ -1319,9 +1358,11 @@ void local_volume_restore(
 * purpose: to see if volume correction velocity at a vertex
 *          will detach it from one-sided constraints.  If so,
 *          raw volume adjust velocities are re-projected.
+*
+* return value: number of constraints the vertex was loosened from.
 */
 
-void one_sided_volume_adjust(vertex_id v_id)
+int one_sided_volume_adjust(vertex_id v_id)
 {
     REAL raw_velocity[MAXCOORD];
     volgrad *vgptr;
@@ -1358,7 +1399,7 @@ void one_sided_volume_adjust(vertex_id v_id)
      }
     
      if ( one_sided_count == 0 ) 
-       return; /* nothing to do here */
+       return 0; /* nothing to do here */
 
     /* form volume adjust net velocity */
     for ( i = 0 ; i < SDIM ; i++ )
@@ -1408,7 +1449,7 @@ void one_sided_volume_adjust(vertex_id v_id)
           vgptr->velocity[j] = vgptr->raw_velocity[j] - perp[j]; 
        }
      }
-
+  return loosened;
 } // end one_sided_volume_adjust()
 
 /*******************************************************************

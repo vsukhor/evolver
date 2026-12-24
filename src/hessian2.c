@@ -193,6 +193,10 @@ REAL dirichlet(
 
   if ( fixed_constraint_flag ) 
      kb_error(2081,"Cannot do dirichlet with constraints.\n",RECOVERABLE);
+  /* It moves only the vertices of plane triangles */
+  if ( web.representation != SOAPFILM || web.modeltype != LINEAR )
+     kb_error(6128,"Dirichlet needs a soapfilm surface in the linear model.\n",
+        RECOVERABLE);
   hmode = SINGLE_DEGREE; /* same hessian for each coordinate */
   hessian_init(&S,NULL);
   rs = dmatrix(0,SDIM-1,0,S.A_rows); /* right side for each coord */
@@ -261,7 +265,6 @@ REAL dirichlet(
   sp_hash_end(&S,S.A_rows,S.total_rows,A_OFF);
 
   /* solve system */
-  memset((char*)&S,0,sizeof(struct linsys));
   (*sp_AIJ_setup_func)(S.A_rows,&S);
   (*sp_constraint_setup_func)
             (web.skel[BODY].max_ord+1 + gen_quant_count,&S);
@@ -375,6 +378,10 @@ REAL sobolev(
 
   if ( fixed_constraint_flag ) 
      kb_error(2082,"Cannot do sobolev with constraints.\n",RECOVERABLE);
+  /* It moves only the vertices of plane triangles */
+  if ( web.representation != SOAPFILM || web.modeltype != LINEAR )
+     kb_error(6129,"Sobolev needs a soapfilm surface in the linear model.\n",
+        RECOVERABLE);
 
 kb_error(2083,"Sobolev not working properly.\n",WARNING);
 

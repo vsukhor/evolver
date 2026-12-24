@@ -3698,6 +3698,542 @@ def linear_metric_case(exe, shape, model):
     return r
 
 
+# Hessian tools beyond plain hessian: eigenvalue commands, saddle, optimizing parameters,
+# dirichlet and sobolev, and one-sided constraints with fixed volume.
+
+def string_eigenvalues(mix, n=8):
+    """Eigenvalues of the straight string of n edges with hessian_normal and linear_metric:
+    the Hessian is tridiag(-1,2,-1)/h and the metric mixes the lumped and the consistent mass
+    matrix, so the eigenvectors are sin(k pi x) and the eigenvalues have a closed form."""
+    h = 1 / n
+    out = []
+    for k in range(1, n):
+        c = math.cos(k * math.pi * h)
+        out.append(2 * (1 - c) / h / (h * ((1 - mix) + mix * (2 + c) / 3)))
+    return out
+
+
+def eigen_numbers(text):
+    """Numbers from lines '  1.   value' (ritz) or '1   value' (lanczos)."""
+    return [float(v) for v in re.findall(r"^\s*\d+\.?\s+(-?\d+\.\d+(?:e[-+]?\d+)?)\s*$", text, re.M)]
+
+
+def eigen_counts(text):
+    return [tuple(int(v) for v in m) for m in re.findall(r"Eigencounts:\s+(\d+) <,\s+(\d+) ==,\s+(\d+) >", text)]
+
+
+def eigen_commands_case(exe, mix):
+    """ritz, lanczos, eigenprobe and saddle on the straight string, against the closed form."""
+    want = string_eigenvalues(mix)
+    script = (f"hessian_normal on\nlinear_metric on\nlinear_metric_mix := {mix}\n"
+              + mark("ritz") + f"ritz(0,{len(want)})\n" + mark("ritz100") + "ritz(100,2)\n"
+              + mark("lanczos") + "lanczos 100\n" + mark("lanczos4") + "lanczos(100,4)\n"
+              + mark("probe") + "eigenprobe 50\n" + mark("iterate") + "eigenprobe(50,20)\n"
+              + mark("saddle") + "saddle\n" + mark("done"))
+    r = written_model(exe, quantity_methods.line("", 8), script)
+    yield "survives", r.ended, r.why()
+    err = re.search(r"ERROR:? \d+.*", r.out)
+    yield "no error", not err, err.group(0) if err else ""
+
+    def agree(got, wanted, tol=1e-9):
+        return (len(got) == len(wanted)
+                and all(abs(g - w) <= tol * max(1, abs(w)) for g, w in zip(got, wanted)))
+
+    got = eigen_numbers(r.between("ritz", "ritz100"))
+    yield "ritz, all", agree(got, want), f"{got}, want {want}"
+    near = sorted(sorted(want, key=lambda v: abs(v - 100))[:2])
+    got = sorted(eigen_numbers(r.between("ritz100", "lanczos")))
+    yield "ritz near 100", agree(got, near, 1e-8), f"{got}, want {near}"
+    # lanczos does no reorthogonalization, so with the Krylov space as large as the whole
+    # space ghost values come in (at mix 1, -59.5); the one nearest the probe stays exact.
+    nearest = min(want, key=lambda v: abs(v - 100))
+    for label, last in (("lanczos", "lanczos4"), ("lanczos(100,4)", "probe")):
+        got = eigen_numbers(r.between(label.partition("(")[0] if label == "lanczos" else "lanczos4", last))
+        tol = 1e-9 if label == "lanczos" else 1e-2  # four Lanczos steps only approximate it
+        yield (f"{label}, nearest 100", bool(got) and abs(got[0] - nearest) <= tol * nearest,
+               f"{got[:1]}, want {nearest}")
+    below = sum(v < 50 for v in want)
+    counts = eigen_counts(r.between("probe", "iterate"))
+    yield "eigenprobe counts", counts == [(below, 0, len(want) - below)], f"{counts}"
+    last = re.findall(r"ev =\s+(\S+)", r.between("iterate", "saddle"))
+    nearest = min(want, key=lambda v: abs(v - 50))
+    yield ("inverse iteration", bool(last) and abs(float(last[-1]) - nearest) <= 1e-8 * nearest,
+           f"{last[-1:] }, want {nearest}")
+    m = re.search(r"Lowest eigenvalue (\S+)\. Not a saddle point", r.between("saddle", "done"))
+    yield ("saddle refuses a minimum", bool(m) and abs(float(m.group(1)) - want[0]) <= 1e-8 * want[0],
+           m.group(0) if m else "no message")
+    return r
+
+
+def hessian_menu_eigen_case(exe):
+    """The eigenvalue choices of hessian_menu on the straight string, and its dump files:
+    the Hessian, the metric, and the factors of the last shifted matrix, H - 100 M."""
+    want = string_eigenvalues(0.5)
+    with tempfile.TemporaryDirectory(prefix="evdump_") as d:
+        menu = ("1\nE\nF\n300\n0\nP\n50\n100\n\nV\n50\n30\nZ\n100\n2\nX\n1\nL\nR\n"
+                f"D\n{d}/h\nK\n{d}/k.m\nhh\n8\n{d}/w.txt\n0\n")
+        r = written_model(exe, quantity_methods.line("", 8),
+                          "hessian_normal on\nlinear_metric on\nhessian_menu\n" + menu)
+        files = {p.name: p.read_text() for p in Path(d).iterdir()}
+    yield "survives", r.ended, r.why()
+    low = [float(v) for v in re.findall(r"Lowest eigenvalue (\S+)", r.out)]
+    yield ("E and F give the lowest", len(low) == 2 and all(abs(v - want[0]) <= 1e-8 * want[0] for v in low),
+           f"{low}, want {want[0]}")
+    counts = eigen_counts(r.out)
+    yield "P counts", counts[:2] == [(2, 0, 5), (3, 0, 4)], f"{counts[:2]}"
+    ev = re.findall(r"ev =\s+(\S+)", r.out)
+    yield "V converges", bool(ev) and abs(float(ev[-1]) - want[1]) <= 1e-8 * want[1], f"{ev[-1:]}, want {want[1]}"
+    z = sorted(eigen_numbers(r.out.partition("Number of eigenvalues: ")[2].partition("Iterations")[0]))
+    yield ("Z near 100", len(z) == 2 and all(abs(a - b) <= 1e-8 * b for a, b in zip(z, [want[2], want[3]])),
+           f"{z}, want {[want[2], want[3]]}")
+    lanczos = re.findall(r"(?:^|: )\d+\s+(\d+\.\d+)$", r.out, re.M)
+    got = sorted(float(v) for v in lanczos)
+    yield ("L and R give all", len(got) == 14 and all(abs(a - b) <= 1e-9 * b for a, b in
+                                                      zip(got, sorted(want + want))), f"{got}")
+
+    def entries(name):
+        return [(int(i) - 1, int(j) - 1, float(v)) for i, j, v in
+                (l.split() for l in files.get(name, "").splitlines() if l.strip())]
+
+    n, h = 7, 1 / 8
+    H = [[0.0] * n for _ in range(n)]
+    M = [[0.0] * n for _ in range(n)]
+    for i, j, v in entries("h_H.dat"):
+        H[i][j] = H[j][i] = v
+    for i, j, v in entries("h_M.dat"):
+        M[i][j] = M[j][i] = v
+    yield ("dumped Hessian", all(abs(H[i][j] - (2 / h if i == j else -1 / h if abs(i - j) == 1 else 0))
+                                 < 1e-12 for i in range(n) for j in range(n)), f"{H[0][:3]}")
+    yield ("dumped metric", all(abs(M[i][j] - (5 * h / 6 if i == j else h / 12 if abs(i - j) == 1 else 0))
+                                < 1e-12 for i in range(n) for j in range(n)), f"{M[0][:3]}")
+    L = [[0.0] * n for _ in range(n)]
+    for i, j, v in entries("h_L.dat"):
+        L[j][i] = v  # the file holds the transpose
+    D = [[0.0] * n for _ in range(n)]
+    for i, j, v in entries("h_D.dat"):
+        D[i][j] = v
+    P = [int(v) - 1 for v in files.get("h_P.dat", "").split()]
+    if len(P) == n:
+        LD = [[sum(L[i][k] * D[k][j] for k in range(n)) for j in range(n)] for i in range(n)]
+        worst = max(abs(sum(LD[i][k] * L[j][k] for k in range(n))
+                        - (H[P[i]][P[j]] - 100 * M[P[i]][P[j]])) for i in range(n) for j in range(n))
+    else:
+        worst = float("inf")
+    yield "dumped factors give H - 100 M", worst < 1e-10, f"largest difference {worst:.3g}"
+    sol = [float(v) for v in files.get("h_solution.dat", "").split()]
+    shape = [math.sin(3 * math.pi * (k + 1) * h) for k in range(n)]
+    ratio = [s / w for s, w in zip(sol, shape) if abs(w) > 0.1]
+    yield ("picked Ritz vector is sin(3 pi x)", len(sol) == n and max(ratio) - min(ratio) < 1e-8,
+           f"{sol}")
+    math_text = files.get("k.m", "")
+    pairs = re.findall(r"\{(\d+),(\d+)\}->(-?[\d.]+)", math_text.partition("hhM")[0])
+    yield ("Mathematica dump", sorted((int(i) - 1, int(j) - 1, float(v)) for i, j, v in pairs)
+           == sorted(entries("h_H.dat")), f"{len(pairs)} Hessian entries")
+    head = files.get("w.txt", "").splitlines()[:6]
+    yield ("write_hessian", head[:3] == ["2 space dimension", "7 rows", "13 entries"]
+           and head[5:6] == ["0 constraints"], f"{head}")
+    return r
+
+
+def hessian_menu_chebychev_case(exe):
+    """Choices C and B print Rayleigh quotients, which must lie within the Hessian's spectrum."""
+    n = 8
+    spectrum = [2 * n * (1 - math.cos(k * math.pi / n)) for k in range(1, n)]
+    r = written_model(exe, quantity_methods.line("", n),
+                      "hessian_normal on\nhessian_menu\n1\nC\n100\n0\nB\n0\n")
+    yield "survives", r.ended, r.why()
+    q = [float(v) for v in re.findall(r"rayleigh\s+(\S+)", r.out)]
+    yield ("Rayleigh quotients", len(q) >= 2 and all(spectrum[0] - 1e-8 <= v <= spectrum[-1] + 1e-8 for v in q),
+           f"{len(q)} quotients from {min(q, default=0):.6g} to {max(q, default=0):.6g}, "
+           f"spectrum {spectrum[0]:.6g} to {spectrum[-1]:.6g}")
+    return r
+
+
+SADDLE_STRING = ("quantity pull energy method vertex_scalar_integral global\n"
+                 "scalar_integrand: -20*y^2+2000*y^4\n")
+
+
+def saddle_energy(amplitude, n=8):
+    """Energy of the string of SADDLE_STRING with y = amplitude*sin(pi x)."""
+    h = 1 / n
+    y = [amplitude * math.sin(math.pi * k * h) for k in range(n + 1)]
+    return (sum(math.hypot(h, y[k + 1] - y[k]) for k in range(n))
+            + sum(-20 * v * v + 2000 * v ** 4 for v in y))
+
+
+def saddle_case(exe, metric, cap):
+    """saddle on a straight string with a pull -20 y^2 + 2000 y^4 at each vertex: flat, it is a
+    critical point whose lowest mode is sin(pi x), with eigenvalue 16 (1 - cos(pi/8)) - 40, or
+    that over the mass 5.92388/48 with linear_metric. saddle must move along that mode, to where
+    its parabola through the energies at steps 0, 1 and 2 (or the cap) puts the minimum."""
+    n, h = 8, 1 / 8
+    c = math.cos(math.pi * h)
+    low = 2 * n * (1 - c) - 40
+    if metric:
+        low /= h * (5 + c) / 6
+    show = "foreach vertex vv do printf \"@@Y %.17g %.17g\\n\",vv.x,vv.y\n" + energy("E")
+    r = written_model(exe, quantity_methods.line(SADDLE_STRING, n),
+                      ("linear_metric on\n" if metric else "") + mark("go")
+                      + (f"saddle {cap}\n" if cap else "saddle\n") + show)
+    yield "survives", r.ended, r.why()
+    m = re.search(r"Lowest eigenvalue (\S+)\n", r.out)
+    yield ("lowest eigenvalue", bool(m) and abs(float(m.group(1)) - low) <= 1e-9 * abs(low),
+           f"{m.group(1) if m else None}, want {low}")
+    pts = [(float(a), float(b)) for a, b in re.findall(r"@@Y (\S+) (\S+)", r.out)]
+    amp = [y / math.sin(math.pi * x) for x, y in pts if 0.01 < x < 0.99]
+    # lowest_eigenpair converges the eigenvalue far better than the eigenvector
+    yield ("moves along sin(pi x)", len(amp) == n - 1 and max(amp) - min(amp) <= 1e-3 * abs(amp[0]),
+           f"amplitudes {min(amp, default=0):.9g} to {max(amp, default=0):.9g}")
+    if not amp:
+        return r
+    a = abs(sum(amp) / len(amp))
+    step = re.search(r"stepsize (\S+)", r.out)
+    if cap:
+        yield "capped step", step is not None and float(step.group(1)) == cap, step.group(0) if step else ""
+        unit = a / cap
+    else:
+        unit = a / abs(float(step.group(1))) if step else 0
+        e0, e1, e2 = saddle_energy(0), saddle_energy(unit), saddle_energy(2 * unit)
+        best = (e0 - e2 + 4 * (e1 - e0)) / 2 / (e0 * -1 + e1 * 2 + e2 * -1)
+        yield ("parabola step", abs(best * unit - a) <= 1e-3 * a, f"amplitude {a}, parabola {best * unit}")
+    ys = [0.0] + [y for x, y in pts if 0.01 < x < 0.99] + [0.0]
+    want = (sum(math.hypot(h, ys[k + 1] - ys[k]) for k in range(n))
+            + sum(-20 * v * v + 2000 * v ** 4 for v in ys))
+    e = r.state("E")
+    yield ("energy", e is not None and abs(e[0] - want) <= 1e-9 and e[0] < 1, f"{e}, want {want}")
+    return r
+
+
+OPTPARAM_ONE = """string
+space_dimension 2
+optimizing_parameter shift = 0.3
+quantity q1 energy method vertex_scalar_integral global
+scalar_integrand: 3*(x-shift)^2 + 2*(y-0.5*shift)^2 + 0.7*(x-shift)*(y-0.2) + 5*(shift-1)^2
+vertices
+1 0.2 0.1
+2 0.6 -0.4
+3 1.1 0.3
+edges
+1 1 2 tension 0
+2 2 3 tension 0
+"""
+
+OPTPARAM_TWO = OPTPARAM_ONE.replace(
+    "optimizing_parameter shift = 0.3\n",
+    "optimizing_parameter shift = 0.3\noptimizing_parameter lift = 0.1\n").replace(
+    "5*(shift-1)^2\n",
+    "5*(shift-1)^2 + 4*(lift+0.3)^2 + 1.5*shift*lift + (y-lift)^2\n"
+    "quantity sx fixed = 2.4 method vertex_scalar_integral global\n"
+    "scalar_integrand: x + 0.5*y + 0.3*shift - 0.2*lift\n")
+
+
+def quadratic_minimum(energy_fn, start, constraint=None):
+    """Minimum of a quadratic energy, with at most one linear constraint, by one Newton step
+    from derivatives by central differences, which are exact for quadratics."""
+    n, e = len(start), 1e-3
+
+    def shifted(z, i, d):
+        z = list(z)
+        z[i] += d
+        return z
+
+    def second(i, j):
+        return sum(sa * sb * energy_fn(shifted(shifted(start, i, sa * e), j, sb * e))
+                   for sa in (1, -1) for sb in (1, -1)) / (4 * e * e)
+
+    rows = [[second(i, j) for j in range(n)] for i in range(n)]
+    rhs = [-(energy_fn(shifted(start, i, e)) - energy_fn(shifted(start, i, -e))) / (2 * e) for i in range(n)]
+    if constraint:
+        grad = [(constraint(shifted(start, i, e)) - constraint(shifted(start, i, -e))) / (2 * e) for i in range(n)]
+        rows = [rows[i] + [grad[i]] for i in range(n)] + [grad + [0.0]]
+        rhs = rhs + [-constraint(start)]
+    m = len(rhs)
+    a = [rows[i] + [rhs[i]] for i in range(m)]
+    for col in range(m):
+        piv = max(range(col, m), key=lambda k: abs(a[k][col]))
+        a[col], a[piv] = a[piv], a[col]
+        for k in range(m):
+            if k != col:
+                f = a[k][col] / a[col][col]
+                a[k] = [x - f * y for x, y in zip(a[k], a[col])]
+    step = [a[i][m] / a[i][i] for i in range(m)]
+    return [start[i] + step[i] for i in range(n)]
+
+
+def optparam_energy(z, two):
+    s, t = z[6], (z[7] if two else 0)
+    total = 0.0
+    for k in range(3):
+        x, y = z[2 * k], z[2 * k + 1]
+        total += 3 * (x - s) ** 2 + 2 * (y - 0.5 * s) ** 2 + 0.7 * (x - s) * (y - 0.2) + 5 * (s - 1) ** 2
+        if two:
+            total += 4 * (t + 0.3) ** 2 + 1.5 * s * t + (y - t) ** 2
+    return total
+
+
+def optparam_hessian_case(exe, two, how):
+    """With optimizing parameters, the Hessian gets their rows by finite differences in
+    optparamhess. The energy is quadratic in coordinates and parameters, and the fixed quantity
+    linear, so one full Newton step must land on the minimum. hessian_normal is off, since
+    moving vertices only along normals is a restricted step."""
+    start = [0.2, 0.1, 0.6, -0.4, 1.1, 0.3, 0.3] + ([0.1] if two else [])
+    if two:
+        want = quadratic_minimum(lambda z: optparam_energy(z, True), start,
+                                 lambda z: sum(z[2 * k] + 0.5 * z[2 * k + 1] + 0.3 * z[6] - 0.2 * z[7]
+                                               for k in range(3)) - 2.4)
+    else:
+        want = quadratic_minimum(lambda z: optparam_energy(z, False), start)
+    moves = {"hessian": "hessian\n", "menu": "hessian_menu\n1\n2\n3\n4\n1\n0\n",
+             "seek": "hessian_menu\n1\n2\n3\nS\n0\n"}[how]
+    pre = "g 1\n" if two else ""  # pressures for the fixed quantity
+    params = "shift,lift" if two else "shift,0"
+    show = (f'printf "@@ST P %.17g %.17g %.17g\\n",{params},total_energy\n'
+            "foreach vertex vv do printf \"@@V %.17g %.17g\\n\",vv.x,vv.y\n")
+    r = written_model(exe, OPTPARAM_TWO if two else OPTPARAM_ONE,
+                      "hessian_normal off\n" + pre + moves + (moves if two else "") + show)
+    yield "survives", r.ended, r.why()
+    err = re.search(r"ERROR:? \d+.*", r.out)
+    yield "no error", not err, err.group(0) if err else ""
+    p = r.state("P")
+    wanted = [want[6], want[7] if two else 0, optparam_energy(want, two)]
+    yield "parameters and energy", p is not None and close(p, wanted, 1e-8)[0], f"{p}, want {wanted}"
+    pts = [float(v) for pair in re.findall(r"@@V (\S+) (\S+)", r.out) for v in pair]
+    yield "vertices", close(pts, want[:6], 1e-8)[0], f"{pts}, want {want[:6]}"
+    return r
+
+
+def optparam_restore_case(exe):
+    """hessian_menu choice 7 must put back the coordinates and the parameter after a move."""
+    show = 'printf "@@ST P %.17g %.17g\\n",shift,total_energy\n'
+    r = written_model(exe, OPTPARAM_ONE, "hessian_normal off\nrecalc\n" + show.replace(" P ", " A ")
+                      + "hessian_menu\n1\n2\n3\n4\n1\n7\n0\nrecalc\n" + show)
+    yield "survives", r.ended, r.why()
+    a, p = r.state("A"), r.state("P")
+    yield "restored", a is not None and close(p, a, 1e-14)[0], f"{p}, before {a}"
+    return r
+
+
+BUMPY = "set vertex z 0.2*sin(pi*x)*sin(2*pi*y)+0.3*sin(3*pi*x)*sin(pi*y)*x where not fixed\nrecalc\n"
+SHEET_MINIMUM = 1.000845  # about the area the 6 x 6 sheet approaches, by dirichlet, sobolev and g
+
+
+def area_steps_case(exe, command, steps, first=None, final=None, mode=None):
+    """dirichlet, sobolev, their seeks, and hessian in dirichlet_mode or sobolev_mode, on a bumpy
+    sheet with its rim fixed. The area must never rise, and must approach the minimum. The modes
+    run with hessian_normal off: moving only along normals, this sheet stalls near 1.064."""
+    show = 'printf "@@A %.15g\\n",total_area\n'
+    script = (BUMPY + show + (f"{mode} on\nhessian_normal off\n" if mode else "")
+              + (command + "\n" + show) * steps
+              + ('printf "@@ST M %d %d\\n",dirichlet_mode,sobolev_mode\n'))
+    r = written_model(exe, quantity_methods.sheet("", 6), script)
+    yield "survives", r.ended, r.why()
+    err = re.search(r"ERROR:? \d+.*", r.out)
+    yield "no error", not err, err.group(0) if err else ""
+    areas = [float(v) for v in re.findall(r"@@A (\S+)", r.out)]
+    yield ("area never rises", len(areas) == steps + 1
+           and all(b <= a + 1e-12 for a, b in zip(areas, areas[1:])), f"{areas}")
+    if first is not None and len(areas) > 1:
+        yield "first step", areas[1] <= first, f"{areas[1]}, want at most {first}"
+    if final is not None and areas:
+        yield "approaches the minimum", areas[-1] - SHEET_MINIMUM <= final, \
+            f"{areas[-1]}, minimum about {SHEET_MINIMUM}"
+    if mode:
+        want = [1, 0] if mode == "dirichlet_mode" else [0, 1]
+        yield "mode on", r.state("M") == want, f"{r.state('M')}"
+    return r
+
+
+def area_refused_case(exe, model, command, code):
+    """dirichlet and sobolev move only the vertices of plane triangles; elsewhere they must
+    refuse, and leave the surface alone."""
+    show = 'printf "@@ST A %.15g\\n",total_area\n'
+    if model == "string":
+        text, pre = quantity_methods.line("", 4), "set vertex y 0.1*sin(pi*x) where not fixed\nrecalc\n"
+    else:
+        text, pre = quantity_methods.sheet("", 4), quantity_methods.FIX_RIM + model + "\n"
+    r = written_model(exe, text, pre + show.replace(" A ", " B ") + command + "\n" + show)
+    yield "survives", r.ended, r.why()
+    yield f"ERROR {code}", f"ERROR {code}" in r.out, ""
+    yield "unchanged", r.state("A") == r.state("B"), f"{r.state('A')}, before {r.state('B')}"
+    return r
+
+
+def area_mode_toggle_case(exe):
+    """dirichlet_mode and sobolev_mode exclude each other; sobolev_mode on used to switch
+    dirichlet_mode instead, so it never came on."""
+    show = 'printf "@@ST {} %d %d\\n",dirichlet_mode,sobolev_mode\n'
+    r = written_model(exe, quantity_methods.sheet("", 2),
+                      "sobolev_mode on\n" + show.format("S") + "dirichlet_mode on\n" + show.format("D")
+                      + "sobolev_mode on\n" + show.format("S2") + "sobolev_mode off\n" + show.format("O"))
+    yield "survives", r.ended, r.why()
+    got = [r.state(k) for k in ("S", "D", "S2", "O")]
+    yield "toggles", got == [[0, 1], [1, 0], [0, 1], [0, 0]], f"{got}"
+    return r
+
+
+def one_sided_bubble(ceiling):
+    """A unit cube body of volume 1 whose bottom face lies on z >= 0, and with a ceiling its
+    top face under z <= ceiling. Faces and edges carry the constraints so that refined vertices
+    inherit them."""
+    top = ceiling or 1
+    on2 = " constraint 2" if ceiling else ""
+    text = "constraint 1 nonnegative\nformula: z = 0\n"
+    if ceiling:
+        text += f"constraint 2 nonpositive\nformula: z = {ceiling}\n"
+    text += "vertices\n" + "".join(f"{k + 1} {x} {y} 0 constraint 1\n"
+                                   for k, (x, y) in enumerate(((0, 0), (1, 0), (1, 1), (0, 1))))
+    text += "".join(f"{k + 5} {x} {y} {top}{on2}\n" for k, (x, y) in enumerate(((0, 0), (1, 0), (1, 1), (0, 1))))
+    text += "edges\n" + "".join(f"{k} {k} {k % 4 + 1} constraint 1\n" for k in range(1, 5))
+    text += "".join(f"{k} {k} {(k - 4) % 4 + 5}{on2}\n" for k in range(5, 9))
+    text += "".join(f"{k + 8} {k} {k + 4}\n" for k in range(1, 5))
+    text += ("faces\n1 1 10 -5 -9\n2 2 11 -6 -10\n3 3 12 -7 -11\n4 4 9 -8 -12\n"
+             f"5 5 6 7 8{on2}\n6 -4 -3 -2 -1 constraint 1\nbodies\n1 1 2 3 4 5 6 volume 1\n")
+    return text
+
+
+def one_sided_case(exe, ceiling):
+    """One-sided constraints with a fixed volume. On the floor alone the bubble lifts off and
+    rounds into a sphere. Squeezed between plates 0.7 apart it presses on both; the volume
+    restoration used to move vertices pulled off a plate with coefficients found while they
+    were held, so it overshot, and the volume swung between 1 and 0.94 for good."""
+    show = ('printf "@@ST R %.15g %.15g %.15g %.15g\\n",total_area,body[1].volume,'
+            'min(vertex,z),max(vertex,z)\n')
+    script = "g 20\nr\ng 50\nr\ng 100\n" + mark("refined") + "g 20\n" + show
+    r = written_model(exe, one_sided_bubble(ceiling), script, timeout=300)
+    yield "survives", r.ended, r.why()
+    late = r.between("refined")
+    yield "volume converges", "WARNING 1055" not in late, \
+        (re.search(r"WARNING 1055.*", late) or [""])[0]
+    s = r.state("R")
+    if s is None:
+        yield "state", False, "not printed"
+        return r
+    area, volume, low, high = s
+    yield "volume", abs(volume - 1) <= 1e-4, f"{volume}"
+    yield "within the plates", low >= -1e-9 and high <= (ceiling or 2) + 1e-9, f"z from {low} to {high}"
+    sphere = 4 * math.pi * (3 / 4 / math.pi) ** (2 / 3)
+    if ceiling:
+        # The plates hold it, so above the sphere, but below the cube pressed flat on both
+        # plates by two-sided constraints, which gives 5.5597.
+        yield "area", sphere < area < 5.5597, f"{area}"
+    else:
+        yield "area near the sphere", abs(area - sphere) <= 0.02, f"{area}, sphere {sphere}"
+        yield "lifted off", low > 0, f"lowest z {low}"
+    return r
+
+
+def closed_string(ax, ay, n=40):
+    """A closed string of n vertices on the ellipse with semi-axes ax and ay."""
+    pts = [(ax * math.cos(2 * math.pi * k / n), ay * math.sin(2 * math.pi * k / n)) for k in range(n)]
+    return pts, ("string\nspace_dimension 2\nvertices\n"
+                 + "".join(f"{k + 1} {x:.17g} {y:.17g}\n" for k, (x, y) in enumerate(pts))
+                 + "edges\n" + "".join(f"{k + 1} {k + 1} {(k + 1) % n + 1}\n" for k in range(n)))
+
+
+def surface_diffusion_velocity(pts):
+    """The motion h_inverse_metric gives a closed string: minus the discrete Laplacian of the
+    curvature along the unit normal, with curvature -force.normal/star and star half the two
+    edges' lengths."""
+    n = len(pts)
+    def unit_normal(k):
+        p, s = pts[k - 1], pts[(k + 1) % n]
+        m = math.hypot(s[1] - p[1], s[0] - p[0])
+        return (s[1] - p[1]) / m, (p[0] - s[0]) / m
+    curv, star = [], []
+    for k in range(n):
+        p, q, s = pts[k - 1], pts[k], pts[(k + 1) % n]
+        l1, l2 = math.dist(s, q), math.dist(p, q)
+        force = [-((q[i] - s[i]) / l1 + (q[i] - p[i]) / l2) for i in range(2)]
+        nn = unit_normal(k)
+        star.append((l1 + l2) / 2)
+        curv.append(-(force[0] * nn[0] + force[1] * nn[1]) / star[-1])
+    out = []
+    for k in range(n):
+        lap = ((curv[(k + 1) % n] - curv[k]) / math.dist(pts[(k + 1) % n], pts[k])
+               + (curv[k - 1] - curv[k]) / math.dist(pts[k - 1], pts[k])) / star[k]
+        nn = unit_normal(k)
+        out.append((lap * nn[0], lap * nn[1]))
+    return out
+
+
+def string_points(text, n):
+    q = {int(i): (float(a), float(b)) for i, a, b in re.findall(r"@@P (\d+) (\S+) (\S+)", text)}
+    return [q[k + 1] for k in range(n)] if len(q) == n else None
+
+
+def polygon_area(pts):
+    n = len(pts)
+    return sum(pts[i][0] * pts[(i + 1) % n][1] - pts[(i + 1) % n][0] * pts[i][1] for i in range(n)) / 2
+
+
+H_INVERSE_SHOW = 'printf "@@L %.17g\\n",total_length\nforeach vertex vv do printf "@@P %d %.17g %.17g\\n",id,x,y\n'
+
+
+def h_inverse_metric_step_case(exe):
+    """h_inverse_metric replaces the force by the Laplacian of the curvature, for motion by
+    surface diffusion. One tiny step of a closed string must move each vertex by the documented
+    discrete formula."""
+    pts, text = closed_string(1.5, 0.7)
+    dt = 1e-7
+    r = written_model(exe, text, f"h_inverse_metric on\nm {dt}\ng 1\n" + H_INVERSE_SHOW)
+    yield "survives", r.ended, r.why()
+    after = string_points(r.out, len(pts))
+    if after is None:
+        yield "coordinates", False, "not printed"
+        return r
+    got = [((a[0] - p[0]) / dt, (a[1] - p[1]) / dt) for a, p in zip(after, pts)]
+    want = surface_diffusion_velocity(pts)
+    top = max(math.hypot(*w) for w in want)
+    worst = max(math.hypot(g[0] - w[0], g[1] - w[1]) for g, w in zip(got, want))
+    yield "velocities", worst <= 1e-6 * top, f"largest difference {worst / top:.3g} of the fastest"
+    return r
+
+
+def h_inverse_metric_flow_case(exe, ax, ay):
+    """Surface diffusion of a closed string, in steps small enough to be stable (below about
+    the edge length to the fourth over 16): the length must fall, the enclosed area stay, and
+    an ellipse round out. A circle must not move."""
+    pts, text = closed_string(ax, ay)
+    script = "h_inverse_metric on\nm 2e-6\n" + (mark("S") + H_INVERSE_SHOW + "g 500\n") * 6 + mark("S") + H_INVERSE_SHOW
+    r = written_model(exe, text, script, timeout=300)
+    yield "survives", r.ended, r.why()
+    lengths, areas, spreads = [], [], []
+    for part in r.out.split("@@S\n")[1:]:
+        p = string_points(part, len(pts))
+        if p is None:
+            continue
+        lengths.append(float(re.search(r"@@L (\S+)", part).group(1)))
+        areas.append(polygon_area(p))
+        rad = [math.hypot(*v) for v in p]
+        spreads.append(max(rad) - min(rad))
+    yield "all printed", len(lengths) == 7, f"{len(lengths)} states"
+    if len(lengths) < 2:
+        return r
+    a0 = polygon_area(pts)
+    yield "area kept", max(abs(a - a0) for a in areas) <= 2e-4 * a0, f"{areas}"
+    if ax == ay:
+        yield "circle stays", max(spreads) < 1e-12 and max(lengths) - min(lengths) < 1e-12, \
+            f"lengths {lengths[0]} to {lengths[-1]}, radius spread {max(spreads):.3g}"
+    else:
+        yield "length falls", all(b < a for a, b in zip(lengths, lengths[1:])), f"{lengths}"
+        yield "rounds out", all(b < a for a, b in zip(spreads, spreads[1:])), f"{spreads}"
+    return r
+
+
+def h_inverse_metric_surface_case(exe):
+    """Surface diffusion of the lumpy ball in the soapfilm model: in small steps the area
+    must fall at every stage."""
+    show = 'printf "@@A %.15g\\n",total_area\n'
+    r = written_model(exe, quantity_methods.ball(""), "r\nh_inverse_metric on\nm 1e-5\n" + show + ("g 100\n" + show) * 4,
+                      timeout=300)
+    yield "survives", r.ended, r.why()
+    err = re.search(r"ERROR:? \d+.*", r.out)
+    yield "no error", not err, err.group(0) if err else ""
+    areas = [float(v) for v in re.findall(r"@@A (\S+)", r.out)]
+    yield "area falls", len(areas) == 5 and all(b < a for a, b in zip(areas, areas[1:])), f"{areas}"
+    return r
+
+
 def function_formula_case(exe):
     """A formula with a call of a user function left the arguments on the stack when forces were
     calculated, so the rest of the formula went wrong."""
@@ -4671,6 +5207,38 @@ def recovery_cases():
         for model in quantity_methods.EIGEN_MODELS:
             yield (f"recovery/linear_metric_{shape}_{model}",
                    lambda exe, a=(shape, model): linear_metric_case(exe, *a))
+    for mix in (0, 0.5, 1):
+        yield f"recovery/eigen_commands_mix{mix}", lambda exe, m=mix: eigen_commands_case(exe, m)
+    yield "recovery/hessian_menu_eigen", hessian_menu_eigen_case
+    yield "recovery/hessian_menu_chebychev", hessian_menu_chebychev_case
+    for name, a in (("plain", (False, None)), ("metric", (True, None)), ("capped", (False, 0.01))):
+        yield f"recovery/saddle_{name}", lambda exe, a=a: saddle_case(exe, *a)
+    for two in (False, True):
+        for how in ("hessian", "menu", "seek"):
+            yield (f"recovery/optparam_{'two' if two else 'one'}_{how}",
+                   lambda exe, a=(two, how): optparam_hessian_case(exe, *a))
+    yield "recovery/optparam_restore", optparam_restore_case
+    for name, a in (("dirichlet", ("dirichlet", 3, 1.0008459621108, 2e-6)),
+                    ("dirichlet_seek", ("dirichlet_seek", 3, 1.0047, 5e-6)),
+                    ("sobolev", ("sobolev", 40, 1.196, 2e-3)),
+                    ("sobolev_seek", ("sobolev_seek", 40, 1.119, 1e-4))):
+        yield f"recovery/area_{name}", lambda exe, a=a: area_steps_case(exe, *a)
+    # In dirichlet_mode, hessian must take the dirichlet command's step: 1.00084596211072.
+    for mode, first in (("dirichlet_mode", 1.0008459621108), ("sobolev_mode", 1.0025)):
+        yield (f"recovery/area_hessian_{mode}",
+               lambda exe, a=(mode, first): area_steps_case(exe, "hessian", 3, a[1], 2e-6, a[0]))
+    yield "recovery/area_mode_toggle", area_mode_toggle_case
+    for model in ("string", "quadratic", "lagrange 2"):
+        for command, code in (("dirichlet", 6128), ("sobolev", 6129), ("dirichlet_seek", 6128),
+                              ("sobolev_seek", 6129)):
+            yield (f"recovery/area_refused_{model.replace(' ', '')}_{command}",
+                   lambda exe, a=(model, command, code): area_refused_case(exe, *a))
+    for name, ceiling in (("floor", None), ("squeezed", 0.7)):
+        yield f"recovery/one_sided_{name}", lambda exe, c=ceiling: one_sided_case(exe, c)
+    yield "recovery/h_inverse_metric_step", h_inverse_metric_step_case
+    for name, axes in (("ellipse", (1.5, 0.7)), ("circle", (1, 1))):
+        yield f"recovery/h_inverse_metric_{name}", lambda exe, a=axes: h_inverse_metric_flow_case(exe, *a)
+    yield "recovery/h_inverse_metric_surface", h_inverse_metric_surface_case
     for name, script in (("gradient", "m 0.01\ng 3\n"), ("hessian", "hessian\n")):
         yield (f"recovery/derivatives_boundary_parameter_{name}",
                lambda exe, s=script: boundary_parameter_case(exe, s))
