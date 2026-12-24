@@ -238,6 +238,9 @@ faults are known.
 | `sobolev_mode on` switched `dirichlet_mode` instead, so Sobolev mode never came on | `ce7aa9b` |
 | `dirichlet` and `sobolev` in the quadratic and Lagrange models moved only the corner vertices and raised the area; in the string model they did nothing. Now refused with ERRORs 6128 and 6129 | `ce7aa9b` |
 | A body with fixed volume on one-sided constraints (`nonnegative`, `nonpositive`) never held its volume once the correction pulled vertices off a constraint: it overshot, and pressed between two plates the volume swung between 1 and 0.94 | `ce7aa9b` |
+| `print` of a procedure, and `dump`, wrote some commands in a form that does not read back: `body-metis`, `long_jiggle`, `zoom` without a space between its arguments, `showq` as `simplex_to_fe`, `close_show` as `showq`, `no_hessian_normal` as `hessian_normal`, and a quantity's `modulus` and `volconst` under wrong names | `5fc6809` |
+| `print` of a procedure, and `dump`, stopped with an Internal error at `unset … density`, `bare`, `noncontent`, `no_display`, `hit_partner` or `bodies`, `help` with a keyword, set or unset of `triple_point`, `tetra_point` or `axial_point`, or a quantity's `.tolerance` | `5fc6809` |
+| Constants in procedures were dumped with 15 digits, so `4*pi` changed in its last digit on reload. They are now written with the fewest digits, 15 to 17, that read back exactly | `5fc6809` |
 
 If you used `squared_gradient on`, or `G` in `hessian_menu`, on a surface with a fixed
 volume or quantity, repeat those runs. The same goes for `approximate_curvature` with
@@ -280,6 +283,8 @@ All fixed in `318cb46`, except the last.
 | Commands, functions, procedures or attribute formulas that call themselves without end used up all memory or the system's stack, and crashed. They now stop with ERROR 7772 | `b863dc3` |
 | `O` or `o` on two films meeting along a wall line: endless refining and retrying overran a list in `two_split` (stack overflow) | `31c262c` |
 | Popping a string vertex on a wall whose edges belong to no facet | `31c262c` |
+| `print` or `dump` of a procedure containing `zoom` or `whereami` looped until memory ran out | `5fc6809` |
+| `print` or `dump` of a procedure holding a not-yet-run `procedure` or `function` definition with arguments | `5fc6809` |
 
 ### Memory errors
 
