@@ -30,7 +30,7 @@ executable; `recovery` and `threads` only).
 - `FIXED`: a listed failure that now passes. Exit status 1 until you remove its entry,
   so that it cannot come back unnoticed.
 
-`known_issues.json` is empty now. An entry has an `id`, a `summary`, a list `match` of
+`known_issues.json` lists the open faults of `KNOWN_ISSUES.md`. An entry has an `id`, a `summary`, a list `match` of
 patterns for check names and, if the check only fails sometimes, `"intermittent": true`.
 
 ## How the awkward parts work
@@ -52,6 +52,13 @@ patterns for check names and, if the check only fails sometimes, `"intermittent"
   fixed elements) and the compiled functions `usr1` and `usr2`. Compound quantities, a formula
   in the values of method instances, are checked in the same way, and an energy with the
   boundary parameter `p1` against the same energy written with coordinates.
+- **Quantity methods.** `methods.py` has small surfaces (a curved sheet with a fixed rim, a
+  closed lumpy ball, curves in space and in the plane, a curve on a convex constraint) and the
+  methods to try on each. For every method, the forces must be the slope of the energy along a
+  direction, and the change of the forces along the step of `hessian` must be minus the
+  gradient, since the Hessian times that step is. Both use only Evolver's own numbers, so no
+  formula is needed for the method. A method without a Hessian must make `hessian` stop with
+  an error.
 - **Little memory.** `free_memory_stub.c` replaces `sysinfo()` in the test builds. A case sets
   `EVTEST_FREERAM` to a number of bytes to make Evolver believe that no more is free.
 - **One worker.** `one_worker_matches_serial` uses `-p1`, where races are impossible, so
@@ -63,4 +70,5 @@ Add a line to `TRAPPED` (a command that moves vertices) or `CONTEXTS` (an error 
 other setting) in `run.py`. `TRAPPED` lines also run with threads. To compare another
 quantity method with and without threads, add it to `METHODS`. A formula to differentiate goes
 in `FORMULAS` in `formulas.py`, away from any jump or kink; a command that changes the surface
-goes in `surface_cases()` in `run.py`.
+goes in `surface_cases()` in `run.py`. A quantity method goes in `CASES` in `methods.py`, with
+the surface to use and any attributes it needs.

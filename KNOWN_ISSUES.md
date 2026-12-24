@@ -11,7 +11,17 @@ were not affected.
 
 Every quantity method was checked in two ways: that its forces match the slope of its
 energy, and that a surface has the same value on a torus as in ordinary space. The faults
-found that way are fixed. No other faults are known.
+found that way are fixed. Later the Hessians were checked as well, against the change of the
+forces (`method_*` cases in `tests/run.py`). These faults remain; `tests/known_issues.json`
+lists their tests:
+
+- **Wrong Hessians** of `hooke3_energy`, `circle_willmore`, `SVK_elastic`, `neo_hookean` and
+  `sq_gaussian_curv_cyl`. Their energies and forces are right, so `g` works, but `hessian` and
+  `hessian_seek` take wrong steps, and eigenvalues are wrong.
+- **`conf_edge`**: with `square_curvature` and `conf_edge on`, the forces are not the slope of
+  the energy; on a test surface they were 2.6% off.
+- **`sqcurve2_string` and `sq_mean_curv_cyl` are for curves in the plane**, but are accepted
+  for a curve in space, where their forces do not match their energy.
 
 ## Limitations, not bugs
 

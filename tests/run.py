@@ -6,6 +6,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 import formulas, surfaces
+import methods as quantity_methods
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -3606,6 +3607,52 @@ def boundary_parameter_case(exe, script):
     return with_p1
 
 
+def quantity_method_case(exe, name):
+    """A quantity method's forces against the slope of its energy along a direction, and its
+    Hessian against the change of its forces along the step that hessian takes: that change is
+    the Hessian times the step, which must be minus the gradient. Methods without a Hessian must
+    stop hessian with an error."""
+    surface, head, setup, method = quantity_methods.CASES[name]
+    make, dim = quantity_methods.SURFACES[surface]
+    direction = quantity_methods.DIRECTIONS.get(surface, quantity_methods.DIRECTION)
+    h = eps = quantity_methods.STEPS.get(surface, 1e-6)
+    r = written_model(exe, make(head), quantity_methods.script(setup, dim, direction, h, eps))
+    yield "survives", r.ended, r.why()
+    before, _, rest = r.out.partition("@@HESSIAN")
+    during = rest.partition("@@STEPPED")[0]
+    err = re.search(r"ERROR:? \d+.*", before)
+    yield "loads and evaluates", not err, err.group(0) if err else ""
+
+    def rows(tag):
+        return {int(m.group(1)): [float(v.strip("()")) for v in m.group(2).split()]
+                for m in re.finditer(rf"@@{tag} (\d+) (.*)", r.out)}
+    start, along = rows("F0"), rows("D")
+    ends = [re.search(rf"@@{tag} (\S+)", r.out) for tag in ("EP", "EM")]
+    if not start or not all(ends):
+        yield "forces", False, "no forces or energies"
+        return r
+    slope = (float(ends[0].group(1).strip("()")) - float(ends[1].group(1).strip("()"))) / (2 * h)
+    work = -sum(f * d for v in start for f, d in zip(start[v], along[v]))
+    yield ("forces", abs(slope - work) <= 1e-6 * max(abs(slope), abs(work), 1e-12),
+           f"slope of the energy {slope:.10g}, from the forces {work:.10g}")
+
+    err = re.search(r"ERROR:? \d+.*", during)
+    if method in quantity_methods.NO_HESSIAN:
+        yield "Hessian refused", bool(err), "hessian did not stop"
+        return r
+    if err:
+        yield "Hessian", False, err.group(0)
+        return r
+    plus, minus = rows("FP"), rows("FM")
+    scale = max(abs(f) for v in start for f in start[v]) or 1
+    worst = max((abs(-(p - m) / (2 * eps) - f) for v in start
+                 for p, m, f in zip(plus.get(v, [math.nan] * dim), minus.get(v, [math.nan] * dim),
+                                    start[v])), default=math.nan)
+    yield ("Hessian", worst <= 1e-5 * scale,
+           f"Hessian times step differs from the gradient by {worst / scale:.2g} of the largest force")
+    return r
+
+
 def function_formula_case(exe):
     """A formula with a call of a user function left the arguments on the stack when forces were
     calculated, so the rest of the formula went wrong."""
@@ -4354,6 +4401,8 @@ def recovery_cases():
     for group in (*formulas.FORMULAS, *formulas.COMMAND_GROUPS):
         yield f"recovery/derivatives_{group}", lambda exe, g=group: derivatives_case(exe, g)
     yield "recovery/derivatives_function", function_formula_case
+    for name in quantity_methods.CASES:
+        yield f"recovery/method_{name}", lambda exe, n=name: quantity_method_case(exe, n)
     for name, script in (("gradient", "m 0.01\ng 3\n"), ("hessian", "hessian\n")):
         yield (f"recovery/derivatives_boundary_parameter_{name}",
                lambda exe, s=script: boundary_parameter_case(exe, s))
