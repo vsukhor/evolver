@@ -229,6 +229,7 @@ faults are known.
 | Popping films in the Lagrange model gave wrong body volumes, one negative, and in `lagrange 3` "Internal error: Trying to free invalid element". It is now refused with ERROR 2855 | `31c262c` |
 | `mean_curvature_integral` could give rim edges, on one facet, ±π times half their length instead of 0, so the energy was wrong and jumped with the slightest move. It depended on rounding: builds that fuse multiply-adds, such as with `-march=native`, were affected | `b0bf608` |
 | Refining with `bezier_basis on` in a torus moved vertices by a period, so the area grew about tenfold (3.35 to 37.1 on `twointor.fe`) | `219597c` |
+| `pop_quad_to_quad` on a quadrilateral split into many facets could stop halfway (ERROR 2820) and leave a broken surface, which `C` rejected. It now checks first and stops with the old quadrilateral collapsed (WARNING 6127). It and `pop_tri_to_edge` also freed edges that `delete_edge` had refused to delete | `7d9deb8` |
 
 If you used `squared_gradient on`, or `G` in `hessian_menu`, on a surface with a fixed
 volume or quantity, repeat those runs. The same goes for `approximate_curvature` with
