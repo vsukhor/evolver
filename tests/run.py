@@ -4065,17 +4065,20 @@ def surface_cases():
            {"popped": 0, "edges": 30, "size": 4 / math.sin(math.radians(20))})
 
     # A string vertex on a wall, with and without facets; with none, popping it read a facet
-    # that is not there.
-    for name, angles, popped, edges in (("two", (45, 135), 1, 3), ("two_same_side", (60, 80), 1, 3),
-                                        ("three", (30, 90, 150), 2, 4),
-                                        ("four", (20, 70, 110, 160), 3, 6)):
+    # that is not there. Two strings far apart on the wall come apart there; close together they
+    # join first. Angles are not symmetric about the normal, where the choice is a tie that
+    # rounding decides.
+    for name, angles, popped, edges, spokes in (
+            ("two", (40, 135), 1, 2, 1), ("two_same_side", (60, 80), 1, 3, 3),
+            ("three", (30, 90, 150), 2, 4, 3), ("four", (20, 70, 110, 160), 3, 6, 3)):
         for cells, bodies, more in ((False, False, ""), (True, False, "_cells"),
                                     (True, True, "_bodies")):
             if len(angles) == 2 and cells and not bodies:
                 continue
+            chords = len(angles) - 1 if cells else 0
             yield (f"string_wall_{name}{more}", surfaces.string_wall(angles, cells, bodies), "o",
-                   {"popped": popped, "spokes": 3, "facets": len(angles) - 1 if cells else 0,
-                    "edges": edges + (len(angles) - 1 if cells else 0)})
+                   {"popped": popped, "spokes": max(spokes, 1 + bool(chords)),
+                    "facets": chords, "edges": edges + chords})
     yield ("string_dissolve_free_edge", surfaces.string_wall((45, 135)),
            "dissolve edge[1]\ndissolve vertex", {"vertices": 2, "edges": 1})
 

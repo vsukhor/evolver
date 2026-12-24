@@ -80,7 +80,10 @@ REAL mean_int_value(struct qinfo *e_info)
   mat_tsquare(e_info->sides[0],e_info->ss,3,SDIM); /* side products */
   len = sqrt(e_info->ss[0][0]);
   vol = triple_prod(e_info->sides[0][0],e_info->sides[0][1],e_info->sides[0][2]);
-  if ( vol == 0.0 ) return vol;
+  /* An edge on fewer than two facets has its two wings the same, so no angle; vol is
+     0 only up to rounding there, and atan2 then gives +-pi. A flat inner edge does
+     have a gradient. */
+  if ( get_edge_valence(e_info->id) < 2 ) return 0.0;
   sinq = len*vol;
   cosq = e_info->ss[0][1]*e_info->ss[0][2] - e_info->ss[0][0]*e_info->ss[1][2];
   theta = atan2(sinq,cosq);
@@ -112,7 +115,10 @@ REAL mean_int_gradient(struct qinfo *e_info)
   mat_tsquare(e_info->sides[0],e_info->ss,3,SDIM); /* side products */
   len = sqrt(e_info->ss[0][0]);
   vol = triple_prod(e_info->sides[0][0],e_info->sides[0][1],e_info->sides[0][2]);
-  if ( vol == 0.0 )  return 0.0;
+  /* An edge on fewer than two facets has its two wings the same, so no angle; vol is
+     0 only up to rounding there, and atan2 then gives +-pi. A flat inner edge does
+     have a gradient. */
+  if ( get_edge_valence(e_info->id) < 2 ) return 0.0;
   sinq = len*vol;
   cosq = e_info->ss[0][1]*e_info->ss[0][2] - e_info->ss[0][0]*e_info->ss[1][2];
   theta = atan2(sinq,cosq);
@@ -182,7 +188,10 @@ REAL mean_int_hessian(struct qinfo *e_info)
   mat_tsquare(e_info->sides[0],e_info->ss,3,SDIM); /* side products */
   len = sqrt(e_info->ss[0][0]);
   vol = triple_prod(e_info->sides[0][0],e_info->sides[0][1],e_info->sides[0][2]);
-  if ( vol == 0.0 )  return 0.0;
+  /* An edge on fewer than two facets has its two wings the same, so no angle; vol is
+     0 only up to rounding there, and atan2 then gives +-pi. A flat inner edge does
+     have a gradient. */
+  if ( get_edge_valence(e_info->id) < 2 ) return 0.0;
   sinq = len*vol;
   cosq = e_info->ss[0][1]*e_info->ss[0][2] - e_info->ss[0][0]*e_info->ss[1][2];
   theta = atan2(sinq,cosq);
