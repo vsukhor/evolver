@@ -11,7 +11,19 @@ were not affected.
 
 Every quantity method was checked in two ways: that its forces match the slope of its
 energy, and that a surface has the same value on a torus as in ordinary space. The faults
-found that way are fixed. No other faults are known.
+found that way are fixed. These were found later; `tests/known_issues.json` lists their tests:
+
+- **Hessian of compound quantities.** With `function_quantity_sparse on`, the default, the
+  Hessian of a quantity defined by a formula in method values, as in
+  `quantity q energy function m1.value*m2.value`, is wrong for terms that combine two methods,
+  if a method includes a fixed vertex. `hessian` then takes a wrong step. Forces are right, and
+  so is `function_quantity_sparse off`. The gradients at fixed vertices are written past the
+  end of a row of the low-rank vectors in `add_vgrads_to_update()`.
+- **Boundary parameters in an energy.** A formula with `p1` in an energy only gets WARNING 3895
+  when defined. `g` and `hessian` then move the vertex wrongly, and `hessian` can raise the
+  energy, as on a helix where 4.15 became 5.57 instead of 3.12.
+- **`hessian` with an element reached through another one** in a formula, as in
+  `edge[2].vertex[2].y`, stops with ERROR 1016, since `eval_second()` lacks that case. `g` works.
 
 ## Limitations, not bugs
 
@@ -298,7 +310,7 @@ All fixed in `318cb46`, except the last.
 ## Checking and updating this list
 
 `python3 tests/run.py` covers the fixed behavior, with and without threads; see
-[tests/README.md](tests/README.md). The open issues have no test yet.
+[tests/README.md](tests/README.md). The open issues are tested as known failures.
 
 When you find a bug, list it under "Open". When you fix it, move it to "Fixed" with its
 commit and add a test.

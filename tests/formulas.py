@@ -10,7 +10,15 @@ parameter one = 1
 parameter two = 2
 define aa real[3] = {{-1,2.5,4}}
 define vertex attribute at real
+method_instance mref method vertex_scalar_integral modulus 0.8
+scalar_integrand: 0
+quantity qref info_only modulus 1.5 method mref
+quantity qt info_only method vertex_scalar_integral
+scalar_integrand: 0
 """
+# Commands at the start of the read section. An info_only quantity takes no target in a
+# datafile, and a fixed one would need some vertex to move.
+SETTINGS = "qt.target := 2.5\nqt.volconst := 0.75\nqt.tolerance := 0.002\n"
 ZERO, NEGATIVE = (0, .63, .57), (-.5, .7, .8)
 
 FORMULAS = {
@@ -60,7 +68,32 @@ FORMULAS = {
         ("x1*x2^2*x3", "x*y*y*z"), ("pi*x*y+e*z*z", "pi*x*y+e*z*z")],
     "indexed": [
         ("x[1]*x[2]^2", "x*y*y"), ("x[one]*x[one+1]*x[3]", "x*y*z")],
+    # Values that do not depend on the coordinates: their derivatives are 0.
+    "constants": [
+        ("x*y*mref.modulus+qref.modulus*z*z", ".8*x*y+1.5*z*z"),
+        ("qt.target*x+qt.volconst*y*y", "2.5*x+.75*y*y"), ("1000*qt.tolerance*x*z", "2*x*z"),
+        ("string_curve_tolerance*x*y+ps_labelsize*z^3", "2*x*y+3*z**3")],
+    # The functions compiled into Evolver, in userfunc.c.
+    "built_in": [
+        ("usr1*x", "16/(4+x*x+y*y+z*z)**2*x"), ("usr2*y+usr1", "(x*x+y*z+z**3)*y+16/(4+x*x+y*y+z*z)**2"),
+        ("usr2^2", "(x*x+y*z+z**3)**2")],
 }
+
+# Fixed elements whose attributes the formulas of group "elements" use. They are not
+# the vertex the formula is for, so these attributes are constants too. Elements are numbered
+# in order when loaded, so "@k" stands for the k-th of these vertices or edges. Facets,
+# lengths, areas and valences cannot be used in an integrand.
+REFERENCE = {
+    "vertices": "@1 .25 .5 0 fixed\n@2 1.25 .5 0 fixed\n@3 .25 2.5 0 fixed\n",
+    "edges": "@1 @1 @2 fixed tension 0\n@2 @2 @3 fixed tension 0\n@3 @3 @1 fixed tension 0\n",
+}
+ELEMENTS = [
+    ("vertex[@1].x*x*y", ".25*x*y"), ("vertex[@3].y^2*sin(x*y)", "6.25*sin(x*y)"),
+    ("edge[@2].x*y*z+edge[@2].y*x*x", "-y*z+2*x*x"), ("edge[@3].z*x+edge[@1].x*z*z", "z*z"),
+    ("vertex[@2].fixed*x*x*y", "x*x*y"),
+    ("vertex[@1].x*vertex[@2].x*x+vertex[@3].y*y*z", ".3125*x+2.5*y*z")]
+# Elements reached through another one, as in edge[3].vertex[2]
+SUBTYPES = [("edge[@2].vertex[2].y*x*z", "2.5*x*z"), ("vertex[@1].edge[1].x*y*y", "y*y")]
 
 # Functions defined in Evolver, for the formulas of group "calls", and the same in Python.
 FUNCTIONS = """
@@ -173,6 +206,10 @@ CALLS = [
     ("globals_read(x*y)*z", "(2.5*(x*y)**2+QQ*x*y)*z"), ("counted(x*z)*y", "(x*z)**3*y"),
     ("no_return(x*y)*z", "(x*y)**2*z")]
 
+# Groups whose quantities are defined by command after the surface is loaded: functions only
+# exist then, and in a datafile "length" and "area" are not attributes.
+COMMAND_GROUPS = {"calls": CALLS, "elements": ELEMENTS, "subtypes": SUBTYPES}
+
 
 def simpson(f, end, steps=200):
     h = end / steps
@@ -208,12 +245,35 @@ def derivatives(python, point):
 
 
 def solve(matrix, right):
+    n = len(right)
     rows = [[*row, r] for row, r in zip(matrix, right)]
-    for i in range(3):
-        k = max(range(i, 3), key=lambda k: abs(rows[k][i]))
+    for i in range(n):
+        k = max(range(i, n), key=lambda k: abs(rows[k][i]))
         rows[i], rows[k] = rows[k], rows[i]
-        for k in range(3):
+        for k in range(n):
             if k != i:
                 t = rows[k][i] / rows[i][i]
                 rows[k] = [u - t * v for u, v in zip(rows[k], rows[i])]
-    return [rows[i][3] / rows[i][i] for i in range(3)]
+    return [rows[i][n] / rows[i][i] for i in range(n)]
+
+
+def gradient_hessian(f, point, h=2e-3):
+    """Gradient and Hessian of f, a function of a list of any length, by central differences
+    of sixth order."""
+    def slope(g, i):
+        def at(p):
+            def moved(k):
+                return g([*p[:i], p[i] + k * h, *p[i + 1:]]) - g([*p[:i], p[i] - k * h, *p[i + 1:]])
+            return (45 * moved(1) - 9 * moved(2) + moved(3)) / (60 * h)
+        return at
+    slopes = [slope(f, i) for i in range(len(point))]
+    return ([s(list(point)) for s in slopes],
+            [[slope(s, j)(list(point)) for j in range(len(point))] for s in slopes])
+
+
+# Compound quantities: an energy that is a formula in the values of method instances, as
+# Evolver's text and the same in Python, with m1 and m2 for the values.
+COMPOUND = [
+    ("m1.value", "m1"), ("m1.value^2/2", "m1**2/2"), ("sin(m2.value)", "sin(m2)"),
+    ("m1.value*m2.value", "m1*m2"), ("(m1.value+m2.value)^2/4", "(m1+m2)**2/4"),
+    ("m1.value^2/2+sin(m2.value)+m1.value*m2.value", "m1**2/2+sin(m2)+m1*m2")]

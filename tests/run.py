@@ -3458,31 +3458,41 @@ def derivatives_case(exe, group, stiffness=30, step=1e-3):
     same formulas in Python. Each formula has its own vertices. A stiff spring to where a vertex
     starts does not change the forces, but keeps the Hessian far from singular."""
     text, vertices, wanted, later = formulas.DEFINITIONS, [], [], ""
-    calls = group == "calls"  # of functions, which only exist after the surface is loaded
-    for formula, python, *points in formulas.CALLS if calls else formulas.FORMULAS[group]:
+    command = group in formulas.COMMAND_GROUPS  # defined after the surface is loaded
+    for formula, python, *points in (formulas.COMMAND_GROUPS[group] if command
+                                     else formulas.FORMULAS[group]):
         for p in (points[0] if points else formulas.POINTS):
             n = len(vertices) + 1
             spring = "+".join(f"({x}-({v}))^2" for x, v in zip("xyz", p))
             quantity = (f"quantity quant{n} energy method vertex_scalar_integral\n"
                         f"scalar_integrand: ({formula}) + {stiffness / 2}*({spring})\n")
-            if calls:
+            if command:
                 later += ("define " + quantity.replace("\n", " ", 1)
                           + f"set vertex quantity quant{n} where id == {n}\n")
             else:
                 text += quantity
-            vertices.append(f"{n} {p[0]} {p[1]} {p[2]} at .7{'' if calls else f' quant{n}'}\n")
+            vertices.append(f"{n} {p[0]} {p[1]} {p[2]} at .7{'' if command else f' quant{n}'}\n")
             wanted.append((formula, p, *formulas.derivatives(python, p)))
     count = len(vertices)
-    text += "vertices\n" + "".join(vertices) + "edges\n" + "".join(
-        f"{i} {i} {i % count + 1} tension 0\n" for i in range(1, count + 1))
-    if calls:
-        text += "read\ncalls := 0\n" + formulas.FUNCTIONS + later
+    def numbered(s):
+        return re.sub(r"@(\d)", lambda m: str(count + int(m.group(1))), s)
+    ref = {k: numbered(v) for k, v in formulas.REFERENCE.items()} if group in ("elements", "subtypes") else {}
+    later = numbered(later)
+    text += ("vertices\n" + "".join(vertices) + ref.get("vertices", "") + "edges\n"
+             + "".join(f"{i} {i} {i % count + 1} tension 0\n" for i in range(1, count + 1))
+             + ref.get("edges", ""))
+    text += "read\n" + formulas.SETTINGS
+    if group == "calls":
+        text += "calls := 0\n" + formulas.FUNCTIONS
+    text += later
     show = "".join(f'printf "@@ST v{i} %.17g %.17g %.17g\\n",'
                    f"vertex[{i}].x,vertex[{i}].y,vertex[{i}].z\n" for i in range(1, count + 1))
     forces = written_model(exe, text, f"hessian_normal off\nm\n{step}\ng\n" + show)
     newton = written_model(exe, text, "hessian_normal off\nhessian\n" + show)
     for r, name in ((forces, "forces"), (newton, "Hessian")):
         yield f"survives the {name}", r.ended, r.why()
+        err = re.search(r"ERROR:? \d+.*", r.out)
+        yield f"no error in the {name}", not err, err.group(0) if err else ""
         wrong = []
         for i, (formula, p, gradient, hessian) in enumerate(wanted, 1):
             after = r.state(f"v{i}")
@@ -3501,6 +3511,99 @@ def derivatives_case(exe, group, stiffness=30, step=1e-3):
         yield f"{name} match numerical derivatives", not wrong, "; ".join(wrong)
     forces.out += newton.out
     return forces
+
+
+COMPOUND_MODEL = """method_instance m1 method vertex_scalar_integral global
+scalar_integrand: x*y+z
+method_instance m2 method vertex_scalar_integral global
+scalar_integrand: x*x-y*z
+quantity comp energy function {}
+quantity spring energy method vertex_scalar_integral global
+scalar_integrand: 15*(x*x+y*y+z*z)
+constraint 1
+formula: z = 1.13
+vertices
+1 .81 .63 .57
+2 .47 .92 1.13 constraint 1
+3 2 2 2 fixed
+edges
+1 1 2 tension 0
+2 2 3 tension 0
+read
+"""
+COMPOUND_FIXED = (2, 2, 2)
+
+
+def compound_case(exe, formula, python, sparse, step=1e-3):
+    """Forces and Hessian of an energy that is a formula in the values of method instances,
+    against numerical derivatives. Vertex 1 is free, vertex 2 moves on a plane and vertex 3 is
+    fixed, but the methods are global, so they include it. function_quantity_sparse on, the
+    default, adds the Hessian as a low-rank update; off, as ordinary entries."""
+    start = [.81, .63, .57, .47, .92]  # vertex 2 has z = 1.13
+
+    def energy(p):
+        m1 = m2 = spring = 0
+        for x, y, z in ((p[0], p[1], p[2]), (p[3], p[4], 1.13), COMPOUND_FIXED):
+            m1 += x * y + z
+            m2 += x * x - y * z
+            spring += 15 * (x * x + y * y + z * z)
+        return eval(python, {**formulas.NAMES, "m1": m1, "m2": m2}) + spring
+
+    gradient, hessian = formulas.gradient_hessian(energy, start)
+    newton = [a - d for a, d in zip(start, formulas.solve(hessian, gradient))]
+    show = ('printf "@@ST {} %.17g %.17g %.17g %.17g %.17g %.17g\\n",vertex[1].x,vertex[1].y,'
+            'vertex[1].z,vertex[2].x,vertex[2].y,vertex[2].z\n').format
+    mode = f"function_quantity_sparse {'on' if sparse else 'off'}\nhessian_normal off\n"
+    r = written_model(exe, COMPOUND_MODEL.format(formula),
+                      mode + f"m\n{step}\ng\n" + show("forces")
+                      + "".join(f"vertex[{(i // 3) + 1}].{'xyz'[i % 3]} := {v}\n"
+                                for i, v in enumerate(start))
+                      + "hessian\n" + show("newton"))
+    yield "survives", r.ended, r.why()
+    err = re.search(r"ERROR:? \d+.*", r.out)
+    yield "no error", not err, err.group(0) if err else ""
+    for label, want, limit in (("forces", [a - step * g for a, g in zip(start, gradient)], 1e-9),
+                               ("newton", newton, 1e-7)):
+        got = r.state(label)
+        if got is None:
+            yield label, False, "no result"
+            continue
+        yield label, *close(got, want + [1.13], limit)
+    return r
+
+
+BOUNDARY_PARAMETER = """boundary 1 parameters 1
+x1: cos(p1)
+x2: sin(p1)
+x3: 0.3*p1
+quantity qq energy method vertex_scalar_integral global
+scalar_integrand: {}
+vertices
+1 0.5 boundary 1
+2 2 0 0 fixed
+edges
+1 1 2 tension 0
+read
+"""
+
+
+def boundary_parameter_case(exe, script):
+    """An energy with the boundary parameter p1 in its formula. On this boundary p1 = z/0.3,
+    so the same energy written with z must give the same motion. Evolver cannot differentiate
+    p1, so it may also refuse with an error and leave the vertex where it was."""
+    show = 'printf "@@ST end %.17g %.17g\\n",vertex[1].p1,total_energy\n'
+    with_p1 = written_model(exe, BOUNDARY_PARAMETER.format("2*(p1-1.2)^2+0.1*x"), script + show)
+    with_z = written_model(exe, BOUNDARY_PARAMETER.format("2*(z/0.3-1.2)^2+0.1*x"), script + show)
+    for r, form in ((with_p1, "p1"), (with_z, "z")):
+        yield f"survives with {form}", r.ended, r.why()
+    want, got = with_z.state("end"), with_p1.state("end")
+    err = re.search(r"ERROR:? \d+.*", with_p1.out)
+    if err:
+        yield "refused without moving", got is not None and abs(got[0] - 0.5) < 1e-15, f"{err.group(0)}; p1 {got}"
+    else:
+        yield "same motion as with z", got is not None and want is not None and close(got, want, 1e-9)[0], \
+              f"p1 and energy {got}, with z {want}"
+    return with_p1
 
 
 def function_formula_case(exe):
@@ -4248,9 +4351,16 @@ def recovery_cases():
                                  ("integer", "iv[1]*rw[2]", 68), ("mixed", "ru*iv[2]", 32)):
         yield (f"recovery/array_dot_energy_{name}",
                lambda exe, a=(factors, value): array_dot_energy_case(exe, *a))
-    for group in (*formulas.FORMULAS, "calls"):
+    for group in (*formulas.FORMULAS, *formulas.COMMAND_GROUPS):
         yield f"recovery/derivatives_{group}", lambda exe, g=group: derivatives_case(exe, g)
     yield "recovery/derivatives_function", function_formula_case
+    for name, script in (("gradient", "m 0.01\ng 3\n"), ("hessian", "hessian\n")):
+        yield (f"recovery/derivatives_boundary_parameter_{name}",
+               lambda exe, s=script: boundary_parameter_case(exe, s))
+    for i, (formula, python) in enumerate(formulas.COMPOUND):
+        for sparse in (True, False):
+            yield (f"recovery/compound_{i}_{'sparse' if sparse else 'dense'}",
+                   lambda exe, a=(formula, python, sparse): compound_case(exe, *a))
     for name, a in NOT_DIFFERENTIABLE.items():
         yield (f"recovery/derivatives_refused_{name}",
                lambda exe, a=a: function_refused_case(exe, *a))

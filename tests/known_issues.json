@@ -1,1 +1,19 @@
-[]
+[
+  {
+    "id": "compound-sparse-hessian",
+    "summary": "With function_quantity_sparse on (the default), the Hessian of a compound quantity is wrong for terms with two methods, such as m1.value*m2.value, when a method includes a fixed vertex: add_vgrads_to_update() writes the gradient at fixed vertices past the end of a row of the low-rank vectors",
+    "match": ["recovery/compound_3_sparse/newton", "recovery/compound_4_sparse/newton",
+              "recovery/compound_5_sparse/newton"]
+  },
+  {
+    "id": "boundary-parameter-derivatives",
+    "summary": "An energy with the boundary parameter p1 in its formula gives only WARNING 3895 when defined; g and hessian then move the vertex wrongly, and hessian raises the energy",
+    "match": ["recovery/derivatives_boundary_parameter_*/same motion as with z"]
+  },
+  {
+    "id": "subtype-second-derivatives",
+    "summary": "hessian stops with ERROR 1016 for a formula with an element reached through another one, as in edge[2].vertex[2].y: eval_second() has no case for INDEXED_SUBTYPE_NODE",
+    "match": ["recovery/derivatives_subtypes/no error in the Hessian",
+              "recovery/derivatives_subtypes/Hessian match numerical derivatives"]
+  }
+]

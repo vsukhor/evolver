@@ -30,7 +30,7 @@ executable; `recovery` and `threads` only).
 - `FIXED`: a listed failure that now passes. Exit status 1 until you remove its entry,
   so that it cannot come back unnoticed.
 
-`known_issues.json` is empty now. An entry has an `id`, a `summary`, a list `match` of
+`known_issues.json` lists the open faults of `KNOWN_ISSUES.md`. An entry has an `id`, a `summary`, a list `match` of
 patterns for check names and, if the check only fails sometimes, `"intermittent": true`.
 
 ## How the awkward parts work
@@ -47,7 +47,11 @@ patterns for check names and, if the check only fails sometimes, `"intermittent"
   Euler characteristic shows if a command made or closed a hole.
 - **Derivatives.** `formulas.py` holds each formula twice, for Evolver and for Python. One `g`
   step gives the forces and one `hessian` step the second derivatives, and both are compared
-  with numerical derivatives of the Python version.
+  with numerical derivatives of the Python version. Groups of formulas also cover values that
+  are constants (quantity and method attributes, internal variables, attributes of other,
+  fixed elements) and the compiled functions `usr1` and `usr2`. Compound quantities, a formula
+  in the values of method instances, are checked in the same way, and an energy with the
+  boundary parameter `p1` against the same energy written with coordinates.
 - **Little memory.** `free_memory_stub.c` replaces `sysinfo()` in the test builds. A case sets
   `EVTEST_FREERAM` to a number of bytes to make Evolver believe that no more is free.
 - **One worker.** `one_worker_matches_serial` uses `-p1`, where races are impossible, so
