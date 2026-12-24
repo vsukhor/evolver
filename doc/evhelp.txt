@@ -13691,7 +13691,7 @@ Element: facet.
 Parameters: k_vector_order, vector_integrand. 
 Models: simplex; linear. 
 Ambient dimension: any. 
-Hessian: yes. 
+Hessian: in the Lagrange model only. 
 Orientable: yes. 
 Example datafile declaration, for 3D surface in 5D:
 

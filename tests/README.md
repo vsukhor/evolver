@@ -53,13 +53,19 @@ patterns for check names and, if the check only fails sometimes, `"intermittent"
   in the values of method instances, are checked in the same way, and an energy with the
   boundary parameter `p1` against the same energy written with coordinates.
 - **Quantity methods.** `methods.py` has small surfaces (a curved sheet with a fixed rim, a
-  closed lumpy ball, curves in space and in the plane, a curve on a convex constraint) and the
-  methods to try on each. For every method, the forces must be the slope of the energy along a
+  closed lumpy ball, curves in space and in the plane, a curve on a convex constraint, two
+  layers and a curve in a torus) and the methods to try on each. The integral methods, and the
+  area and volume methods for strings and the torus, run in the linear, quadratic and Lagrange
+  (orders 2 and 3) models. For every method, the forces must be the slope of the energy along a
   direction, and the change of the forces along the step of `hessian` must be minus the
   gradient, since the Hessian times that step is. Both use only Evolver's own numbers, so no
   formula is needed for the method. A method without a Hessian must make `hessian` stop with
   an error, and a method that does not apply to a surface (`REFUSED`) must be refused with
   its error, leaving Evolver usable.
+- **Eigenvalues with `linear_metric`** in the quadratic and Lagrange models (`EIGEN` in
+  `methods.py`), for a flat square film and a straight string with fixed ends. The quadratic
+  model and Lagrange order 2 must give exactly the eigenvalues of P2 finite elements on the
+  same mesh; order 3 must lie above those of the smooth problem and closer to them.
 - **Little memory.** `free_memory_stub.c` replaces `sysinfo()` in the test builds. A case sets
   `EVTEST_FREERAM` to a number of bytes to make Evolver believe that no more is free.
 - **One worker.** `one_worker_matches_serial` uses `-p1`, where races are impossible, so
@@ -72,4 +78,6 @@ other setting) in `run.py`. `TRAPPED` lines also run with threads. To compare an
 quantity method with and without threads, add it to `METHODS`. A formula to differentiate goes
 in `FORMULAS` in `formulas.py`, away from any jump or kink; a command that changes the surface
 goes in `surface_cases()` in `run.py`. A quantity method goes in `CASES` in `methods.py`, with
-the surface to use and any attributes it needs.
+the surface to use and any attributes it needs. A surface on which some points can slide
+without changing the energy, such as midpoints in the quadratic model, needs a spring like
+`STIFF`, or the Hessian is nearly singular and the check fails for that reason alone.

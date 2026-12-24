@@ -3655,7 +3655,7 @@ def quantity_method_case(exe, name):
            f"slope of the energy {slope:.10g}, from the forces {work:.10g}")
 
     err = re.search(r"ERROR:? \d+.*", during)
-    if method in quantity_methods.NO_HESSIAN:
+    if method in quantity_methods.NO_HESSIAN or name in quantity_methods.NO_HESSIAN_CASES:
         yield "Hessian refused", bool(err), "hessian did not stop"
         return r
     if err:
@@ -3668,6 +3668,30 @@ def quantity_method_case(exe, name):
                                     start[v])), default=math.nan)
     yield ("Hessian", worst <= 1e-5 * scale,
            f"Hessian times step differs from the gradient by {worst / scale:.2g} of the largest force")
+    return r
+
+
+def linear_metric_case(exe, shape, model):
+    """Eigenvalues with linear_metric in the quadratic and Lagrange models, against those of
+    finite elements and of the smooth problem; see EIGEN in methods.py."""
+    text, setup, smooth, p2 = quantity_methods.EIGEN[shape]
+    r = written_model(exe, text, setup + "recalc\n" + quantity_methods.EIGEN_MODELS[model]
+                      + f"hessian_normal on\nlinear_metric on\nritz(0,{len(smooth)})\n")
+    yield "survives", r.ended, r.why()
+    err = re.search(r"ERROR:? \d+.*", r.out)
+    yield "no error", not err, err.group(0) if err else ""
+    got = [float(v) for v in re.findall(r"^\s*\d+\.\s+(\S+)", r.out, re.M)][:len(smooth)]
+    if len(got) < len(smooth):
+        yield "eigenvalues", False, f"only {got}"
+        return r
+    if model != "lagrange3":
+        yield ("those of P2 elements",
+               all(abs(g - w) <= 1e-8 * w for g, w in zip(got, p2)), f"{got}, want {p2}")
+    else:
+        yield ("above the smooth ones", all(g >= w * (1 - 1e-9) for g, w in zip(got, smooth)),
+               f"{got}, smooth {smooth}")
+        yield ("closer than P2", abs(got[0] - smooth[0]) < 0.5 * abs(p2[0] - smooth[0]),
+               f"lowest {got[0]}, P2 {p2[0]}, smooth {smooth[0]}")
     return r
 
 
@@ -4421,6 +4445,10 @@ def recovery_cases():
     yield "recovery/derivatives_function", function_formula_case
     for name in quantity_methods.CASES:
         yield f"recovery/method_{name}", lambda exe, n=name: quantity_method_case(exe, n)
+    for shape in quantity_methods.EIGEN:
+        for model in quantity_methods.EIGEN_MODELS:
+            yield (f"recovery/linear_metric_{shape}_{model}",
+                   lambda exe, a=(shape, model): linear_metric_case(exe, *a))
     for name, script in (("gradient", "m 0.01\ng 3\n"), ("hessian", "hessian\n")):
         yield (f"recovery/derivatives_boundary_parameter_{name}",
                lambda exe, s=script: boundary_parameter_case(exe, s))

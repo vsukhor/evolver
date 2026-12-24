@@ -45,15 +45,18 @@ def sheet(head, n=4):
     return _numbered(head, vertices, *_faces(triangles))
 
 
+# The triangles of an icosahedron, by corner
+BALL = [(0, 11, 5), (0, 5, 1), (0, 1, 7), (0, 7, 10), (0, 10, 11), (1, 5, 9), (5, 11, 4),
+        (11, 10, 2), (10, 7, 6), (7, 1, 8), (3, 9, 4), (3, 4, 2), (3, 2, 6), (3, 6, 8),
+        (3, 8, 9), (4, 9, 5), (2, 4, 11), (6, 2, 10), (8, 6, 7), (9, 8, 1)]
+
+
 def ball(head):
     """An icosahedron with lumps, all free. A weak spring to the origin keeps the Hessian
     regular, since moving the whole surface changes nothing else."""
     p = (1 + 5 ** .5) / 2
     corners = [(-1, p, 0), (1, p, 0), (-1, -p, 0), (1, -p, 0), (0, -1, p), (0, 1, p),
                (0, -1, -p), (0, 1, -p), (p, 0, -1), (p, 0, 1), (-p, 0, -1), (-p, 0, 1)]
-    triangles = [(0, 11, 5), (0, 5, 1), (0, 1, 7), (0, 7, 10), (0, 10, 11), (1, 5, 9), (5, 11, 4),
-                 (11, 10, 2), (10, 7, 6), (7, 1, 8), (3, 9, 4), (3, 4, 2), (3, 2, 6), (3, 6, 8),
-                 (3, 8, 9), (4, 9, 5), (2, 4, 11), (6, 2, 10), (8, 6, 7), (9, 8, 1)]
     vertices = []
     for k, c in enumerate(corners):
         r = (1 + 0.15 * math.sin(3 * k + 1)) / math.sqrt(sum(v * v for v in c))
@@ -61,7 +64,16 @@ def ball(head):
     spring = ("quantity spring energy method vertex_scalar_integral global\n"
               "scalar_integrand: 0.5*(x^2+y^2+z^2)\n")
     return _numbered(head + spring, vertices,
-                     *_faces([tuple(v + 1 for v in t) for t in triangles]))
+                     *_faces([tuple(v + 1 for v in t) for t in BALL]))
+
+
+def simplex_ball(head):
+    """The ball in the simplex model: facets as lists of vertices."""
+    text = ball(head)
+    start, _, rest = text.partition("vertices\n")
+    vertices = rest.partition("edges\n")[0]
+    return ("simplex_representation\n" + start + "vertices\n" + vertices + "faces\n"
+            + "\n".join(f"{i} {a + 1} {b + 1} {c + 1}" for i, (a, b, c) in enumerate(BALL, 1)) + "\n")
 
 
 def curve(head, n=8):
@@ -90,8 +102,58 @@ def circle(head, n=10):
                      vertices, [f"{k} {k} {k % n + 1} constraint 1" for k in range(1, n + 1)])
 
 
+def torus_layers(head, n=3):
+    """Two wavy layers across the unit cube of a torus, the body between them. Edges run from
+    a corner of the grid to the next one in x, y or both, so their wraps are + or *."""
+    def vertex(layer, i, j):
+        return layer * n * n + (i % n) * n + j % n + 1
+    vertices = []
+    for layer, base in ((0, 0.3), (1, 0.7)):
+        for i in range(n):
+            for j in range(n):
+                x, y = i / n, j / n
+                z = base + 0.06 * math.sin(2 * math.pi * x + layer) * math.cos(2 * math.pi * y + 1)
+                vertices.append(f"{vertex(layer, i, j)} {x:.6g} {y:.6g} {z:.6g}")
+    edges = []
+
+    def edge(layer, i, j, di, dj):
+        wraps = ("+" if di and i == n - 1 else "*") + " " + ("+" if dj and j == n - 1 else "*")
+        edges.append(f"{len(edges) + 1} {vertex(layer, i, j)} {vertex(layer, i + di, j + dj)} "
+                     f"{wraps} *")
+        return len(edges)
+    h, v, d = {}, {}, {}
+    for layer in (0, 1):
+        for i in range(n):
+            for j in range(n):
+                h[layer, i, j] = edge(layer, i, j, 1, 0)
+                v[layer, i, j] = edge(layer, i, j, 0, 1)
+                d[layer, i, j] = edge(layer, i, j, 1, 1)
+    faces, body = [], []
+    for layer in (0, 1):
+        for i in range(n):
+            for j in range(n):
+                for loop in ((h[layer, i, j], v[layer, (i + 1) % n, j], -d[layer, i, j]),
+                             (d[layer, i, j], -h[layer, i, (j + 1) % n], -v[layer, i, j])):
+                    faces.append(f"{len(faces) + 1} " + " ".join(map(str, loop)))
+                    body.append(len(faces) if layer else -len(faces))
+    return ("torus\nperiods\n1 0 0\n0 1 0\n0 0 1\n" + head + "vertices\n" + "\n".join(vertices)
+            + "\nedges\n" + "\n".join(edges) + "\nfaces\n" + "\n".join(faces)
+            + "\nbodies\n1 " + " ".join(map(str, body)) + "\n")
+
+
+def torus_curve(head, n=8):
+    """A wavy curve across the unit square of a torus in the plane."""
+    vertices = [f"{k + 1} {k / n:.6g} {0.5 + 0.1 * math.sin(2 * math.pi * k / n + 1):.6g}"
+                for k in range(n)]
+    edges = [f"{k + 1} {k + 1} {(k + 1) % n + 1} {'+' if k == n - 1 else '*'} *" for k in range(n)]
+    return ("string\nspace_dimension 2\ntorus\nperiods\n1 0\n0 1\n" + head + "vertices\n"
+            + "\n".join(vertices) + "\nedges\n" + "\n".join(edges) + "\n")
+
+
 SURFACES = {"sheet": (sheet, 3), "ball": (ball, 3), "curve": (curve, 3),
-            "plane_curve": (plane_curve, 2), "circle": (circle, 3)}
+            "plane_curve": (plane_curve, 2), "circle": (circle, 3),
+            "torus_layers": (torus_layers, 3), "torus_curve": (torus_curve, 2),
+            "simplex_ball": (simplex_ball, 3)}
 
 # The elastic methods read these facet attributes. The unstrained shape of a facet is its
 # starting shape made 10% smaller.
@@ -169,6 +231,51 @@ CASES = {
     **{f"curve_{m}": ("curve", *_method(m), m) for m in ["sqcurve2_string", "sq_mean_curv_cyl"]},
     "circle_gap_energy": ("circle", *_method("gap_energy"), "gap_energy"),
 }
+# Integral methods, in every model they allow. Sliding a midpoint or an inner point of a
+# Lagrange element along the surface hardly changes such an integral, which makes the Hessian
+# nearly singular, so these surfaces get a spring to the origin like the ball's, but stronger.
+MODELS = {"linear": "", "quadratic": "quadratic\n", "lagrange2": "lagrange 2\n",
+          "lagrange3": "lagrange 3\n"}
+INTEGRALS = {
+    "edge_scalar_integral": "scalar_integrand: x^2+y*z+0.3*x*y*z\n",
+    "edge_vector_integral": "vector_integrand:\nq1: y*z\nq2: x^2\nq3: x*y*z+z^2\n",
+    "edge_general_integral": "scalar_integrand: (1+x^2+y*z)*sqrt(x4^2+x5^2+x6^2)\n",
+    "facet_scalar_integral": "scalar_integrand: x^2+y*z+0.3*x*y*z\n",
+    "facet_vector_integral": "vector_integrand:\nq1: y*z\nq2: x^2\nq3: x*y*z+z^2\n",
+    "facet_2form_integral": "form_integrand:\nq1: x*y\nq2: z^2\nq3: x+y*z\n",
+    "facet_general_integral": "scalar_integrand: (1+x^2+y*z)*sqrt(x4^2+x5^2+x6^2)\n",
+}
+STIFF = ("quantity stiff energy method vertex_scalar_integral global\n"
+         "scalar_integrand: 2*(x^2+y^2+z^2)\n")
+STIFF_2D = STIFF.replace("+z^2", "")
+CASES.update({
+    **{f"curve_{m}_{model}": ("curve", STIFF + f"quantity probe energy method {m} global\n"
+                              + INTEGRALS[m], MODELS[model] + "recalc\n", m)
+       for m in INTEGRALS if m.startswith("edge") for model in MODELS},
+    **{f"{s}_{m}_{model}": (s, (STIFF if s == "sheet" else "")
+                            + f"quantity probe energy method {m} global\n" + INTEGRALS[m],
+                            MODELS[model] + "recalc\n", m)
+       for s in ("sheet", "ball") for m in INTEGRALS if m.startswith("facet") for model in MODELS
+       # facet_2form_integral is refused in the quadratic model, as its manual entry says
+       if (m, model) != ("facet_2form_integral", "quadratic")},
+    **{f"torus_layers_facet_torus_volume_{model}":
+       ("torus_layers", STIFF + "quantity probe energy method facet_torus_volume global\n",
+        MODELS[model] + "recalc\n", "facet_torus_volume") for model in MODELS},
+    **{f"torus_curve_edge_torus_area_{model}":
+       ("torus_curve", STIFF_2D + "quantity probe energy method edge_torus_area global\n",
+        MODELS[model] + "recalc\n", "edge_torus_area") for model in MODELS},
+    **{f"plane_curve_edge_area_{model}":
+       ("plane_curve", STIFF_2D + "quantity probe energy method edge_area global\n",
+        MODELS[model] + "recalc\n", "edge_area") for model in MODELS},
+    # In the simplex model; Lagrange order 2 and 3 use lagrange_k_vector_integral()
+    **{f"simplex_ball_simplex_k_vector_integral_{model}":
+       ("simplex_ball", "quantity probe energy method simplex_k_vector_integral global\n"
+        "k_vector_order 2\n" + INTEGRALS["facet_vector_integral"], MODELS[model] + "recalc\n",
+        "simplex_k_vector_integral") for model in ("linear", "lagrange2", "lagrange3")},
+})
+# Cases without a Hessian, beyond the methods in NO_HESSIAN: simplex_k_vector_integral has one
+# only in the Lagrange model.
+NO_HESSIAN_CASES = {"simplex_ball_simplex_k_vector_integral_linear"}
 # Steps for differences; 1e-6 if not given. On the circle the vertices leave the constraint a
 # little, which makes the error of the difference proportional to the step.
 STEPS = {"circle": 1e-5}
@@ -206,3 +313,32 @@ def script(setup, dim, direction, h, eps):
                                        for k in range(dim)) + " }\n"
             + put(lambda k: f"vv.x0[{k + 1}]+{eps}*vv.sd[{k + 1}]") + "g\n" + show("FP")
             + put(lambda k: f"vv.x0[{k + 1}]-{eps}*vv.sd[{k + 1}]") + "g\n" + show("FM"))
+
+
+# Eigenvalues with linear_metric, which makes them approximate those of the smooth problem:
+# for normal motion of a flat unit square film with its rim fixed, those of -Laplace,
+# pi^2*(j^2+k^2); for a straight string of length 1 with its ends fixed, (k*pi)^2. The rim
+# edges are fixed as well, so that their midpoints are. Quadratic and Lagrange order 2 must give
+# exactly the eigenvalues of P2 finite elements on the same triangulation, computed
+# independently with the consistent mass matrix; order 3 must lie above the smooth ones and
+# at least twice as close to them.
+FIX_RIM = ("foreach edge ee where (ee.vertex[1].x == ee.vertex[2].x and (ee.vertex[1].x == 0 "
+           "or ee.vertex[1].x == 1)) or (ee.vertex[1].y == ee.vertex[2].y and "
+           "(ee.vertex[1].y == 0 or ee.vertex[1].y == 1)) do fix ee\n")
+
+
+def line(head, n=2):
+    """A straight string from (0,0) to (1,0) with its ends fixed."""
+    return _numbered("string\nspace_dimension 2\n" + head,
+                     [f"{k + 1} {k / n:.6g} 0" + (" fixed" if k in (0, n) else "") for k in range(n + 1)],
+                     [f"{k} {k} {k + 1}" for k in range(1, n + 1)])
+
+
+EIGEN = {  # name: (datafile, commands before the model changes, smooth, P2 on this mesh)
+    "film": (sheet("", 2), "set vertex z 0\n" + FIX_RIM,
+             [math.pi ** 2 * s for s in (2, 5, 5, 8)],
+             [19.9413346435, 57.3110700087, 57.3110700087, 120.0]),
+    "string": (line(""), "", [(math.pi * k) ** 2 for k in (1, 2, 3)],
+               [9.943846796, 40.0, 128.72281987]),
+}
+EIGEN_MODELS = {"quadratic": "quadratic\n", "lagrange2": "lagrange 2\n", "lagrange3": "lagrange 3\n"}
