@@ -72,6 +72,8 @@ faults are known.
 - **`sq_gaussian_curv_cyl` is not implemented.** Its calculation was never written, so it gave
   0, and is now refused with ERROR 6123. `sqcurve2_string` and `sq_mean_curv_cyl` are for
   curves in the plane, and are refused with ERROR 6122 for a curve in space.
+- **Films do not pop in the Lagrange model.** `o`, `O` and `pop` stop with ERROR 2855;
+  change to the quadratic model to pop, then back. Strings pop in the Lagrange model.
 - **Recursion has a limit.** Functions and procedures with arguments may call each other
   100,000 deep. Commands that run themselves, and attribute formulas that use themselves, may
   go 800 deep, or 200 in a thread other than the main one. Beyond that comes ERROR 7772.
@@ -220,6 +222,11 @@ faults are known.
 | In the simplex model, deleting several facets in one command used outdated lists of the facets at each vertex, so the lists no longer matched the surface | `b70752e` |
 | In the simplex model, deleting a facet did not compare all its edges, nor all coordinates in more than three dimensions, so it could remove an edge that was not the shortest | `b70752e` |
 | In the simplex model, deleting an edge treated its second end as an ordinary vertex even if it was on a boundary. Found by reading | `b70752e` |
+| `O` or `o` refined a fixed film edge without end (a hang), and refined a wall line where two films meet at less than 120 degrees from 30 edges to over 2000 | `31c262c` |
+| Where two films meeting on a wall split apart, `two_split` left vertices without edges, duplicate edges and a duplicated fixed corner | `31c262c` |
+| `rebody` in the string model gave the new body a copy of every facet, left the old facet empty, and made lists of facets that never close (ERROR 4221) | `31c262c` |
+| `facet_crosscut` with one vertex off a closed facet made a facet that never closes. It is now refused with ERROR 5679 | `31c262c` |
+| Popping films in the Lagrange model gave wrong body volumes, one negative, and in `lagrange 3` "Internal error: Trying to free invalid element". It is now refused with ERROR 2855 | `31c262c` |
 
 If you used `squared_gradient on`, or `G` in `hessian_menu`, on a surface with a fixed
 volume or quantity, repeat those runs. The same goes for `approximate_curvature` with
@@ -260,6 +267,8 @@ All fixed in `318cb46`, except the last.
 | `stress_integral` while loading, if its integrand used coordinates; now refused with ERROR 1784. The integrand is only a number, such as 11 or 33, that picks the stress component | `6507ef1` |
 | `help`, when `doc/` is on `EVOLVERPATH` | `fdfd9d4` |
 | Commands, functions, procedures or attribute formulas that call themselves without end used up all memory or the system's stack, and crashed. They now stop with ERROR 7772 | `b863dc3` |
+| `O` or `o` on two films meeting along a wall line: endless refining and retrying overran a list in `two_split` (stack overflow) | `31c262c` |
+| Popping a string vertex on a wall whose edges belong to no facet | `31c262c` |
 
 ### Memory errors
 
