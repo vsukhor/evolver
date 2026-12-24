@@ -1424,6 +1424,7 @@ void exprint_recur(
           sprintf(pos,"zoom "); pos+=strlen(pos);
           if ( node->left )
             { exprint_recur(node+node->left,PREC_ASSIGN);
+              sprintf(pos," "); pos += strlen(pos);
               exprint_recur(node+node->right,PREC_ASSIGN);
             }
           break;
@@ -1550,7 +1551,7 @@ void exprint_recur(
 
       case SHOW_VOL_NODE: sprintf(pos,"show_vol "); pos+=strlen(pos); break; 
       case CHECK_NODE:sprintf(pos,"check "); pos+=strlen(pos); break; 
-      case LONG_JIGGLE_NODE: sprintf(pos,"long_jiggle "); pos+=strlen(pos); break;
+      case LONG_JIGGLE_NODE: sprintf(pos,"longj "); pos+=strlen(pos); break;
       case RAW_VERAVG_NODE:sprintf(pos,"rawv "); pos+=strlen(pos); break;
       case STABILITY_TEST_NODE:sprintf(pos,"stability_test "); pos+=strlen(pos); break; 
       case UTEST_NODE: sprintf(pos,"utest "); pos+=strlen(pos); break;
@@ -1565,8 +1566,8 @@ void exprint_recur(
       case QUADRATIC_NODE:sprintf(pos,"quadratic "); pos+=strlen(pos); break; 
       case REBODY_NODE:sprintf(pos,"rebody "); pos+=strlen(pos); break;
       case HESSIAN_NODE: sprintf(pos,"hessian "); pos+=strlen(pos); break;
-      case SHOWQ_NODE: sprintf(pos,"simplex_to_fe"); pos+=strlen(pos); break;
-      case CLOSE_SHOW_NODE: sprintf(pos,"showq "); pos+=strlen(pos); break;
+      case SHOWQ_NODE: sprintf(pos,"showq "); pos+=strlen(pos); break;
+      case CLOSE_SHOW_NODE: sprintf(pos,"close_show "); pos+=strlen(pos); break;
       case HESSIAN_MENU_NODE:sprintf(pos,"hessian_menu "); pos+=strlen(pos); break;
       case DIRICHLET_NODE: sprintf(pos,"dirichlet "); pos+=strlen(pos); break;
       case SOBOLEV_NODE: sprintf(pos,"sobolev "); pos+=strlen(pos); break;
@@ -1670,7 +1671,10 @@ void exprint_recur(
          sprintf(pos,"function %s %s (",datatype_name[node->op4.ret_type],
                 g->name);
          pos += strlen(pos);
-         current_proc_locals[++current_proc_depth] = g->value.proc.locals;
+         /* a definition inside a procedure that has not run yet has its
+            locals only on its start node */
+         current_proc_locals[++current_proc_depth] = g->value.proc.locals ?
+            g->value.proc.locals : (node+node->left+node[node->left].left)->op5.locals;
          exprint_recur(node+node->left,PREC_ARG); /* arglist */
          if ( node->type == SET_FUNCTION_NODE )
          { strcat(pos,")\n"); pos += strlen(pos);
@@ -1704,7 +1708,10 @@ void exprint_recur(
        { struct global *g = globals(node[node->left].op1.name_id);
          sprintf(pos,"procedure %s (",g->name);
          pos += strlen(pos);
-         current_proc_locals[++current_proc_depth] = g->value.proc.locals;
+         /* a definition inside a procedure that has not run yet has its
+            locals only on its start node */
+         current_proc_locals[++current_proc_depth] = g->value.proc.locals ?
+            g->value.proc.locals : (node+node->left+node[node->left].left)->op5.locals;
          exprint_recur(node+node->left,PREC_ARG); /* arglist */
          if ( node->type == SET_ARGSPROC_NODE )
          { strcat(pos,")\n"); pos += strlen(pos);
@@ -1934,7 +1941,7 @@ void exprint_recur(
          return;
 
       case BODY_METIS_NODE:
-        sprintf(pos,"body-metis "); pos += strlen(pos);
+        sprintf(pos,"body_metis "); pos += strlen(pos);
          exprint_recur(node+node->left,PREC_ARG);
          return;
 
@@ -2130,7 +2137,8 @@ void exprint_recur(
      case WHEREAMI_COMMAND_NODE:
          sprintf(pos,"whereami ");
          pos += strlen(pos);
-         exprint_recur(node+node->left,prec_parent);
+         if ( node->left )
+           exprint_recur(node+node->left,prec_parent);
          return;
 
       case SINGLE_ELEMENT_INIT_NODE:
@@ -2198,6 +2206,31 @@ void exprint_recur(
 
       case UNSET_NO_REFINE_NODE:
          set_print(node,"unset","no_refine",prec_parent); break;
+
+      case UNSET_DENSITY_NODE:
+         set_print(node,"unset","density",prec_parent); break;
+
+      case UNSET_BARE_NODE:
+         set_print(node,"unset","bare",prec_parent); break;
+
+      case SET_NONCONTENT_NODE:
+         set_print(node,"set","noncontent",prec_parent); break;
+
+      case UNSET_NONCONTENT_NODE:
+         set_print(node,"unset","noncontent",prec_parent); break;
+
+      case UNSET_NO_DISPLAY_NODE:
+         set_print(node,"unset","no_display",prec_parent); break;
+
+      case UNSET_HIT_PARTNER_NODE:
+         set_print(node,"unset","hit_partner",prec_parent); break;
+
+      case UNSET_FACET_BODY_NODE:
+         set_print(node,"unset","bodies",prec_parent); break;
+
+      case HELP_KEYWORD_NODE:
+         sprintf(pos,"help %s",node->op1.string); pos += strlen(pos);
+         break;
 
       case SET_NO_TRANSFORM_NODE:
          set_print(node,"set","no_transform",prec_parent); break;
@@ -2286,10 +2319,28 @@ void exprint_recur(
 
 
       case SET_NO_HESSIAN_NORMAL_NODE:
-         set_print(node,"set","hessian_normal",prec_parent); break;
+         set_print(node,"set","no_hessian_normal",prec_parent); break;
 
       case UNSET_NO_HESSIAN_NORMAL_NODE:
-         set_print(node,"unset","hessian_normal",prec_parent); break;
+         set_print(node,"unset","no_hessian_normal",prec_parent); break;
+
+      case SET_TRIPLE_PT_NODE:
+         set_print(node,"set","triple_point",prec_parent); break;
+
+      case UNSET_TRIPLE_PT_NODE:
+         set_print(node,"unset","triple_point",prec_parent); break;
+
+      case SET_TETRA_PT_NODE:
+         set_print(node,"set","tetra_point",prec_parent); break;
+
+      case UNSET_TETRA_PT_NODE:
+         set_print(node,"unset","tetra_point",prec_parent); break;
+
+      case SET_AXIAL_POINT_NODE:
+         set_print(node,"set","axial_point",prec_parent); break;
+
+      case UNSET_AXIAL_POINT_NODE:
+         set_print(node,"unset","axial_point",prec_parent); break;
 
       case SET_INIT_NODE: break;
 
@@ -2467,7 +2518,14 @@ void exprint_recur(
 #elif defined(LONGDOUBLE)
          sprintf(pos,"%1.*Lg",DPREC,node->op1.real);
 #else
-         sprintf(pos,"%1.15g",node->op1.real);
+         /* fewest digits that read back as the same number */
+         { int digits;
+           for ( digits = 15 ; digits < 17 ; digits++ )
+           { sprintf(pos,"%1.*g",digits,node->op1.real);
+             if ( strtod(pos,NULL) == node->op1.real ) break;
+           }
+           sprintf(pos,"%1.*g",digits,node->op1.real);
+         }
 #endif 
          pos += strlen(pos);
          return;
@@ -2588,7 +2646,7 @@ void exprint_recur(
          return;
 
       case PUSHMMODULUS_NODE:
-         sprintf(pos,"%s.modulus",GEN_QUANT(node->op1.meth_id)->name);
+         sprintf(pos,"%s.modulus",METH_INSTANCE(node->op1.meth_id)->name);
          pos += strlen(pos);
          return;
 
@@ -2598,7 +2656,12 @@ void exprint_recur(
          return;
 
       case PUSHQVOLCONST_NODE:
-         sprintf(pos,"%s.volconst",globals(node->op1.quant_id)->name);
+         sprintf(pos,"%s.volconst",GEN_QUANT(node->op1.quant_id)->name);
+         pos += strlen(pos);
+         return;
+
+      case PUSHQTOLERANCE_NODE:
+         sprintf(pos,"%s.tolerance",GEN_QUANT(node->op1.quant_id)->name);
          pos += strlen(pos);
          return;
 

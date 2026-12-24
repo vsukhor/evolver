@@ -5,7 +5,7 @@ import shutil, struct, subprocess, sys, tempfile
 from pathlib import Path
 
 sys.dont_write_bytecode = True
-import formulas, surfaces
+import commands, formulas, surfaces
 import methods as quantity_methods
 
 HERE = Path(__file__).resolve().parent
@@ -125,18 +125,25 @@ def energy(label):
     return f'printf "@@ST {label} %.17g\\n",total_energy\n'
 
 
-def evolver(exe, model, script, args=(), timeout=60, prepend="", path=None, env=None):
+def evolver(exe, model, script, args=(), timeout=60, prepend="", path=None, env=None,
+            memory=None):
     """prepend goes before the datafile's own text; path overrides EVOLVERPATH;
-    env has further environment variables."""
+    env has further environment variables; memory caps the address space in bytes, for cases
+    whose failure is a runaway that could exhaust the machine (not for sanitizer builds, which
+    reserve far more address space than they use)."""
     with tempfile.TemporaryDirectory(prefix="evtest_") as tmp:
         (Path(tmp) / Path(model).name).write_bytes(prepend.encode() + Path(model).read_bytes())
         env = dict(os.environ, EVOLVERPATH=path or str(SAMPLES),
                    ASAN_OPTIONS="detect_leaks=0:halt_on_error=0",
                    TSAN_OPTIONS="halt_on_error=0", **(env or {}))
         text = script + mark("END") + "q\nq\n"
+        limit = None
+        if memory and "san" not in Path(exe).parent.name:
+            def limit():
+                resource.setrlimit(resource.RLIMIT_AS, (memory, memory))
         p = subprocess.Popen([str(exe), *args, Path(model).name], cwd=tmp, env=env,
                              stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                             stderr=subprocess.STDOUT)
+                             stderr=subprocess.STDOUT, preexec_fn=limit)
         try:
             out, _ = p.communicate(text.encode(), timeout=timeout)
             rc = p.returncode
@@ -4234,6 +4241,97 @@ def h_inverse_metric_surface_case(exe):
     return r
 
 
+COMMAND_MEMORY = 1 << 30  # printing a command used to loop until memory ran out
+
+
+def printed_commands(exe, snippets, prefix, wrap):
+    """Define each snippet as a procedure with wrap, print it, and return the run and, for
+    each, what defining it said and what printing it gave."""
+    script = commands.PREAMBLE + "".join(
+        mark(f"D{i}") + wrap(i, s) + mark(f"P{i}") + f"print {prefix}{i}\n" for i, s in enumerate(snippets))
+    r = evolver(exe, SAMPLES / "cube.fe", script + mark(f"D{len(snippets)}"), memory=COMMAND_MEMORY)
+    clean = lambda s: s.replace("Enter command: ", "").replace("more> ", "")
+    return r, [(clean(r.between(f"D{i}", f"P{i}")), clean(r.between(f"P{i}", f"D{i + 1}")).strip())
+               for i in range(len(snippets))]
+
+
+def command_print_case(exe, group):
+    """Commands printed back from procedures, as in dump files, must read back as the same
+    commands: some printed as other commands (showq as simplex_to_fe), with names that do not
+    exist (body-metis, long_jiggle), without a space (zoom 1 1 as zoom 11), not at all (unset
+    facet tension, help), or looped until memory ran out (zoom with arguments, whereami)."""
+    snippets = commands.GROUPS[group]
+    r1, first = printed_commands(exe, snippets, "tp", lambda i, s: f"tp{i} := {{ {s} }}\n")
+    yield "survives", r1.ended, r1.why()
+    r2, second = printed_commands(exe, [p for _, p in first], "tq", lambda i, p: f"tq{i} := {p}\n")
+    yield "survives reading back", r2.ended, r2.why()
+    for i, (s, (d1, p1), (d2, p2)) in enumerate(zip(snippets, first, second)):
+        trouble = re.search(r"ERROR \d+.*|WARNING \d+.*|Internal error.*|\(unknown\)|syntax error", d1 + p1)
+        if trouble:
+            yield f"{i} prints", False, f"{s!r}: {trouble.group(0)}"
+            continue
+        trouble = re.search(r"ERROR \d+.*|WARNING \d+.*|syntax error", d2)
+        yield (f"{i} reads back", not trouble and p1 == p2,
+               f"{s!r} printed as {p1!r}, " + (trouble.group(0) if trouble else f"then as {p2!r}"))
+    return r2
+
+
+DUMP_COMMANDS_MODEL = """parameter prm = 2
+define vertex attribute vmark real
+define fixarr real[3]
+quantity qq info_only method edge_length global
+"""
+
+DUMP_COMMANDS = r"""read
+function real fq(real ab, integer cc) { local dd; dd := ab^cc; return dd + 4*pi + 0.1 }
+procedure pr2(real ab) { printf "@@pr2 %.17g\n", ab*fq(ab,2) }
+work := { local aa; aa := 4*pi; fixarr[1] := aa/3;
+  for ( inx := 1 ; inx < 3 ; inx += 1 ) { if inx == 2 then break; printf "@@loop %d\n",inx };
+  foreach vertex vv where vv.x > 0.5 do vv.vmark := vv.x*2+1/3;
+  printf "@@w %.17g %.17g %.17g\n", aa, sum(vertex,vmark), fixarr[1];
+  xs := sprintf "%d-%s",3,"ab"; printf "@@s %s\n",xs; pr2(1.5);
+  printf "@@q %.17g %.17g\n", qq.value, qq.modulus; set vertex vmark 0 where id == 1 }
+never_run := { whereami; showq; close_show; zoom 1 0.5; help vertex; longj; body_metis 2;
+  unset vertex bare where id == 1; set facet noncontent where id == 1;
+  unset facet no_display where id == 1; print qq.volconst + qq.tolerance; prm := 4*pi + 1/3 }
+"""
+
+
+def dump_commands_case(exe):
+    """Procedures and functions written into a dump must give the same results when the dump is
+    loaded, and dumping that again must give the same file. Constants are written with as many
+    digits as it takes to read back the same number: 4*pi was saved as 12.5663706143592."""
+    cube = (SAMPLES / "cube.fe").read_text()
+    text = DUMP_COMMANDS_MODEL + cube.partition("\nread")[0] + "\n" + DUMP_COMMANDS
+    with tempfile.TemporaryDirectory(prefix="evdump_") as tmp:
+        d1, d2 = Path(tmp) / "d1.dmp", Path(tmp) / "d2.dmp"
+        r1 = written_model(exe, text, f'work\ndump "{d1}"\n', memory=COMMAND_MEMORY)
+        yield "survives", r1.ended, r1.why()
+        if not d1.exists():
+            yield "dumped", False, r1.out[-300:]
+            return r1
+        r2 = evolver(exe, d1, f'work\ndump "{d2}"\n', memory=COMMAND_MEMORY)
+        yield "survives reloading", r2.ended, r2.why()
+        err = re.search(r"ERROR \d+.*|WARNING \d+.*|syntax error", r1.out + r2.out)
+        yield "no error", not err, err.group(0) if err else ""
+        # results only, not the echoed source lines with their formats
+        results = [re.findall(r"^(?:Enter command: )?@@(\w+ [^%\n]*)$", r.out, re.M) for r in (r1, r2)]
+        yield "results", len(results[0]) == 5 and results[0] == results[1], f"{results[0]} then {results[1]}"
+        w = re.search(r"@@w (\d\S*)", r1.out)
+        yield "4*pi", w is not None and float(w.group(1)) == 4 * math.pi, w.group(0) if w else ""
+        lines = [p.read_text().splitlines() if p.exists() else [] for p in (d1, d2)]
+        body = [[l for l in ls if not (l.endswith(": Dump of structure.") or l.startswith("// datafilename"))]
+                for ls in lines]
+        yield "dumped again the same", bool(body[0]) and body[0] == body[1], \
+            next((f"{a!r} then {b!r}" for a, b in zip(*body) if a != b), f"{len(body[0])} and {len(body[1])} lines")
+        dumped = "\n".join(lines[0])
+        for want in ("aa := 12.566370614359172", "zoom 1 0.5", "help vertex", "longj", "body_metis 2",
+                     "showq", "close_show", "whereami", "unset vertices bare", "set facets noncontent",
+                     "unset facets no_display", "qq.volconst + qq.tolerance", "prm := 12.899703947692506"):
+            yield f"writes {want}", want in dumped, ""
+    return r2
+
+
 def function_formula_case(exe):
     """A formula with a call of a user function left the arguments on the stack when forces were
     calculated, so the rest of the formula went wrong."""
@@ -5239,6 +5337,9 @@ def recovery_cases():
     for name, axes in (("ellipse", (1.5, 0.7)), ("circle", (1, 1))):
         yield f"recovery/h_inverse_metric_{name}", lambda exe, a=axes: h_inverse_metric_flow_case(exe, *a)
     yield "recovery/h_inverse_metric_surface", h_inverse_metric_surface_case
+    for group in commands.GROUPS:
+        yield f"recovery/command_print_{group}", lambda exe, g=group: command_print_case(exe, g)
+    yield "recovery/dump_commands", dump_commands_case
     for name, script in (("gradient", "m 0.01\ng 3\n"), ("hessian", "hessian\n")):
         yield (f"recovery/derivatives_boundary_parameter_{name}",
                lambda exe, s=script: boundary_parameter_case(exe, s))

@@ -1496,7 +1496,7 @@ Tree:              WHERE_
             list[listtop].stack_delta = -1;
          }
          if ( right ) 
-         {  list[listtop].left = right - listtop;  /* radius expression */
+         {  list[listtop].right = right - listtop;  /* radius expression */
             list[listtop].stack_delta += -1;
          }
          break;

@@ -89,6 +89,14 @@ patterns for check names and, if the check only fails sometimes, `"intermittent"
   area of a bumpy film toward its minimum, and be refused outside the linear soapfilm model.
   A bubble on one-sided constraints must keep its volume, and `h_inverse_metric` must move a
   closed string by the discrete surface-diffusion formula, keeping its area.
+- **Commands written back.** `print` of a procedure, and `dump`, write the parsed commands back
+  as text. `commands.py` holds groups of command lines; `command_print_<group>` defines each
+  as a procedure, prints it, reads the printed text back as a new procedure and prints that.
+  Both printings must succeed and agree. `dump_commands` runs procedures, dumps, loads the
+  dump, runs them again and dumps again: the results and both dumps must agree, constants must
+  keep every digit, and certain commands must appear in the dump. These runs are limited to
+  1 GiB of memory (`memory=` in `evolver()`), because a fault in printing can loop until memory
+  runs out.
 - **Little memory.** `free_memory_stub.c` replaces `sysinfo()` in the test builds. A case sets
   `EVTEST_FREERAM` to a number of bytes to make Evolver believe that no more is free.
 - **One worker.** `one_worker_matches_serial` uses `-p1`, where races are impossible, so
@@ -100,7 +108,8 @@ Add a line to `TRAPPED` (a command that moves vertices) or `CONTEXTS` (an error 
 other setting) in `run.py`. `TRAPPED` lines also run with threads. To compare another
 quantity method with and without threads, add it to `METHODS`. A formula to differentiate goes
 in `FORMULAS` in `formulas.py`, away from any jump or kink; a command that changes the surface
-goes in `surface_cases()` in `run.py`. A quantity method goes in `CASES` in `methods.py`, with
+goes in `surface_cases()` in `run.py`. A command whose printed form should read back goes in a
+group of `GROUPS` in `commands.py`. A quantity method goes in `CASES` in `methods.py`, with
 the surface to use and any attributes it needs. A surface on which some points can slide
 without changing the energy, such as midpoints in the quadratic model, needs a spring like
 `STIFF`, or the Hessian is nearly singular and the check fails for that reason alone.
