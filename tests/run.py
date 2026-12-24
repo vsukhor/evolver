@@ -3859,8 +3859,9 @@ def indexed_coordinate_case(exe):
 
 def surface_case(exe, text, script, wanted):
     """Edits or pops a surface, then checks it with surfaces.Surface. wanted is what to compare:
-    vertices, edges, facets, bodies, euler, size, volume, popped (in all), the highest valence,
-    and in the string model the most edges at a vertex (spokes)."""
+    vertices, edges, facets, bodies, euler, size, volume, popped (in all), quads (popped by
+    pop_quad_to_quad), the highest valence, and in the string model the most edges at a vertex
+    (spokes)."""
     wanted = dict(wanted or {})
     r = written_model(exe, text, script + "\n" + mark("CHECK") + "C\n" + mark("CHECKED")
                       + surfaces.LISTING)
@@ -3881,12 +3882,82 @@ def surface_case(exe, text, script, wanted):
     found = {"vertices": len(s.points), "edges": len(s.edges), "facets": len(s.facets),
              "bodies": len(s.volumes), "euler": s.euler, "size": s.size, "volume": s.volume,
              "valence": max(s.valence.values(), default=0), "spokes": max(s.spokes.values(), default=0),
-             "popped": sum(map(int, re.findall(r"popped: (\d+)", r.out)))}
+             "popped": sum(map(int, re.findall(r"popped: (\d+)", r.out))),
+             "quads": sum(map(int, re.findall(r"pop_quad_to_quad count: (\d+)", r.out)))}
     for name, value in wanted.items():
         yield (f"right {name}", abs(found[name] - value) <= 1e-9,
                f"{found[name]:.12g} instead of {value:.12g}")
     return r
 
+
+TOTALS = ('printf "@@ST {0} %.17g %d %d %d %d\\n",total_area,vertex_count,edge_count,facet_count,'
+          'body_count\nforeach body bb do printf "@@{0}B %d %.17g\\n",bb.id,bb.volume\n')
+
+
+def lagrange_refine_case(exe, model, setup, string=False):
+    """Refining in the Lagrange model divides each polynomial patch into four of the same
+    degree (each edge into two, for strings), so the surface does not change: area and every
+    volume stay as they were."""
+    script = (setup + "recalc\n" + TOTALS.format("BEFORE") + "r\nrecalc\n" + TOTALS.format("AFTER")
+              + mark("CHECK") + "C\n" + mark("CHECKED"))
+    r = (written_model(exe, model, script) if isinstance(model, str)
+         else evolver(exe, model, script))
+    yield "survives", r.ended, r.why()
+    messages = re.findall(r"(?:ERROR|WARNING) \d+[^\n]*", r.out)
+    yield "no errors", not messages, "; ".join(messages[:3])
+    checked = r.between("CHECK", "CHECKED")
+    yield "C is clean", "Checks completed" in checked and "WARNING" not in checked, checked[-300:]
+    before, after = r.state("BEFORE"), r.state("AFTER")
+    if not (before and after):
+        yield "totals", False, "not printed"
+        return r
+    yield "same area", *close([after[0]], [before[0]], 1e-11 * before[0])
+    volumes = [dict(re.findall(rf"@@{tag}B (\d+) (\S+)", r.out)) for tag in ("BEFORE", "AFTER")]
+    worst = max((abs(float(volumes[1][b]) - float(v)) for b, v in volumes[0].items()), default=0)
+    yield "same volumes", worst <= 1e-11, f"a volume changed by {worst:.3g}"
+    if string:
+        yield "two edges for one", after[2] == 2 * before[2], f"{before[2]:g} -> {after[2]:g}"
+    else:
+        yield "four facets for one", after[3] == 4 * before[3], f"{before[3]:g} -> {after[3]:g}"
+    return r
+
+
+def torus_case(exe, script, wanted=None):
+    """Edits of twointor.fe, two cells filling a unit torus. Checked without the wraps Evolver
+    stores: every facet must close, adding its edges as vectors (ee.x, ee.y, ee.z include the
+    wrap), the facet areas from those vectors must add up to the total area, and
+    V - E + F - B must stay 0, as for any foam filling a torus."""
+    listing = ('recalc\nforeach facet ff do { printf "@@TF"; foreach ff.edge ee do '
+               'printf " %.17g %.17g %.17g",ee.x,ee.y,ee.z; printf "\\n" }\n'
+               + TOTALS.format("AFTER") + 'printf "@@ST volume %.17g\\n",sum(body,volume)\n')
+    r = evolver(exe, SAMPLES / "twointor.fe",
+                script + "\n" + mark("CHECK") + "C\n" + mark("CHECKED") + listing)
+    yield "survives", r.ended, r.why()
+    messages = re.findall(r"(?:ERROR|WARNING) \d+[^\n]*", r.out)
+    yield "no errors", not messages, "; ".join(messages[:3])
+    checked = r.between("CHECK", "CHECKED")
+    yield "C is clean", "Checks completed" in checked and "WARNING" not in checked, checked[-300:]
+    facets = [[float(x) for x in row.split()] for row in re.findall(r"@@TF (.*)", r.out)]
+    totals = r.state("AFTER")
+    if not facets or not totals:
+        yield "listed", False, "no facets"
+        return r
+    open_facets, area = 0, 0.0
+    for row in facets:
+        sides = [row[k:k + 3] for k in range(0, len(row), 3)]
+        open_facets += max(abs(sum(s[k] for s in sides)) for k in range(3)) > 1e-9
+        u, w = sides[0], [-x for x in sides[-1]]
+        n = (u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0])
+        area += math.sqrt(sum(x * x for x in n)) / 2
+    yield "facets close", not open_facets, f"{open_facets} facets do not close"
+    yield "areas add up", *close([area], [totals[0]], 1e-9)
+    euler = totals[1] - totals[2] + totals[3] - totals[4]
+    yield "V-E+F-B is 0", euler == 0, f"{euler:g}"
+    yield "fills the torus", *close(r.state("volume"), [1.0], 1e-9)
+    for name, value in (wanted or {}).items():
+        found = {"facets": totals[3], "edges": totals[2]}[name]
+        yield f"right {name}", found == value, f"{found:g} instead of {value:g}"
+    return r
 
 def surface_cases():
     """(name, datafile, commands, wanted) for surface_case()."""
@@ -3922,6 +3993,22 @@ def surface_cases():
     for name, before in (("", "o\n"), ("_refined", "o\ng 5\nr\n")):
         yield (f"pop_quad_to_quad{name}", cube, before + f"pop_quad_to_quad {film}",
                {"euler": 1, "volume": 8, "valence": 3})
+    # The quad left by o, in other shapes and orientations: longer one way, so the pairs of
+    # sides are taken the other way round; facets and edges turned over, so the corners are
+    # met from the other side; the films beside it in more pieces; and in the quadratic model.
+    box = surfaces.cone(([(1.4 * x, y, z) for x, y, z in surfaces.CUBE[0]], surfaces.CUBE[1]))
+    films = "refine edge ee where ee.valence==2 and sum(ee.vertex,fixed)<=1\n"
+    for name, text, volume, before in (
+            ("long", box, 11.2, "o\n"),
+            ("turned", cube, 8, "o\nreverse_orientation facet where id%2==0\n"
+                                "reverse_orientation edge where id%3==0\n"),
+            ("turned_all", box, 11.2, "o\nreverse_orientation facet\nreverse_orientation edge\n"),
+            ("split_films", box, 11.2, "o\n" + films),
+            ("split_films_turned", cube, 8, "o\n" + films + "reverse_orientation facet where id%2==0\n"),
+            ("quadratic", box, 11.2, "quadratic\no\n")):
+        back = "linear\n" if "quadratic" in before else ""
+        yield (f"pop_quad_to_quad_{name}", text, before + f"pop_quad_to_quad {film}\n" + back,
+               {"euler": 1, "volume": volume, "valence": 3, "quads": 1})
     for n in (4, 5, 6, 7):
         kept = {"euler": 1, "volume": n * math.sin(2 * math.pi / n), "bodies": n, "valence": 3}
         yield f"pop_edge_{n}", surfaces.book(n), "O", dict(kept, popped=n - 3)
@@ -3943,6 +4030,26 @@ def surface_cases():
     yield ("wall_two_films",
            surfaces.wall_cone(feet + tops, [(1, 5), (5, 2), (3, 6), (6, 4)], floor, [1]),
            "pop vertex[7]", {"popped": 1, "euler": 2})
+    # Two triple lines whose feet point nearly opposite ways pull apart with a twisted facet
+    # between them; two films touching at a point whose angles add to more than a half turn
+    # pull out a triangle, unless pop_disjoin is on.
+    def two_tops(angles, arcs):
+        return surfaces.wall_cone([(at(a), [1]) for a in angles[:4]]
+                                  + [(at(a, .7), []) for a in angles[4:]], arcs, floor, [1])
+    spokes = [(5, 1), (5, 2), (6, 3), (6, 4), (5, 6)]
+    pinch = [(1, 5), (5, 2), (3, 6), (6, 4)]
+    for name, angles, arcs, how, wanted in (
+            ("wall_two_edges_twist", (0, 160, 180, 340, 80, 260), spokes, "",
+             {"vertices": 9, "edges": 18, "facets": 10}),
+            ("wall_two_edges_twist_turned", (160, 0, 340, 180, 80, 260), spokes, "",
+             {"vertices": 9, "edges": 18, "facets": 10}),
+            ("wall_two_films_triangle", (0, 120, 180, 300, 60, 240), pinch, "",
+             {"vertices": 9, "edges": 16, "facets": 8, "euler": 1}),
+            ("wall_two_films_triangle_turned", (120, 0, 300, 180, 60, 240), pinch, "",
+             {"vertices": 9, "edges": 16, "facets": 8, "euler": 1}),
+            ("wall_two_films_disjoin", (0, 120, 180, 300, 60, 240), pinch, "pop_disjoin on\n",
+             {"vertices": 8, "edges": 10, "facets": 4, "euler": 2})):
+        yield name, two_tops(angles, arcs), how + "pop vertex[7]", dict(wanted, popped=1)
     # It comes off the wall that the triple line is less perpendicular to.
     for name, height, counts in (("low", .6, (7, 11, 5)), ("high", .8, (6, 9, 4))):
         yield (f"wall_two_walls_{name}", surfaces.wall_cone(
@@ -4562,6 +4669,29 @@ def recovery_cases():
     yield "recovery/indexed_coordinate", indexed_coordinate_case
     for name, *args in surface_cases():
         yield f"recovery/surface/{name}", lambda exe, a=args: surface_case(exe, *a)
+    # Lagrange refining is exact, in all orders, with either basis, in a torus too.
+    cube = surfaces.cone(surfaces.CUBE)
+    turned = "reverse_orientation edge where id%2==0\nreverse_orientation facet where id%3==0\n"
+    for name, model, before in (("cube", cube, ""), ("cube_turned", cube, turned),
+                                ("torus", SAMPLES / "twointor.fe", ""),
+                                ("string", surfaces.wheel(5), "")):
+        for order in ("lagrange 2", "lagrange 3", "lagrange 4", "bezier_basis on\nlagrange 2",
+                      "bezier_basis on\nlagrange 3"):
+            tag = order.replace("bezier_basis on\n", "bezier_").replace(" ", "")
+            yield (f"recovery/refine_exact/{name}_{tag}",
+                   lambda exe, a=(model, before + order + "\n", name == "string"):
+                   lagrange_refine_case(exe, *a))
+    # Edits in a torus, where edges wrap.
+    for name, script, wanted in (
+            ("refine", "r", {"facets": 288}), ("delete_edges", "r\nr\ndelete edge where id%7==0", {}),
+            ("tiny_edges", "r\nr\nt\n.05", {}), ("swap", "r\nedgeswap edge where id%5==0", {}),
+            ("pop", "r\nset vertex x x+.01*sin(5*id)\no", {}),
+            ("quadratic_delete", "quadratic\nr\ndelete edge where id%7==0\nlinear", {}),
+            ("quadratic_refine", "quadratic\nr\nlinear", {"facets": 288}),
+            ("lagrange_refine", "lagrange 3\nr\nlagrange 1", {"facets": 288}),
+            ("bezier_refine", "bezier_basis on\nlagrange 2\nr\nlagrange 1", {"facets": 288}),
+            ("pop_quad_to_quad", "r\no\npop_quad_to_quad facet", {})):
+        yield f"recovery/torus/{name}", lambda exe, a=(script, wanted): torus_case(exe, *a)
     for letter, bins in {"l": [96, 48], "t": [96, 48], "w": [96], "K": [96], "n": [120, 24]}.items():
         yield (f"recovery/histogram_{letter}",
                lambda exe, a=(letter, bins): histogram_case(exe, *a))

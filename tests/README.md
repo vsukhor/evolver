@@ -51,6 +51,11 @@ patterns for check names and, if the check only fails sometimes, `"intermittent"
   model, and edits in the quadratic and Lagrange models, which go back to the linear model
   before the check. In the string model a facet may be one open chain, as one that ends on a
   wall is; it has no area, and its bodies are not checked.
+- **Exact refining and the torus.** Refining in the Lagrange model, of any order and with
+  either basis, must leave area and every volume unchanged (`refine_exact/` cases). Edits of
+  `twointor.fe` are checked without the stored wraps (`torus/` cases): each facet must close
+  when its edges are added as vectors, the areas from those vectors must add up to the total,
+  and V - E + F - B must stay 0.
 - **Derivatives.** `formulas.py` holds each formula twice, for Evolver and for Python. One `g`
   step gives the forces and one `hessian` step the second derivatives, and both are compared
   with numerical derivatives of the Python version. Groups of formulas also cover values that

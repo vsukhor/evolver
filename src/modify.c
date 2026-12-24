@@ -822,8 +822,14 @@ edge_id edge_divide(edge_id e_id)
       for ( i = 0 ; i <= web.lagrange_order ; i++ )
         for ( j = 0 ; j < SDIM ; j++ )
           oldc[i][j] = oldx[i][j]; 
+      REAL endx[2][MAXCOORD];
       for ( i = 0 ; i <= 2*web.lagrange_order ; i++ )
         newx[i] = get_coord(allv[i]);
+      /* The ends do not move, and oldx has the head unwrapped into the
+         tail's unit cell, so writing it back would move the head vertex
+         by a period in a torus. */
+      newx[0] = endx[0];
+      newx[2*web.lagrange_order] = endx[1];
       mat_mult(bezier_refine_1d[web.lagrange_order],oldc,newx,
          2*web.lagrange_order+1,web.lagrange_order+1,SDIM); 
     }
