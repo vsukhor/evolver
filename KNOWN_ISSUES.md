@@ -1,6 +1,6 @@
 # Known issues
 
-Bugs found in this copy of Surface Evolver 2.70a, as of 2026-12-23.
+Bugs found in this copy of Surface Evolver 2.70a, as of 2026-12-24.
 Everything listed as fixed is fixed on `main`; the stock 2.70a release still has it.
 
 **Most important:** results computed with `-p` (threads) before the fix listed under
@@ -195,6 +195,7 @@ found that way are fixed. No other faults are known.
 | In the formula of an energy or constraint, `x[1]` was a component of the edge vector or facet normal for integrals over edges and facets, and never had derivatives. It is now the same as `x` | `8db5e27` |
 | Forces and Hessians of a formula that calls a function with arguments used the wrong numbers for the rest of the formula | `8db5e27` |
 | Forces and Hessians treated a function defined with `function` as a constant, so with arguments that depend on the coordinates, as in `fn1(x,y)`, the surface moved wrongly. The energy was right | `341d88f` |
+| Forces of a formula with the power -1 of something that depends on the coordinates, as in `(x+2)^(-1)` or `x*(y+z)^-1`, had the wrong sign for that part, and its Hessian was wrong as well, so the surface moved wrongly. The energy was right, and `1/(x+2)` was not affected | `f39d5d0` |
 | `facet_merge` could merge the wrong vertices with each other unless both facets had bodies, or a different vertex into one the facets share, which left a tangled surface | `c05f11c` |
 | Popping a vertex in the corner of three constraints took it off the first one, even if an edge there was still on it. It now comes off one that no edge is on, or stays | `c05f11c` |
 | Popping the end of a triple line in the corner of two constraints chose between them by an unset direction, so the same command could give different surfaces. The end now goes to the one the line is more perpendicular to | `f124ab2` |
