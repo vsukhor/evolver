@@ -501,7 +501,7 @@ order_succeed: ;
         set_prev_edge(fe,NULLID);
         fe = get_next_facet(fe);
         f_id = get_fe_facet(fe);
-        if ( !inverted(f_id) )
+        if ( valid_id(f_id) && !inverted(f_id) ) /* edges need not have facets */
           set_facet_fe(f_id,fe); // new start of edge chain
       } while ( !equal_id(fe,start_fe) );
 
@@ -512,7 +512,7 @@ order_succeed: ;
         set_prev_edge(fe,NULLID);
         fe = get_next_facet(fe);
         f_id = get_fe_facet(fe);
-        if ( !inverted(f_id) )
+        if ( valid_id(f_id) && !inverted(f_id) ) /* edges need not have facets */
           set_facet_fe(f_id,fe); // new start of edge chain
       } while ( !equal_id(fe,start_fe) );
 

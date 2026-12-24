@@ -1354,6 +1354,16 @@ edge_id facet_crosscut(
   { head_fe_neg = NULLID;
   }
 
+  /* A cut that splits the facet must end on it at both ends; with one end
+     off a closed facet the new facet would never close. */
+  if ( (valid_id(tail_fe) || valid_id(head_fe_neg))
+    && (valid_id(head_fe) || valid_id(tail_fe_neg))
+    && (!valid_id(tail_fe) || !valid_id(head_fe)) )
+  { sprintf(errmsg,"facet_crosscut: vertex %s not on facet %s\n",
+       valid_id(tail_fe) ? ELNAME(headv) : ELNAME(tailv),ELNAME2(old_f));
+    kb_error(5679,errmsg,RECOVERABLE);
+  }
+
   // stuff modified from cross_cut()
   attr = get_fattr(old_f);
   new_e = new_edge(tailv,headv,old_f);
@@ -1963,10 +1973,17 @@ otherend:
       f_id = get_fe_facet(fe);
       old_b = get_facet_body(f_id);
       b_id = dup_body(old_b);
-      new_f = dup_facet(f_id);
       new_bodies++;
-      set_body_facet(b_id,f_id);
-      set_facet_body(new_f,b_id);
+      /* A facet none of whose edges belongs to the original body goes to the
+         new body whole; only a facet split into pieces needs a new facet. */
+      { int j;
+        for ( j = 0 ; j < edgetop ; j++ )
+          if ( felist[j].wrapflag && (j != i)
+                 && equal_id(get_fe_facet(felist[j].f_id),f_id) )
+            break;
+        new_f = (j < edgetop) ? dup_facet(f_id) : f_id;
+      }
+      set_facet_body(new_f,b_id);  /* also makes it the body's first facet */
       set_facet_fe(new_f,fe);
       set_fe_facet(fe,new_f);
       stack[stacktop++] = fe;
@@ -1978,12 +1995,12 @@ otherend:
         ffe = get_prev_edge(fe);
         if ( !valid_id(ffe) ) goto anotherend;
         ff_id = get_fe_facet(ffe);
-        if ( !equal_id(ff_id,f_id) ) goto otherend;
+        if ( !equal_id(ff_id,f_id) && !equal_id(ff_id,new_f) ) goto anotherend;
         be = (struct bodyface *)bsearch((char *)&ffe,(char *)felist,
                     edgetop, sizeof(struct bodyface),FCAST ffcomp);
         if ( be == NULL ) 
           { kb_error(1249,"Internal error: string_rebody() cannot find edge on stack (old body).\n",WARNING);
-            goto otherend;
+            goto anotherend;
           }
         if ( !be->wrapflag )
         { be->wrapflag = 1; /* mark as part of original body */

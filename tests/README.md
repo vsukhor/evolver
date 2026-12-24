@@ -44,7 +44,12 @@ patterns for check names and, if the check only fails sometimes, `"intermittent"
 - **Editing and popping.** `surfaces.py` builds small foams, films on walls and string
   networks. After each command it works out areas, volumes and which facets meet from the
   printed vertices, edges and facets alone, and compares them with what Evolver reports. The
-  Euler characteristic shows if a command made or closed a hole.
+  Euler characteristic shows if a command made or closed a hole. The cases cover popping in
+  every shape the pop code knows (four triple points round a vertex, two films meeting on a
+  wall, string vertices on walls), facet_crosscut, vertex_merge and rebody in the string
+  model, and edits in the quadratic and Lagrange models, which go back to the linear model
+  before the check. In the string model a facet may be one open chain, as one that ends on a
+  wall is; it has no area, and its bodies are not checked.
 - **Derivatives.** `formulas.py` holds each formula twice, for Evolver and for Python. One `g`
   step gives the forces and one `hessian` step the second derivatives, and both are compared
   with numerical derivatives of the Python version. Groups of formulas also cover values that

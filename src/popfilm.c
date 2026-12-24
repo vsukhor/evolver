@@ -35,6 +35,14 @@ static int vfcomp(
   return 0;
 } // end vfcomp()
 
+/* Popping films works with the vertices of the linear and quadratic models
+   only; in the Lagrange model it left facets and bodies wrong. */
+static void film_pop_model_check(void)
+{ if ( (web.representation == SOAPFILM) && (web.modeltype == LAGRANGE) )
+    kb_error(2855,"Popping films only in the LINEAR or QUADRATIC model.\n",
+      RECOVERABLE);
+}
+
 int popfilm(void)
 {
   int popped = 0;
@@ -70,6 +78,7 @@ int edgepop_film(void)
      pop-worthy.
    */
 
+  film_pop_model_check();
   e_id = NULLEDGE;
   FOR_ALL_EDGES(e_id)
   { popped += pop_one_edge(e_id);
@@ -188,7 +197,20 @@ int facet_degfree(facet_id f_id)
 
 REAL new_displacement[MAXCOORD]; /* one normal of splittin wedge */
 
+static int pop_one_edge_r(edge_id,int);
+
 int pop_one_edge(edge_id e_id)
+{ film_pop_model_check();
+  return pop_one_edge_r(e_id,1);
+}
+
+/* refines: how many more times the edge may be divided to try again.  Once is
+   enough; without a limit, an edge that cannot be split even when divided,
+   such as one at a fixed vertex, was divided over and over. */
+static int pop_one_edge_r(
+  edge_id e_id,
+  int refines
+)
 {
   int facet_count = 0;
   facetedge_id fe_id,fe,key_fe=NULLID,new_key;
@@ -365,6 +387,14 @@ int pop_one_edge(edge_id e_id)
           ELNAME(e_id));
       kb_error(1299,errmsg, RECOVERABLE);
     }
+    /* Films meeting at a wire at 120 degrees or more, or a flat film, are
+       balanced: there is no wedge to pull out.  Only on a wall can two
+       films still come apart.  Without this, such an edge was divided
+       again and again.
+    */
+    if ( (facet_count <= 3) && (degfree != 2) && valid_id(key_fe)
+          && (maxcos < -0.5) && !phase_flag && !foundkraynik )
+      return 0;
   }
   if ( !valid_id(key_fe) ) return 0;
 
@@ -428,11 +458,13 @@ int pop_one_edge(edge_id e_id)
     popped++;
   }
 
-  /* if can't split forward or backward, divide edge and split */
-  if ( !didsplit )
+  /* if can't split forward or backward, divide edge and split; but not
+     two facets on a wall, which only two_split() can pop: try_prop() never
+     splits along such a line, so dividing it would only start over */
+  if ( !didsplit && (refines > 0) && !((facet_count == 2) && (degfree == 2)) )
   {
     edge_refine(e_id);
-    popped += pop_one_edge(e_id);  /* try again */
+    popped += pop_one_edge_r(e_id,refines-1);  /* try again */
   }
 
   return popped;
@@ -909,10 +941,11 @@ int two_split(
 )
 {
   (void)this_septum_flag;
-  facetedge_id headsplitlist[10];
+  facetedge_id *headsplitlist; /* room for both directions, joined below */
   int headsplitcount = 0;
   int headsplitflag = 0; /* whether to split end vertex */
-  facetedge_id tailsplitlist[10];
+  facetedge_id *tailsplitlist;
+  int maxlist = web.skel[EDGE].count + 1; /* no walk is longer */
   int tailsplitcount = 0;
   int tailsplitflag = 0; /* 7hether to split end vertex */
   facetedge_id fe_a,fe_aa,fe_aaa;
@@ -925,6 +958,9 @@ int two_split(
      checking that Y split is not more suitable all the way.
    */
 
+  headsplitlist = (facetedge_id*)temp_calloc(2*maxlist,sizeof(facetedge_id));
+  tailsplitlist = (facetedge_id*)temp_calloc(maxlist,sizeof(facetedge_id));
+
   /* Try forward */
   fe_a = key_fe;
   headsplitflag = 1;
@@ -932,10 +968,16 @@ int two_split(
   { int head_degfree;
     int aa_degfree;
 
+    if ( headsplitcount && equal_element(fe_a,key_fe) )
+      goto no_split; /* closed loop of wall edges */
+    if ( headsplitcount >= maxlist )
+    { headsplitflag = 0;
+      break;
+    }
     headsplitlist[headsplitcount++] = fe_a;
 
     /* test head vertex */
-    head_degfree = vertex_degfree(get_fe_headv(fe_a));
+    head_degfree = vertex_degfree(get_fe_tailv(fe_a)); /* far end */
     if ( head_degfree == 0 )
     { /* can't split */
       headsplitflag = 0;
@@ -988,10 +1030,16 @@ int two_split(
   { int tail_degfree;
     int aa_degfree;
 
+    if ( tailsplitcount && equal_element(fe_a,key_fe) )
+      goto no_split; /* closed loop of wall edges */
+    if ( tailsplitcount >= maxlist )
+    { tailsplitflag = 0;
+      break;
+    }
     tailsplitlist[tailsplitcount++] = fe_a;
 
     /* test tail vertex */
-    tail_degfree = vertex_degfree(get_fe_headv(fe_a));
+    tail_degfree = vertex_degfree(get_fe_tailv(fe_a)); /* far end */
     if ( tail_degfree == 0 )
     { /* can't split */
       tailsplitflag = 0;
@@ -1040,13 +1088,24 @@ int two_split(
 
   splitcount = headsplitcount + tailsplitcount - 1;
   if ( (splitcount == 1) && !headsplitflag && !tailsplitflag )
-    return 0;
+    goto no_split;
 
-  /* now get into one list for splitting */
-  for ( i = headsplitcount-1 ; i >= 0 ; i-- )
-   headsplitlist[i+tailsplitcount-1] = headsplitlist[i];
+  /* now get into one list for splitting, in order from tail to head, each
+     edge's tail the head of the one before.  The first walk went from key_fe
+     towards its tail, the second towards its head, so the first list goes in
+     backwards and the flags change ends.
+   */
+  for ( i = 0 ; i < headsplitcount/2 ; i++ )
+  { facetedge_id temp = headsplitlist[i];
+    headsplitlist[i] = headsplitlist[headsplitcount-1-i];
+    headsplitlist[headsplitcount-1-i] = temp;
+  }
   for ( i = 1 ; i < tailsplitcount ; i++ )
-   headsplitlist[tailsplitcount-i] = inverse_id(tailsplitlist[i]);
+   headsplitlist[headsplitcount-1+i] = inverse_id(tailsplitlist[i]);
+  { int temp = headsplitflag;   /* now for the vertex at the head end */
+    headsplitflag = tailsplitflag;
+    tailsplitflag = temp;
+  }
 
   /* Test to see if all edges have their facets less than 90 degrees
      apart, in which case we don't split, but let Y pull-out happen. 
@@ -1061,7 +1120,7 @@ int two_split(
     if ( SDIM_dot(normal,normala) < 0 )
       break;  /* too wide */
   }
-  if ( i == splitcount ) return 0;
+  if ( i == splitcount ) goto no_split;
   
 
   /* split new edge off with facetedges in list */
@@ -1128,8 +1187,14 @@ int two_split(
   }
 
   popped = splitcount;
-
+  temp_free((char*)headsplitlist);
+  temp_free((char*)tailsplitlist);
   return popped;
+
+no_split:
+  temp_free((char*)headsplitlist);
+  temp_free((char*)tailsplitlist);
+  return 0;
 } // end two_split()
 
 /**********************************************************************
@@ -1163,6 +1228,7 @@ int verpop_film(void)
 {
   int popcount = 0;
 
+  film_pop_model_check();
   while ( find_vertex_to_pop() )
   { popcount++;
   }
@@ -1283,6 +1349,7 @@ int pop_given_vertex(vertex_id v_id)
   
   if ( web.representation == STRING ) return pop_string_vertex(v_id);
 
+  film_pop_model_check();
   con_hits = v_hit_constraint_count(v_id);
   if ( con_hits ) 
     return pop_constrained_vertex(v_id);

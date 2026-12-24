@@ -4044,6 +4044,94 @@ def surface_cases():
             ("delete_facet", "delete facet[2]", dict(same, facets=3))):
         yield f"string_{name}", text, script, wanted
 
+    # Popping where films meet in ways the cases above miss. Four triple points round a vertex
+    # with cells of two and four sides: the ODD4CONE pop.
+    for name, shape in (("", (.5, 45)), ("_wide", (.3, 80)), ("_narrow", (.8, 20))):
+        text = surfaces.cone(surfaces.odd4(*shape))
+        kept = {"popped": 1, "euler": 1, "valence": 3, "facets": 32, "bodies": 4}
+        yield f"pop_odd4{name}", text, "o", kept
+        yield f"pop_odd4{name}_vertex", text, "pop vertex[9]", kept
+    # Two films meeting on a wall: at more than 120 degrees the line splits in two (two_split),
+    # at less it stays. Either way the area stays 4/sin(angle/2). The retries of O ran away and
+    # overran two_split's lists; two_split joined its halves wrongly; and a fixed line was
+    # refined without end.
+    for angle, n, popped in ((40, 4, 0), (100, 4, 4), (100, 12, 12), (140, 12, 12)):
+        text = surfaces.two_films(angle, n)
+        wanted = {"popped": popped, "edges": 7 * n + 2 + popped, "facets": 4 * n,
+                  "size": 4 / math.sin(math.radians(angle / 2)), "valence": 2}
+        for how in ("o", "O"):
+            yield f"wall_split_{angle}_{n}_{how}", text, how, wanted
+    yield ("wall_split_fixed", surfaces.two_films(40, inner="fixed"), "O",
+           {"popped": 0, "edges": 30, "size": 4 / math.sin(math.radians(20))})
+
+    # A string vertex on a wall, with and without facets; with none, popping it read a facet
+    # that is not there.
+    for name, angles, popped, edges in (("two", (45, 135), 1, 3), ("two_same_side", (60, 80), 1, 3),
+                                        ("three", (30, 90, 150), 2, 4),
+                                        ("four", (20, 70, 110, 160), 3, 6)):
+        for cells, bodies, more in ((False, False, ""), (True, False, "_cells"),
+                                    (True, True, "_bodies")):
+            if len(angles) == 2 and cells and not bodies:
+                continue
+            yield (f"string_wall_{name}{more}", surfaces.string_wall(angles, cells, bodies), "o",
+                   {"popped": popped, "spokes": 3, "facets": len(angles) - 1 if cells else 0,
+                    "edges": edges + (len(angles) - 1 if cells else 0)})
+    yield ("string_dissolve_free_edge", surfaces.string_wall((45, 135)),
+           "dissolve edge[1]\ndissolve vertex", {"vertices": 2, "edges": 1})
+
+    # Other edits of strings. rebody gave the old facet to the new body, left an empty facet
+    # behind, and made lists of facets that do not close.
+    pair = surfaces.string_pair()
+    yield ("string_vertex_merge", pair, "vertex_merge(2,5)\nvertex_merge(3,8)\nedge_merge(2,8)",
+           {"vertices": 6, "edges": 7, "facets": 2, "volume": 2, "euler": 1, "spokes": 3})
+    hexagon = surfaces.string_polygon(6)
+    yield ("string_vertex_merge_pinch", hexagon, "vertex_merge(1,4)",
+           {"vertices": 5, "edges": 6, "facets": 2, "bodies": 1})
+    yield ("string_vertex_merge_pinch_bare", surfaces.string_polygon(6, body=False),
+           "vertex_merge(1,4)", {"vertices": 5, "edges": 6, "facets": 2})
+    yield ("string_rebody", surfaces.wheel_shared_body(), "rebody",
+           {"bodies": 4, "facets": 4, "volume": 2, "euler": 1})
+    # facet_crosscut, in all its kinds of facet. A cut from a vertex off a closed facet made a
+    # facet that never closes.
+    cut = "ne := facet_crosscut(1,1,3)"
+    square = 2.0
+    circle = "space_dimension 2\nstring\nconstraint 1\nformula: x^2+y^2 = 1\n"
+    for name, text, script, wanted in (
+            ("", pair, cut, {"edges": 9, "facets": 3, "volume": 2}),
+            ("_fixed", surfaces.string_polygon(4, "fixed"), cut, {"edges": 5, "volume": square}),
+            ("_constraint", surfaces.string_polygon(4, "constraint 1", head=circle), cut,
+             {"edges": 5, "facets": 2, "volume": square}),
+            ("_quadratic", pair, f"quadratic\n{cut}\nlinear", {"edges": 9, "facets": 3, "volume": 2}),
+            ("_hexagon_quadratic", hexagon, "quadratic\nne := facet_crosscut(1,1,4)\nlinear",
+             {"edges": 7, "facets": 2, "volume": 1.5 * math.sqrt(3)}),
+            ("_bare", surfaces.string_polygon(5, body=False), "ne := facet_crosscut(1,2,4)",
+             {"edges": 6, "facets": 2}),
+            ("_off_facet", pair, "ne := facet_crosscut(1,1,7)",
+             {"message": "ERROR 5679", "edges": 8, "facets": 2})):
+        yield f"string_crosscut{name}", text, script, wanted
+
+    # Edits in the quadratic and Lagrange models, back in the linear one for the check. Films
+    # did not pop right in the Lagrange model and now refuse to.
+    cube = surfaces.cone(surfaces.CUBE)
+    same = {"volume": 8, "euler": 1, "bodies": 6}
+    for model, back in (("quadratic", "linear"), ("lagrange 2", "lagrange 1"),
+                        ("lagrange 3", "lagrange 1"), ("bezier_basis on\nlagrange 2", "lagrange 1")):
+        tag = model.replace("bezier_basis on\n", "bezier_").replace(" ", "")
+        for name, script in (("refine", "r\nr"), ("swap", "r\nedgeswap edge where id%5==0")):
+            yield f"{tag}_{name}", cube, f"{model}\n{script}\n{back}", same
+        if model == "quadratic":
+            for name, script, more in (("delete", "r\ndelete edge where id%7==0", {}),
+                                       ("delete_fixed", "delete edge where fixed", {"edges": 44}),
+                                       ("long", "l\n.5", {}), ("pop", "o", {"popped": 1})):
+                yield f"{tag}_{name}", cube, f"{model}\n{script}\n{back}", dict(same, **more)
+        else:
+            for name, script in (("o", "o"), ("O", "O"), ("pop_vertex", "pop vertex[9]"),
+                                 ("pop_edge", "pop edge[1]")):
+                yield (f"{tag}_refuses_{name}", cube, f"{model}\n{script}\n{back}",
+                       dict(same, message="ERROR 2855", edges=44))
+            yield (f"string_{tag}_pop", surfaces.wheel(5), f"{model}\no\n{back}",
+                   {"popped": 2, "bodies": 5, "euler": 1, "spokes": 3})
+
 
 def histogram_case(exe, letter, bins):
     """Commands that ask for a limit show a histogram on h. An answer that is no number read

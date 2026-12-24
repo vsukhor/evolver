@@ -177,6 +177,89 @@ def wheel(n):
     return b.text()
 
 
+
+def odd4(lift=0.5, gap=45):
+    """A solid for cone(): four triple points on the equator of the unit sphere, with two cells
+    of two sides (from 0 to gap degrees, and from 180 to 180+gap) and two of four. Popping the
+    centre of its cone needs the ODD4CONE case."""
+    def unit(p):
+        r = math.sqrt(sum(c * c for c in p))
+        return tuple(c / r for c in p)
+
+    corners = [on_sphere(0), on_sphere(gap), on_sphere(180), on_sphere(180 + gap)]
+    bends = [unit(on_sphere(a, z)) for a in (gap / 2, 180 + gap / 2) for z in (lift, -lift)]
+    return corners + bends, [[6, 2, 5, 1], [8, 4, 7, 3], [1, 5, 2, 3, 7, 4], [4, 8, 3, 2, 6, 1]]
+
+
+def two_films(angle, n=4, inner=""):
+    """Two films from fixed wires at height 1/tan(angle/2) down to one line of n edges on the
+    floor z = 0, where they meet at the given angle (degrees); inner goes on their other edges.
+    Their area is 4/sin(angle/2)."""
+    b = Builder("constraint 1\nformula: z = 0\n")
+    h = 1 / math.tan(math.radians(angle / 2))
+    xs = [-1 + 2 * k / n for k in range(n + 1)]
+    floor = [b.point(x, 0, 0, more="fixed constraint 1" if k in (0, n) else "constraint 1")
+             for k, x in enumerate(xs)]
+    tops = [[b.point(x, s, h) for x in xs] for s in (-1, 1)]
+    for k in range(n):
+        b.edge(floor[k], floor[k + 1], "constraint 1")
+    for top in tops:
+        for k in range(n):
+            b.edge(top[k], top[k + 1], "fixed")
+        b.edge(floor[0], top[0], "fixed")
+        b.edge(floor[n], top[n], "fixed")
+    for s, top in zip((1, -1), tops):
+        for k in range(n):
+            q = [floor[k], floor[k + 1], top[k + 1], top[k]][::s]
+            b.face(q[:3], "", inner)
+            b.face([q[0], q[2], q[3]], "", inner)
+    return b.text()
+
+
+def string_polygon(n, facet="", rim="", body=True, head="space_dimension 2\nstring\n"):
+    """String model: a regular n-gon on the unit circle, one facet, in a body if body."""
+    b = Builder(head)
+    corners = [b.point(math.cos(2 * math.pi * k / n), math.sin(2 * math.pi * k / n), more="")
+               for k in range(n)]
+    f = b.face(corners, facet, rim)
+    if body:
+        b.bodies.append([f])
+    return b.text()
+
+
+def string_pair():
+    """String model: two unit squares side by side, a body each, with vertices of their own on
+    the side they share: 2 and 3 of the first, 5 and 8 of the second. Vertices 1-4 and 5-8 go
+    round them from the bottom left."""
+    b = Builder("space_dimension 2\nstring\n")
+    for x in (0, 1):
+        corners = [b.point(x + dx, dy, more="") for dx, dy in ((0, 0), (1, 0), (1, 1), (0, 1))]
+        b.bodies.append([b.face(corners)])
+    return b.text()
+
+
+def string_wall(angles, cells=False, bodies=False):
+    """String model: edges from vertex 1, on the wall y = 0, out to fixed vertices on the unit
+    circle at the given angles (degrees from the wall). With cells, fixed chords close a facet
+    between each two neighbouring edges; with bodies, each facet is a body."""
+    b = Builder("space_dimension 2\nstring\nconstraint 1\nformula: y = 0\n")
+    centre = b.point(0, 0, more="constraint 1")
+    ends = [b.point(math.cos(math.radians(a)), math.sin(math.radians(a))) for a in angles]
+    for end in ends:
+        b.edge(centre, end)
+    for p, q in zip(ends, ends[1:]) if cells else ():
+        f = b.face([centre, p, q], "", "fixed")
+        if bodies:
+            b.bodies.append([f])
+    return b.text()
+
+
+def wheel_shared_body(n=4):
+    """wheel(n) with cells 1 and 3 in one body, body 1."""
+    head, _, rows = wheel(n).partition("bodies\n")
+    others = [row.split()[1] for row in rows.split("\n") if row and row.split()[0] not in "13"]
+    return head + "bodies\n1 1 3\n" + "".join(f"{i} {f}\n" for i, f in enumerate(others, 2))
+
 # Prints the whole surface for read_surface().
 LISTING = r"""
 printf "@@SURFACE\n"
@@ -212,10 +295,18 @@ class Surface:
         self.valence = collections.Counter({e: 0 for e in self.edges})
         volumes, rims = collections.Counter(), collections.defaultdict(collections.Counter)
         area = 0.0
-        facets = collections.Counter()
+        facets, open_bodies = collections.Counter(), set()
         for f, (front, back, *sides) in self.facets.items():
             ends = [self.edges[abs(s)][::1 if s > 0 else -1] for s in sides]
-            if any(a[1] != b[0] for a, b in zip(ends, ends[1:] + ends[:1])):
+            gaps = sum(a[1] != b[0] for a, b in zip(ends, ends[1:] + ends[:1]))
+            if flat and gaps == 1 and ends[-1][1] != ends[0][0]:
+                # A string facet may end on a wall: one chain, open between its last and first
+                # vertices. It has no area, so neither has a body it bounds.
+                open_bodies.update((front, back))
+                for s in sides:
+                    self.valence[abs(s)] += 1
+                continue
+            if gaps:
                 self.faults.append(f"facet {f} is not closed")
                 continue
             corners = [a for a, _ in ends]
@@ -246,6 +337,8 @@ class Surface:
         if not flat and any(n > 1 for n in facets.values()):
             self.faults.append("two facets have the same vertices")
         for b, volume in self.volumes.items():
+            if b in open_bodies:
+                continue
             if not flat and any(rims[b].values()):
                 self.faults.append(f"body {b} is open")
             elif abs(volumes[b] - volume) > 1e-9:
