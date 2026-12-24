@@ -3866,18 +3866,20 @@ def surface_case(exe, text, script, wanted):
     r = written_model(exe, text, script + "\n" + mark("CHECK") + "C\n" + mark("CHECKED")
                       + surfaces.LISTING)
     yield "survives the commands", r.ended, r.why()
-    allowed = wanted.pop("message", None)
+    allowed = wanted.pop("message", ())
+    allowed = (allowed,) if isinstance(allowed, str) else allowed
+    floor = wanted.pop("floor", False)
     messages = re.findall(r"(?:ERROR|WARNING) \d+[^\n]*|syntax error", r.out)
-    messages = [m for m in messages if not (allowed and allowed in m)]
+    messages = [m for m in messages if not any(a in m for a in allowed)]
     yield "no errors", not messages, "; ".join(messages[:3])
-    if allowed:
-        yield "says so", allowed in r.out, allowed
+    for a in allowed:
+        yield "says so", a in r.out, a
     walls = wanted.pop("walls", None)
     if walls:
         yield "right walls", r.state("walls") == walls, f"{r.state('walls')} instead of {walls}"
     checked = r.between("CHECK", "CHECKED")
     yield "C is clean", "Checks completed" in checked and "WARNING" not in checked, checked[-300:]
-    s = surfaces.Surface(r.out)
+    s = surfaces.Surface(r.out, floor)
     yield "consistent", not s.faults, "; ".join(s.faults[:4])
     found = {"vertices": len(s.points), "edges": len(s.edges), "facets": len(s.facets),
              "bodies": len(s.volumes), "euler": s.euler, "size": s.size, "volume": s.volume,
@@ -3922,15 +3924,16 @@ def lagrange_refine_case(exe, model, setup, string=False):
     return r
 
 
-def torus_case(exe, script, wanted=None):
-    """Edits of twointor.fe, two cells filling a unit torus. Checked without the wraps Evolver
-    stores: every facet must close, adding its edges as vectors (ee.x, ee.y, ee.z include the
+def torus_case(exe, script, wanted=None, model="twointor.fe", cell=1.0):
+    """Edits of twointor.fe, two cells filling a unit torus, or of symtest.fe, the same cells
+    in the general symmetry-group code, whose volumes are not computed (cell None). Checked
+    without the wraps Evolver stores: every facet must close, adding its edges as vectors (ee.x, ee.y, ee.z include the
     wrap), the facet areas from those vectors must add up to the total area, and
     V - E + F - B must stay 0, as for any foam filling a torus."""
     listing = ('recalc\nforeach facet ff do { printf "@@TF"; foreach ff.edge ee do '
                'printf " %.17g %.17g %.17g",ee.x,ee.y,ee.z; printf "\\n" }\n'
                + TOTALS.format("AFTER") + 'printf "@@ST volume %.17g\\n",sum(body,volume)\n')
-    r = evolver(exe, SAMPLES / "twointor.fe",
+    r = evolver(exe, SAMPLES / model,
                 script + "\n" + mark("CHECK") + "C\n" + mark("CHECKED") + listing)
     yield "survives", r.ended, r.why()
     messages = re.findall(r"(?:ERROR|WARNING) \d+[^\n]*", r.out)
@@ -3953,9 +3956,11 @@ def torus_case(exe, script, wanted=None):
     yield "areas add up", *close([area], [totals[0]], 1e-9)
     euler = totals[1] - totals[2] + totals[3] - totals[4]
     yield "V-E+F-B is 0", euler == 0, f"{euler:g}"
-    yield "fills the torus", *close(r.state("volume"), [1.0], 1e-9)
+    if cell is not None:
+        yield "fills the torus", *close(r.state("volume"), [cell], 1e-9)
     for name, value in (wanted or {}).items():
-        found = {"facets": totals[3], "edges": totals[2]}[name]
+        found = {"facets": totals[3], "edges": totals[2], "bodies": totals[4],
+                 "quads": sum(map(int, re.findall(r"pop_quad_to_quad count: (\d+)", r.out)))}[name]
         yield f"right {name}", found == value, f"{found:g} instead of {value:g}"
     return r
 
@@ -4009,6 +4014,16 @@ def surface_cases():
         back = "linear\n" if "quadratic" in before else ""
         yield (f"pop_quad_to_quad_{name}", text, before + f"pop_quad_to_quad {film}\n" + back,
                {"euler": 1, "volume": volume, "valence": 3, "quads": 1})
+    # The quad itself in more facets. Split three times, deleting its edges stops short around
+    # a vertex of many edges; building the new quad then broke the surface, and now it stops
+    # with the old one collapsed.
+    inner = "refine edge ee where ee.valence==2 and sum(ee.vertex,fixed)==0\n"
+    for k in (1, 2, 3):
+        wanted = {"euler": 1, "volume": 8, "quads": int(k < 3)}
+        if k == 3:
+            wanted["message"] = ("WARNING 1903", "WARNING 6127")
+        yield (f"pop_quad_to_quad_split_{k}", cube, "o\n" + inner * k + f"pop_quad_to_quad {film}",
+               wanted)
     for n in (4, 5, 6, 7):
         kept = {"euler": 1, "volume": n * math.sin(2 * math.pi / n), "bodies": n, "valence": 3}
         yield f"pop_edge_{n}", surfaces.book(n), "O", dict(kept, popped=n - 3)
@@ -4050,6 +4065,12 @@ def surface_cases():
             ("wall_two_films_disjoin", (0, 120, 180, 300, 60, 240), pinch, "pop_disjoin on\n",
              {"vertices": 8, "edges": 10, "facets": 4, "euler": 2})):
         yield name, two_tops(angles, arcs), how + "pop vertex[7]", dict(wanted, popped=1)
+    # The same with each film closed into a body: the triangle gets a septum between them.
+    for name, feet, tops, wanted in (("triangle", (0, 120, 180, 300), (60, 240), {"facets": 11}),
+                                     ("open", (0, 90, 180, 270), (45, 225), {"facets": 6})):
+        yield (f"wall_two_bodies_{name}",
+               surfaces.capped_films([at(a) for a in feet], [at(a, .7) for a in tops]),
+               "pop vertex[7]", dict(wanted, popped=1, bodies=2, floor=True))
     # It comes off the wall that the triple line is less perpendicular to.
     for name, height, counts in (("low", .6, (7, 11, 5)), ("high", .8, (6, 9, 4))):
         yield (f"wall_two_walls_{name}", surfaces.wall_cone(
@@ -4692,6 +4713,17 @@ def recovery_cases():
             ("bezier_refine", "bezier_basis on\nlagrange 2\nr\nlagrange 1", {"facets": 288}),
             ("pop_quad_to_quad", "r\no\npop_quad_to_quad facet", {})):
         yield f"recovery/torus/{name}", lambda exe, a=(script, wanted): torus_case(exe, *a)
+        if name in ("refine", "delete_edges", "tiny_edges", "quadratic_delete", "pop"):
+            yield (f"recovery/torus/symmetry_group_{name}",
+                   lambda exe, a=(script, wanted, "symtest.fe", None): torus_case(exe, *a))
+    # tordup (y) doubles the cell along a period. In 16 cells the square faces of the Kelvin
+    # cells have triple lines with ends of their own, so pop_quad_to_quad can turn them.
+    for name, script, cell, wanted in (
+            ("tordup", "y 1", 2, {"bodies": 4, "facets": 144}),
+            ("tordup_all", "y 1\ny 2\ny 3", 8, {"bodies": 16, "facets": 576}),
+            ("tordup_pop_quad_to_quad", "y 1\ny 2\ny 3\npop_quad_to_quad facet", 8, {"quads": 47})):
+        yield (f"recovery/torus/{name}",
+               lambda exe, a=(script, wanted, "twointor.fe", cell): torus_case(exe, *a))
     for letter, bins in {"l": [96, 48], "t": [96, 48], "w": [96], "K": [96], "n": [120, 24]}.items():
         yield (f"recovery/histogram_{letter}",
                lambda exe, a=(letter, bins): histogram_case(exe, *a))

@@ -98,6 +98,23 @@ def book(n):
     return b.text()
 
 
+def capped_films(feet, tops):
+    """Two films from vertex 7 on the floor z = 0, each a fan over feet[k], tops[k], feet[k+1]
+    (points 1-4 on the floor, 5-6 above), closed into a body by a fixed cap; each body is open
+    only on the floor."""
+    b = Builder("constraint 1\nformula: z = 0\n")
+    for p in feet:
+        b.point(*p, more="fixed constraint 1")
+    for p in tops:
+        b.point(*p)
+    centre = b.point(0, 0, 0, more="constraint 1")
+    for k in range(1, 5):
+        b.edge(centre, k, "constraint 1")
+    for first, top in ((1, 5), (3, 6)):
+        film = [b.face([centre, first, top], "", "fixed"), b.face([centre, top, first + 1], "", "fixed")]
+        b.bodies.append(film + [b.face([first, first + 1, top], "fixed", "fixed")])
+    return b.text()
+
 def on_sphere(angle, z=0.0):
     a, r = math.radians(angle), math.sqrt(1 - z * z)
     return math.cos(a) * r, math.sin(a) * r, z
@@ -278,7 +295,9 @@ class Surface:
     """What LISTING printed, with sizes and faults worked out from the vertices, edges and
     facets alone. Films and strings of the linear model only."""
 
-    def __init__(self, out):
+    def __init__(self, out, floor=False):
+        """floor: bodies may be open where they meet the plane z = 0, which adds nothing to
+        their volume."""
         out = out.rpartition("@@SURFACE\n")[2]
 
         def rows(kind):
@@ -339,7 +358,7 @@ class Surface:
         for b, volume in self.volumes.items():
             if b in open_bodies:
                 continue
-            if not flat and any(rims[b].values()):
+            if not flat and not floor and any(rims[b].values()):
                 self.faults.append(f"body {b} is open")
             elif abs(volumes[b] - volume) > 1e-9:
                 self.faults.append(f"body {b} has volume {volumes[b]:.9g}, not {volume:.9g}")

@@ -2907,12 +2907,13 @@ int pop_tri_to_edge(facet_id f_id)
   if ( retval == 0 ) return 0;
 
   /* now finish elimination by eliminating the remaining facet edge */
+  /* delete_edge leaves the edge to its caller, but only if it deleted it */
   if ( valid_element(ea) ) 
-  { retval = delete_edge(ea); free_element(ea); }
+  { retval = delete_edge(ea); if ( retval ) free_element(ea); }
   else if ( valid_element(eb) ) 
-  { retval = delete_edge(eb); free_element(eb); }
+  { retval = delete_edge(eb); if ( retval ) free_element(eb); }
   else if ( valid_element(ec) ) 
-  { retval = delete_edge(ec); free_element(ec); }
+  { retval = delete_edge(ec); if ( retval ) free_element(ec); }
   else retval = 0;
   if ( retval == 0 )
   { if ( verbose_flag )
@@ -3946,17 +3947,40 @@ int pop_quad_to_quad(facet_id f_id /* one facet of the quadrilateral */)
 
   /* Delete original quadrilateral by deleting the short edges */
   keepfe = get_next_facet(quad_triples[0]);
+  /* delete_edge may refuse; an edge it did not delete is still in use */
   e_id = get_fe_edge(quad_triples[1]);
-  delete_edge(e_id);
+  if ( !delete_edge(e_id) )
+  { free_element(newf);
+    sprintf(msg,"pop_quad_to_quad fails on facet %s since edge %s cannot be deleted.\n",
+      ELNAME(f_id),ELNAME1(e_id));
+    outstring(msg);
+    return 0;
+  }
   free_element(e_id);
   e_id = get_fe_edge(quad_triples[3]);
-  delete_edge(e_id);
+  if ( !delete_edge(e_id) )
+  { free_element(newf);
+    sprintf(errmsg,"pop_quad_to_quad on facet %s stopped after deleting one short edge, since edge %s cannot be deleted.\n",
+      ELNAME(f_id),ELNAME1(e_id));
+    kb_error(6124,errmsg,WARNING);
+    return 0;
+  }
   free_element(e_id);
 
   /* now delete any leftover quadrilateral facets */
   for ( i = 0 ; i < qfcount ; i++ )
     if ( valid_element(quadfacets[i]) )
       delete_facet(quadfacets[i]);
+  /* A facet delete_facet refused is still there, and the new quad would be
+     built round it; stop with the old quad collapsed, which is a valid surface. */
+  for ( i = 0 ; i < qfcount ; i++ )
+    if ( valid_element(quadfacets[i]) )
+    { free_element(newf);
+      sprintf(errmsg,"pop_quad_to_quad on facet %s stopped after collapsing the quadrilateral, since facet %s cannot be deleted.\n",
+        ELNAME(f_id),ELNAME1(quadfacets[i]));
+      kb_error(6125,errmsg,WARNING);
+      return 0;
+    }
 
   /* make sure all the triple lines are left */
   for ( i = 0 ; i < 4 ; i++ )
@@ -3967,10 +3991,38 @@ int pop_quad_to_quad(facet_id f_id /* one facet of the quadrilateral */)
              ELNAME(f_id));
         strcat(errmsg,"New quad not created.\n");
         kb_error(2828,errmsg,WARNING);
+        free_element(newf);
+        return 0;
       }
  
   /* Identify the remaining edge */
   keepe = get_fe_edge(keepfe);
+
+  /* The new quad is built on the assumption that each end of keepe has four
+     triple lines besides keepe, the outer ones of the two corners merged
+     there. Check before building anything. */
+  for ( i = 0 ; i < 2 ; i++ )
+  { vertex_id v_id = i ? get_edge_headv(keepe) : get_edge_tailv(keepe);
+    edge_id start_e = get_vertex_edge(v_id);
+    int count = 0, known = 1;
+    ee_id = start_e;
+    do
+    { if ( (get_edge_valence(ee_id) == 3) && !equal_element(ee_id,keepe) )
+      { count++;
+        for ( j = 0 ; j < 8 ; j++ )
+          if ( equal_element(ee_id,other_triples[j/2][j%2]) ) break;
+        if ( j == 8 ) known = 0;
+      }
+      ee_id = get_next_tail_edge(ee_id);
+    } while ( !equal_id(ee_id,start_e) && (count <= 8) );
+    if ( (count != 4) || !known )
+    { free_element(newf);
+      sprintf(errmsg,"pop_quad_to_quad on facet %s stopped after collapsing the quadrilateral, since the triple lines at vertex %s are not as expected.\n",
+        ELNAME(f_id),ELNAME1(v_id));
+      kb_error(6127,errmsg,WARNING);
+      return 0;
+    }
+  }
 
   /* Create new quad */
   newv[0] = get_edge_tailv(keepe);

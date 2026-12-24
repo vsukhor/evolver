@@ -55,7 +55,8 @@ patterns for check names and, if the check only fails sometimes, `"intermittent"
   either basis, must leave area and every volume unchanged (`refine_exact/` cases). Edits of
   `twointor.fe` are checked without the stored wraps (`torus/` cases): each facet must close
   when its edges are added as vectors, the areas from those vectors must add up to the total,
-  and V - E + F - B must stay 0.
+  and V - E + F - B must stay 0. The same edits run on `symtest.fe`, the same foam in the
+  general symmetry-group code, and on the cell doubled by `tordup` (`y`).
 - **Derivatives.** `formulas.py` holds each formula twice, for Evolver and for Python. One `g`
   step gives the forces and one `hessian` step the second derivatives, and both are compared
   with numerical derivatives of the Python version. Groups of formulas also cover values that
