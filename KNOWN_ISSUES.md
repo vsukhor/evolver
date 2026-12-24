@@ -82,6 +82,10 @@ faults are known.
 - **In squared gradient mode, `total_energy` can be larger than the value a seek prints.**
   With `hessian_normal on`, the seek ignores forces along the surface, while `recalc`
   includes them.
+- **`dirichlet` and `sobolev` work only on soapfilm surfaces in the linear model**, and
+  are refused elsewhere (ERRORs 6128 and 6129). They move only the corners of plane
+  triangles. Plain `lanczos` does no reorthogonalization, so only its eigenvalue nearest
+  the probe is reliable; choice R of `hessian_menu` gives them all.
 
 ## Fixed
 
@@ -230,6 +234,10 @@ faults are known.
 | `mean_curvature_integral` could give rim edges, on one facet, ±π times half their length instead of 0, so the energy was wrong and jumped with the slightest move. It depended on rounding: builds that fuse multiply-adds, such as with `-march=native`, were affected | `b0bf608` |
 | Refining with `bezier_basis on` in a torus moved vertices by a period, so the area grew about tenfold (3.35 to 37.1 on `twointor.fe`) | `219597c` |
 | `pop_quad_to_quad` on a quadrilateral split into many facets could stop halfway (ERROR 2820) and leave a broken surface, which `C` rejected. It now checks first and stops with the old quadrilateral collapsed (WARNING 6127). It and `pop_tri_to_edge` also freed edges that `delete_edge` had refused to delete | `7d9deb8` |
+| `dirichlet` and `dirichlet_seek` always stopped with "Internal error: Empty linear system": they cleared their linear system right after building it | `ce7aa9b` |
+| `sobolev_mode on` switched `dirichlet_mode` instead, so Sobolev mode never came on | `ce7aa9b` |
+| `dirichlet` and `sobolev` in the quadratic and Lagrange models moved only the corner vertices and raised the area; in the string model they did nothing. Now refused with ERRORs 6128 and 6129 | `ce7aa9b` |
+| A body with fixed volume on one-sided constraints (`nonnegative`, `nonpositive`) never held its volume once the correction pulled vertices off a constraint: it overshot, and pressed between two plates the volume swung between 1 and 0.94 | `ce7aa9b` |
 
 If you used `squared_gradient on`, or `G` in `hessian_menu`, on a surface with a fixed
 volume or quantity, repeat those runs. The same goes for `approximate_curvature` with
