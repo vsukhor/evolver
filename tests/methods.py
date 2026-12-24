@@ -148,6 +148,10 @@ CASES = {
        for m in ["hooke_energy", "hooke3_energy", "sq_gauss_curvature", "circle_willmore"]
        + CURVATURE},
     **{f"ball_{m}": ("ball", *_method(m, ELASTIC_ATTRIBUTES, ELASTIC_SETUP), m) for m in ELASTIC},
+    # Rest lengths are the lengths when first evaluated; stretched, the edges are not at rest.
+    **{f"ball_{m}_stretched": ("ball", *_method(m, "", "recalc\nset vertex x 1.1*x\n"
+                                                    "set vertex y 1.1*y\nset vertex z 1.1*z\nrecalc\n"), m)
+       for m in HOOKE},
     **{f"ball_square_curvature_{mode or 'plain'}": ("ball", "square_curvature 1\n",
                                                     (f"{mode} on\n" if mode else "") + "recalc\n",
                                                     "square_curvature")
@@ -168,6 +172,10 @@ CASES = {
 # Steps for differences; 1e-6 if not given. On the circle the vertices leave the constraint a
 # little, which makes the error of the difference proportional to the step.
 STEPS = {"circle": 1e-5}
+# Cases that must be refused, with the error: methods for curves in the plane on a space
+# curve, and sq_gaussian_curv_cyl, which was never written.
+REFUSED = {"curve_sqcurve2_string": 6122, "curve_sq_mean_curv_cyl": 6122,
+           "plane_curve_sq_gaussian_curv_cyl": 6123, "plane_curve_sq_gaussian_curv_cyl_h_zero": 6123}
 # gap_energy is for vertices on the constraint, so they move along it.
 DIRECTIONS = {"circle": ("-vv.y*sin(3*vv.id+1)", "vv.x*sin(3*vv.id+1)", "0")}
 

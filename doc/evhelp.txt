@@ -14434,6 +14434,8 @@ Example datafile declaration:
 Named method. Description: Integral of the squared gaussian curvature of a
 surface of revolution. The generating curve is set up in the string model,
 and this method applied to its vertices. The axis of rotation is the x-axis.
+Not implemented in this version: its calculation was never written, so it
+is refused with ERROR 6123.
 
 Element: vertex. 
 Models: string; linear. 

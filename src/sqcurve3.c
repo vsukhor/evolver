@@ -1169,8 +1169,8 @@ REAL circle_willmore_all(
     return value;
  
   /* Gradient */
-  if ( cosbeta*cosbeta >= 1.0 ) coeff = 0.0;
-  coeff = -1/sqrt(1 - cosbeta*cosbeta);
+  if ( cosbeta*cosbeta >= 1.0 ) coeff = 0.0;  /* not smooth here */
+  else coeff = -1/sqrt(1 - cosbeta*cosbeta);
   for ( i = 0 ; i < SDIM ; i++ )
   { dcdp[i] = (rr*q[i] - qq*r[i] - 2*rr*p[i] + 2*qr*p[i])/sqrt(pp)/sqrt(rr)/
               sqrt(qq-2*pq+pp)/sqrt(rr-2*qr+qq)
@@ -1196,7 +1196,133 @@ REAL circle_willmore_all(
     return value;
 
 
-  /* Hessian */
+  /* Hessian.  With x = (q,p,r), cosbeta = N/sqrt(D), where
+     N = rr*pq - qq*pr - pp*rr + pp*qr and D = pp*rr*A*B,
+     A = |p-q|^2, B = |r-q|^2.  Second derivatives come from the
+     product rule on N and the log rule on D.  Block 0 of x is
+     vertex 1, block 1 vertex 2, block 2 vertex 3; vertex 0 moves
+     all three sides the other way.
+  */
+  { REAL *xs[3];
+    REAL dN[3*MAXCOORD],dL[3*MAXCOORD],dc[3*MAXCOORD];
+    REAL dd[6][3*MAXCOORD];   /* gradients of the dot products */
+    REAL HN[3*MAXCOORD][3*MAXCOORD],HL[3*MAXCOORD][3*MAXCOORD];
+    REAL Hv[3*MAXCOORD][3*MAXCOORD];
+    REAL dotv[6];
+    /* dot products as block pairs: qq pp rr pq pr qr */
+    static int da[6] = {0,1,2,1,1,0};
+    static int db[6] = {0,1,2,0,2,2};
+    /* N as sum of coef*dot[i]*dot[j] */
+    static int ni[4] = {2,0,1,1}, nj[4] = {3,4,2,5};
+    static REAL nc[4] = {1.,-1.,-1.,1.};
+    REAL A = qq-2*pq+pp, B = rr-2*qr+qq;
+    REAL N,g,s,cc;
+    int m = 3*SDIM;
+    int k,j,a,b,aa,bb;
+
+    xs[0] = q; xs[1] = p; xs[2] = r;
+    dotv[0] = qq; dotv[1] = pp; dotv[2] = rr;
+    dotv[3] = pq; dotv[4] = pr; dotv[5] = qr;
+    for ( k = 0 ; k < 6 ; k++ )
+    { for ( j = 0 ; j < m ; j++ ) dd[k][j] = 0.0;
+      for ( i = 0 ; i < SDIM ; i++ )
+      { dd[k][da[k]*SDIM+i] += xs[db[k]][i];
+        dd[k][db[k]*SDIM+i] += xs[da[k]][i];
+      }
+    }
+    for ( k = 0 ; k < m ; k++ )
+    { dN[k] = dL[k] = 0.0;
+      for ( j = 0 ; j < m ; j++ ) HN[k][j] = HL[k][j] = 0.0;
+    }
+
+    /* N: each term c*X*Y, with d2X = identity blocks */
+    N = 0.0;
+    for ( k = 0 ; k < 4 ; k++ )
+    { int x1 = ni[k], x2 = nj[k];
+      REAL c0 = nc[k];
+      N += c0*dotv[x1]*dotv[x2];
+      for ( j = 0 ; j < m ; j++ )
+      { int jj;
+        dN[j] += c0*(dotv[x1]*dd[x2][j] + dotv[x2]*dd[x1][j]);
+        for ( jj = 0 ; jj < m ; jj++ )
+          HN[j][jj] += c0*(dd[x1][j]*dd[x2][jj] + dd[x2][j]*dd[x1][jj]);
+      }
+      for ( i = 0 ; i < SDIM ; i++ )
+      { HN[da[x2]*SDIM+i][db[x2]*SDIM+i] += c0*dotv[x1];
+        HN[db[x2]*SDIM+i][da[x2]*SDIM+i] += c0*dotv[x1];
+        HN[da[x1]*SDIM+i][db[x1]*SDIM+i] += c0*dotv[x2];
+        HN[db[x1]*SDIM+i][da[x1]*SDIM+i] += c0*dotv[x2];
+      }
+    }
+
+    /* L = ln D = ln pp + ln rr + ln A + ln B */
+    { REAL lv[4];
+      REAL lg[4][3*MAXCOORD];
+      lv[0] = pp; lv[1] = rr; lv[2] = A; lv[3] = B;
+      for ( j = 0 ; j < m ; j++ )
+      { lg[0][j] = dd[1][j];
+        lg[1][j] = dd[2][j];
+        lg[2][j] = dd[0][j] - 2*dd[3][j] + dd[1][j];
+        lg[3][j] = dd[2][j] - 2*dd[5][j] + dd[0][j];
+      }
+      for ( k = 0 ; k < 4 ; k++ )
+        for ( j = 0 ; j < m ; j++ )
+        { int jj;
+          dL[j] += lg[k][j]/lv[k];
+          for ( jj = 0 ; jj < m ; jj++ )
+            HL[j][jj] -= lg[k][j]*lg[k][jj]/lv[k]/lv[k];
+        }
+      /* d2 of each quantity, divided by it: identity blocks */
+      for ( i = 0 ; i < SDIM ; i++ )
+      { int qi = i, pj = SDIM+i, ri = 2*SDIM+i;
+        HL[pj][pj] += 2/pp;
+        HL[ri][ri] += 2/rr;
+        HL[pj][pj] += 2/A; HL[qi][qi] += 2/A;
+        HL[pj][qi] -= 2/A; HL[qi][pj] -= 2/A;
+        HL[ri][ri] += 2/B; HL[qi][qi] += 2/B;
+        HL[ri][qi] -= 2/B; HL[qi][ri] -= 2/B;
+      }
+    }
+
+    /* cosbeta = N*g, g = exp(-L/2) */
+    g = 1/sqrt(pp)/sqrt(rr)/sqrt(A)/sqrt(B);
+    for ( j = 0 ; j < m ; j++ )
+      dc[j] = g*(dN[j] - 0.5*N*dL[j]);
+    cc = 1 - cosbeta*cosbeta;
+    s = cc > 0.0 ? sqrt(cc) : 0.0;
+    for ( j = 0 ; j < m ; j++ )
+    { int jj;
+      for ( jj = 0 ; jj < m ; jj++ )
+      { REAL d2c = g*( HN[j][jj]
+                 - 0.5*(dN[j]*dL[jj] + dL[j]*dN[jj])
+                 + N*(0.25*dL[j]*dL[jj] - 0.5*HL[j][jj]) );
+        Hv[j][jj] = (s > 0.0) ? -d2c/s - cosbeta/(s*s*s)*dc[j]*dc[jj]
+                              : 0.0;
+      }
+    }
+
+    /* to vertices: vertex a>0 is block a-1, vertex 0 is minus all */
+    for ( a = 0 ; a < 4 ; a++ )
+     for ( b = 0 ; b < 4 ; b++ )
+      for ( i = 0 ; i < SDIM ; i++ )
+       for ( j = 0 ; j < SDIM ; j++ )
+       { REAL sum = 0.0;
+         for ( aa = 0 ; aa < 3 ; aa++ )
+         { REAL sa;
+           if ( a == 0 ) sa = -1.0;
+           else if ( aa == a-1 ) sa = 1.0;
+           else continue;
+           for ( bb = 0 ; bb < 3 ; bb++ )
+           { REAL sb;
+             if ( b == 0 ) sb = -1.0;
+             else if ( bb == b-1 ) sb = 1.0;
+             else continue;
+             sum += sa*sb*Hv[aa*SDIM+i][bb*SDIM+j];
+           }
+         }
+         e_info->hess[a][b][i][j] = sum;
+       }
+  }
 
   return value;
   

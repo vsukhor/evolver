@@ -3607,6 +3607,22 @@ def boundary_parameter_case(exe, script):
     return with_p1
 
 
+def method_refused_case(exe, name):
+    """A method that must be refused for this surface, in a datafile and by command."""
+    surface, head, setup, method = quantity_methods.CASES[name]
+    make = quantity_methods.SURFACES[surface][0]
+    error = f"ERROR {quantity_methods.REFUSED[name]}"
+    load = written_model(exe, make(head), "")
+    yield "load refused", error in load.out and load.rc == 0, load.why()
+    r = written_model(exe, make(""), "recalc\n" + mark("CMD") + head.rpartition("quantity")[1]
+                      .join(["define ", head.rpartition("quantity")[2]]) + "print probe.value\n"
+                      + mark("CMDEND") + "g\n" + state("after"))
+    yield "survives", r.ended, r.why()
+    yield "define refused", error in r.between("CMD", "CMDEND"), f"no {error}"
+    yield "later commands work", r.state("after") is not None, "no state after g"
+    return r
+
+
 def quantity_method_case(exe, name):
     """A quantity method's forces against the slope of its energy along a direction, and its
     Hessian against the change of its forces along the step that hessian takes: that change is
@@ -3616,6 +3632,8 @@ def quantity_method_case(exe, name):
     make, dim = quantity_methods.SURFACES[surface]
     direction = quantity_methods.DIRECTIONS.get(surface, quantity_methods.DIRECTION)
     h = eps = quantity_methods.STEPS.get(surface, 1e-6)
+    if name in quantity_methods.REFUSED:
+        return (yield from method_refused_case(exe, name))
     r = written_model(exe, make(head), quantity_methods.script(setup, dim, direction, h, eps))
     yield "survives", r.ended, r.why()
     before, _, rest = r.out.partition("@@HESSIAN")

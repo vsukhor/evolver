@@ -2366,10 +2366,11 @@ REAL hooke3_energy_hessian(struct qinfo *e_info)
   if ( frickenhaus_flag && (d < length) ) 
     return 0.0;
   diff = (d - length);
-  if ( diff == 0.0 ) 
-  { energy = 0.0;
-    egrad = hooke3_power == 1 ? 1 : 0;
-    ehess = hooke3_power == 2 ? 1 : 0;
+  if ( diff == 0.0 )
+  { /* limits of energy/diff and energy/diff^2, energy = 0.5*|diff|^power/length */
+    energy = 0.0;
+    egrad = hooke3_power == 1 ? 0.5/length : 0;
+    ehess = hooke3_power == 2 ? 0.5/length : 0;
   }
   else
   {

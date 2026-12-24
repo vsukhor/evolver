@@ -1049,16 +1049,17 @@ void conf_edge_curv_force(void)
             t2f[i] -= f;
             of[i]  += f;
 
-            f =  modulus*(s2s2*s1[i] - s1s2*s2[i])/4/a1/r_square/3;
-            f += modulus*(t2t2*s1[i] - s1t2*t2[i])/4/a2/r_square/3;
+            /* a1 is the area on s1 and t2, a2 the area on s1 and s2 */
+            f =  modulus*(s2s2*s1[i] - s1s2*s2[i])/4/a2/r_square/3;
+            f += modulus*(t2t2*s1[i] - s1t2*t2[i])/4/a1/r_square/3;
             s1f[i] -= f;
             of[i]  += f;
 
-            f = modulus*(s1s1*s2[i] - s1s2*s1[i])/4/a1/r_square/3;
+            f = modulus*(s1s1*s2[i] - s1s2*s1[i])/4/a2/r_square/3;
             s2f[i] -= f;
             of[i]  += f;
 
-            f = modulus*(s1s1*t2[i] - s1t2*s1[i])/4/a2/r_square/3;
+            f = modulus*(s1s1*t2[i] - s1t2*s1[i])/4/a1/r_square/3;
             t2f[i] -= f;
             of[i]  += f;
          }

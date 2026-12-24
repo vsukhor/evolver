@@ -1677,6 +1677,8 @@ void sqcurve2_string_init(
   if ( web.modeltype != LINEAR )
     kb_error(3211,"Method sqcurve_string only for LINEAR model.\n",
        RECOVERABLE);
+  if ( SDIM != 2 )
+    kb_error(6122,"Method sqcurve2_string only for curves in the plane.\n",RECOVERABLE);
 
   /* see if using (H - H_0)^2 adjustment */
   h0_flag = 0;
@@ -1964,6 +1966,8 @@ void sq_mean_curv_cyl_init(
   if ( web.modeltype != LINEAR )
      kb_error(2486,"sq_mean_curv_cyl method only for LINEAR model.\n",
         RECOVERABLE);
+  if ( SDIM != 2 )
+     kb_error(6122,"sq_mean_curv_cyl method only for curves in the plane.\n",RECOVERABLE);
 
   /* see if using (H - H_0)^2 adjustment */
   h0_flag = 0;
@@ -2603,6 +2607,8 @@ void sq_gauss_curv_cyl_init(
 )
 { 
   (void)mode; (void)mi;
+  /* sq_gauss_curv_cyl_all() is an empty template: no value, no gradient, and no Hessian */
+  kb_error(6123,"sq_gaussian_curv_cyl is not implemented in this version.\n",RECOVERABLE);
   if ( web.modeltype != LINEAR )
      kb_error(4486,"sq_gaussian_curv_cyl method only for LINEAR model.\n",
         RECOVERABLE);

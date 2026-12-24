@@ -264,18 +264,24 @@ REAL SVK_all(
      for ( i = 0 ; i < SDIM  ; i++ )
         for ( jj = 0 ; jj < FACET_VERTS  ; jj++ )
         {
+          /* second derivatives of C times the first of psi */
           f_info->hess[j][jj][i][i] += 
                   area*(dpsirdc11*ddc11dv[j][i][jj]
-                       +dpsirdc12*ddc21dv[j][i][jj]
-                       +dpsirdc21*ddc12dv[j][i][jj]
+                       +dpsirdc12*ddc12dv[j][i][jj]
+                       +dpsirdc21*ddc21dv[j][i][jj]
                        +dpsirdc22*ddc22dv[j][i][jj]);
 
+          /* first derivatives of C, both vertices, times the second of psi */
           for ( ii = 0 ; ii < SDIM  ; ii++ )
-             f_info->hess[j][jj][i][ii] += 
-            area*((ddpsirdc11dc11+ddpsirdc12dc11+ddpsirdc21dc11+ddpsirdc22dc11)*dc11dv[j][i] 
-                 +(ddpsirdc11dc12+ddpsirdc12dc12+ddpsirdc21dc12+ddpsirdc22dc12)*dc12dv[j][i]
-                 +(ddpsirdc11dc21+ddpsirdc12dc21+ddpsirdc21dc21+ddpsirdc22dc21)*dc21dv[j][i]
-                 +(ddpsirdc11dc22+ddpsirdc12dc22+ddpsirdc21dc22+ddpsirdc22dc22)*dc22dv[j][i]);
+             f_info->hess[j][jj][i][ii] += area*(
+              dc11dv[j][i]*(ddpsirdc11dc11*dc11dv[jj][ii] + ddpsirdc11dc12*dc12dv[jj][ii]
+                          + ddpsirdc11dc21*dc21dv[jj][ii] + ddpsirdc11dc22*dc22dv[jj][ii])
+            + dc12dv[j][i]*(ddpsirdc12dc11*dc11dv[jj][ii] + ddpsirdc12dc12*dc12dv[jj][ii]
+                          + ddpsirdc12dc21*dc21dv[jj][ii] + ddpsirdc12dc22*dc22dv[jj][ii])
+            + dc21dv[j][i]*(ddpsirdc21dc11*dc11dv[jj][ii] + ddpsirdc21dc12*dc12dv[jj][ii]
+                          + ddpsirdc21dc21*dc21dv[jj][ii] + ddpsirdc21dc22*dc22dv[jj][ii])
+            + dc22dv[j][i]*(ddpsirdc22dc11*dc11dv[jj][ii] + ddpsirdc22dc12*dc12dv[jj][ii]
+                          + ddpsirdc22dc21*dc21dv[jj][ii] + ddpsirdc22dc22*dc22dv[jj][ii]));
         }
 
   return energy;
@@ -729,18 +735,24 @@ REAL Neo_Hookean_all(
      for ( i = 0 ; i < SDIM  ; i++ )
         for ( jj = 0 ; jj < FACET_VERTS  ; jj++ )
         {
+          /* second derivatives of C times the first of psi */
           f_info->hess[j][jj][i][i] += 
                   area*(dpsirdc11*ddc11dv[j][i][jj]
-                       +dpsirdc12*ddc21dv[j][i][jj]
-                       +dpsirdc21*ddc12dv[j][i][jj]
+                       +dpsirdc12*ddc12dv[j][i][jj]
+                       +dpsirdc21*ddc21dv[j][i][jj]
                        +dpsirdc22*ddc22dv[j][i][jj]);
 
+          /* first derivatives of C, both vertices, times the second of psi */
           for ( ii = 0 ; ii < SDIM  ; ii++ )
-             f_info->hess[j][jj][i][ii] += 
-            area*((ddpsirdc11dc11+ddpsirdc12dc11+ddpsirdc21dc11+ddpsirdc22dc11)*dc11dv[j][i] 
-                 +(ddpsirdc11dc12+ddpsirdc12dc12+ddpsirdc21dc12+ddpsirdc22dc12)*dc12dv[j][i]
-                 +(ddpsirdc11dc21+ddpsirdc12dc21+ddpsirdc21dc21+ddpsirdc22dc21)*dc21dv[j][i]
-                 +(ddpsirdc11dc22+ddpsirdc12dc22+ddpsirdc21dc22+ddpsirdc22dc22)*dc22dv[j][i]);
+             f_info->hess[j][jj][i][ii] += area*(
+              dc11dv[j][i]*(ddpsirdc11dc11*dc11dv[jj][ii] + ddpsirdc11dc12*dc12dv[jj][ii]
+                          + ddpsirdc11dc21*dc21dv[jj][ii] + ddpsirdc11dc22*dc22dv[jj][ii])
+            + dc12dv[j][i]*(ddpsirdc12dc11*dc11dv[jj][ii] + ddpsirdc12dc12*dc12dv[jj][ii]
+                          + ddpsirdc12dc21*dc21dv[jj][ii] + ddpsirdc12dc22*dc22dv[jj][ii])
+            + dc21dv[j][i]*(ddpsirdc21dc11*dc11dv[jj][ii] + ddpsirdc21dc12*dc12dv[jj][ii]
+                          + ddpsirdc21dc21*dc21dv[jj][ii] + ddpsirdc21dc22*dc22dv[jj][ii])
+            + dc22dv[j][i]*(ddpsirdc22dc11*dc11dv[jj][ii] + ddpsirdc22dc12*dc12dv[jj][ii]
+                          + ddpsirdc22dc21*dc21dv[jj][ii] + ddpsirdc22dc22*dc22dv[jj][ii]));
         }
 
   return energy;
