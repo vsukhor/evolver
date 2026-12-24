@@ -228,6 +228,7 @@ faults are known.
 | `facet_crosscut` with one vertex off a closed facet made a facet that never closes. It is now refused with ERROR 5679 | `31c262c` |
 | Popping films in the Lagrange model gave wrong body volumes, one negative, and in `lagrange 3` "Internal error: Trying to free invalid element". It is now refused with ERROR 2855 | `31c262c` |
 | `mean_curvature_integral` could give rim edges, on one facet, ±π times half their length instead of 0, so the energy was wrong and jumped with the slightest move. It depended on rounding: builds that fuse multiply-adds, such as with `-march=native`, were affected | `b0bf608` |
+| Refining with `bezier_basis on` in a torus moved vertices by a period, so the area grew about tenfold (3.35 to 37.1 on `twointor.fe`) | `219597c` |
 
 If you used `squared_gradient on`, or `G` in `hessian_menu`, on a surface with a fixed
 volume or quantity, repeat those runs. The same goes for `approximate_curvature` with
