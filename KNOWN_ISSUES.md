@@ -11,19 +11,7 @@ were not affected.
 
 Every quantity method was checked in two ways: that its forces match the slope of its
 energy, and that a surface has the same value on a torus as in ordinary space. The faults
-found that way are fixed. These were found later; `tests/known_issues.json` lists their tests:
-
-- **Hessian of compound quantities.** With `function_quantity_sparse on`, the default, the
-  Hessian of a quantity defined by a formula in method values, as in
-  `quantity q energy function m1.value*m2.value`, is wrong for terms that combine two methods,
-  if a method includes a fixed vertex. `hessian` then takes a wrong step. Forces are right, and
-  so is `function_quantity_sparse off`. The gradients at fixed vertices are written past the
-  end of a row of the low-rank vectors in `add_vgrads_to_update()`.
-- **Boundary parameters in an energy.** A formula with `p1` in an energy only gets WARNING 3895
-  when defined. `g` and `hessian` then move the vertex wrongly, and `hessian` can raise the
-  energy, as on a helix where 4.15 became 5.57 instead of 3.12.
-- **`hessian` with an element reached through another one** in a formula, as in
-  `edge[2].vertex[2].y`, stops with ERROR 1016, since `eval_second()` lacks that case. `g` works.
+found that way are fixed. No other faults are known.
 
 ## Limitations, not bugs
 
@@ -75,6 +63,10 @@ found that way are fixed. These were found later; `tests/known_issues.json` list
   elements, change the surface, assign to global arrays, put a value that depends on the
   arguments in a global variable, or handle whole local arrays, other than by setting or
   scaling all their items. Calls in such a formula may be at most 200 deep (ERROR 7771).
+- **The boundary parameters `p1`, `p2` of a vertex cannot be used in the formula of an energy**,
+  since they have no derivatives with respect to the coordinates. Such a formula gives
+  WARNING 3895 when defined, and `g` and `hessian` stop with ERROR 7774. Write the energy with
+  the coordinates; in the formulas of the boundary itself, `p1` can be used as before.
 - **Recursion has a limit.** Functions and procedures with arguments may call each other
   100,000 deep. Commands that run themselves, and attribute formulas that use themselves, may
   go 800 deep, or 200 in a thread other than the main one. Beyond that comes ERROR 7772.
@@ -208,6 +200,9 @@ found that way are fixed. These were found later; `tests/known_issues.json` list
 | Forces and Hessians of a formula that calls a function with arguments used the wrong numbers for the rest of the formula | `6abd1de` |
 | Forces and Hessians treated a function defined with `function` as a constant, so with arguments that depend on the coordinates, as in `fn1(x,y)`, the surface moved wrongly. The energy was right | `34813ab` |
 | Forces of a formula with the power -1 of something that depends on the coordinates, as in `(x+2)^(-1)` or `x*(y+z)^-1`, had the wrong sign for that part, and its Hessian was wrong as well, so the surface moved wrongly. The energy was right, and `1/(x+2)` was not affected | `e0267ca` |
+| With `function_quantity_sparse on`, the default, the Hessian of a compound quantity, as in `quantity q energy function m1.value*m2.value`, was wrong for terms that combine two methods when a method included a fixed vertex, so `hessian` took a wrong step. The gradients at fixed vertices were written past the end of a row of the low-rank vectors, into the next method's row | `fca24b0` |
+| With the boundary parameter `p1` in the formula of an energy, `g` and `hessian` moved the vertex wrongly after WARNING 3895, and `hessian` could raise the energy, as on a helix where 4.15 became 5.57 instead of 3.12. They now stop with ERROR 7774 | `fca24b0` |
+| `hessian` stopped with ERROR 1016 for a formula with an element reached through another one, as in `edge[2].vertex[2].y` | `fca24b0` |
 | `facet_merge` could merge the wrong vertices with each other unless both facets had bodies, or a different vertex into one the facets share, which left a tangled surface | `e965fa5` |
 | Popping a vertex in the corner of three constraints took it off the first one, even if an edge there was still on it. It now comes off one that no edge is on, or stays | `e965fa5` |
 | Popping the end of a triple line in the corner of two constraints chose between them by an unset direction, so the same command could give different surfaces. The end now goes to the one the line is more perpendicular to | `40dd8e1` |

@@ -30,7 +30,7 @@ executable; `recovery` and `threads` only).
 - `FIXED`: a listed failure that now passes. Exit status 1 until you remove its entry,
   so that it cannot come back unnoticed.
 
-`known_issues.json` lists the open faults of `KNOWN_ISSUES.md`. An entry has an `id`, a `summary`, a list `match` of
+`known_issues.json` is empty now. An entry has an `id`, a `summary`, a list `match` of
 patterns for check names and, if the check only fails sometimes, `"intermittent": true`.
 
 ## How the awkward parts work
