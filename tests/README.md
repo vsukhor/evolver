@@ -58,7 +58,8 @@ patterns for check names and, if the check only fails sometimes, `"intermittent"
   direction, and the change of the forces along the step of `hessian` must be minus the
   gradient, since the Hessian times that step is. Both use only Evolver's own numbers, so no
   formula is needed for the method. A method without a Hessian must make `hessian` stop with
-  an error.
+  an error, and a method that does not apply to a surface (`REFUSED`) must be refused with
+  its error, leaving Evolver usable.
 - **Little memory.** `free_memory_stub.c` replaces `sysinfo()` in the test builds. A case sets
   `EVTEST_FREERAM` to a number of bytes to make Evolver believe that no more is free.
 - **One worker.** `one_worker_matches_serial` uses `-p1`, where races are impossible, so

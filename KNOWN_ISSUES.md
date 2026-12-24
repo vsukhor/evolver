@@ -12,16 +12,8 @@ were not affected.
 Every quantity method was checked in two ways: that its forces match the slope of its
 energy, and that a surface has the same value on a torus as in ordinary space. The faults
 found that way are fixed. Later the Hessians were checked as well, against the change of the
-forces (`method_*` cases in `tests/run.py`). These faults remain; `tests/known_issues.json`
-lists their tests:
-
-- **Wrong Hessians** of `hooke3_energy`, `circle_willmore`, `SVK_elastic`, `neo_hookean` and
-  `sq_gaussian_curv_cyl`. Their energies and forces are right, so `g` works, but `hessian` and
-  `hessian_seek` take wrong steps, and eigenvalues are wrong.
-- **`conf_edge`**: with `square_curvature` and `conf_edge on`, the forces are not the slope of
-  the energy; on a test surface they were 2.6% off.
-- **`sqcurve2_string` and `sq_mean_curv_cyl` are for curves in the plane**, but are accepted
-  for a curve in space, where their forces do not match their energy.
+forces (`method_*` cases in `tests/run.py`), and the faults found are fixed too. No other
+faults are known.
 
 ## Limitations, not bugs
 
@@ -77,6 +69,9 @@ lists their tests:
   since they have no derivatives with respect to the coordinates. Such a formula gives
   WARNING 3895 when defined, and `g` and `hessian` stop with ERROR 7774. Write the energy with
   the coordinates; in the formulas of the boundary itself, `p1` can be used as before.
+- **`sq_gaussian_curv_cyl` is not implemented.** Its calculation was never written, so it gave
+  0, and is now refused with ERROR 6123. `sqcurve2_string` and `sq_mean_curv_cyl` are for
+  curves in the plane, and are refused with ERROR 6122 for a curve in space.
 - **Recursion has a limit.** Functions and procedures with arguments may call each other
   100,000 deep. Commands that run themselves, and attribute formulas that use themselves, may
   go 800 deep, or 200 in a thread other than the main one. Beyond that comes ERROR 7772.
@@ -213,6 +208,11 @@ lists their tests:
 | With `function_quantity_sparse on`, the default, the Hessian of a compound quantity, as in `quantity q energy function m1.value*m2.value`, was wrong for terms that combine two methods when a method included a fixed vertex, so `hessian` took a wrong step. The gradients at fixed vertices were written past the end of a row of the low-rank vectors, into the next method's row | `fca24b0` |
 | With the boundary parameter `p1` in the formula of an energy, `g` and `hessian` moved the vertex wrongly after WARNING 3895, and `hessian` could raise the energy, as on a helix where 4.15 became 5.57 instead of 3.12. They now stop with ERROR 7774 | `fca24b0` |
 | `hessian` stopped with ERROR 1016 for a formula with an element reached through another one, as in `edge[2].vertex[2].y` | `fca24b0` |
+| `circle_willmore` had no Hessian, so `hessian` and eigenvalues ignored it, and its forces divided by zero where the angle between circles was 0 | `efe7858` |
+| The Hessians of `SVK_elastic` and `neo_hookean` were wrong, so `hessian` took wrong steps. Their energies and forces were right | `efe7858` |
+| The Hessian of `hooke3_energy` was wrong for an edge exactly at its rest length | `efe7858` |
+| With `square_curvature` and `conf_edge on`, the forces were not the slope of the energy: the gradient of each facet's area was divided by the other facet's area. On a test surface they were 2.6% off | `efe7858` |
+| `sqcurve2_string` and `sq_mean_curv_cyl` were accepted for a curve in space, where their forces were wrong (44% for `sqcurve2_string`). They are now refused with ERROR 6122 | `efe7858` |
 | `facet_merge` could merge the wrong vertices with each other unless both facets had bodies, or a different vertex into one the facets share, which left a tangled surface | `e965fa5` |
 | Popping a vertex in the corner of three constraints took it off the first one, even if an edge there was still on it. It now comes off one that no edge is on, or stays | `e965fa5` |
 | Popping the end of a triple line in the corner of two constraints chose between them by an unset direction, so the same command could give different surfaces. The end now goes to the one the line is more perpendicular to | `40dd8e1` |
@@ -315,7 +315,8 @@ All fixed in `318cb46`, except the last.
 ## Checking and updating this list
 
 `python3 tests/run.py` covers the fixed behavior, with and without threads; see
-[tests/README.md](tests/README.md). The open issues are tested as known failures.
+[tests/README.md](tests/README.md). Open issues, when there are any, are tested as known
+failures.
 
 When you find a bug, list it under "Open". When you fix it, move it to "Fixed" with its
 commit and add a test.

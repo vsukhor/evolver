@@ -38,6 +38,9 @@ limitations that remain.
   rounding. **Repeat any results you computed with `-p` in the original.**
 - **Forces that did not match the energy**, in many knot and curvature energies. Every quantity
   method was checked against the slope of its energy.
+- **Hessians** of several quantity methods, such as `circle_willmore`, `SVK_elastic` and
+  `neo_hookean`, were wrong or missing, so `hessian` took wrong steps. The Hessians of the
+  methods are now tested against the change of their forces.
 - **Surfaces on a torus.** Knot energies and other methods that compare pairs of elements were
   wrong where the surface crosses the edge of the cell.
 - **Conversions.** `convert_to_quantities`, and changing between the linear, quadratic and
@@ -68,7 +71,7 @@ In the original code, the methods listed below were producing results differing 
 
 ### Errors instead of wrong answers
 
-Some combinations of  the original code never worked, but gave a number, crashed or hung. They now stop with an error message. Examples are knot energies in the quadratic model, `writhe` in the plane, and curvature methods in the simplex model. A datafile that loaded in the original may be refused
+Some combinations of  the original code never worked, but gave a number, crashed or hung. They now stop with an error message. Examples are knot energies in the quadratic model, `writhe` in the plane, curvature methods in the simplex model, and methods for curves in the plane used on curves in space. A datafile that loaded in the original may be refused
 for this reason.
 
 ### Stability
