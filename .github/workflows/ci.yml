@@ -57,7 +57,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suites: [recovery threads, asan, tsan]
+        suites: [recovery threads, asan, tsan, fma]
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:

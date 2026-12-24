@@ -22,6 +22,9 @@ VARIANTS = {  # name: (compile flags, link flags)
     "asan": (["-O1", "-fno-omit-frame-pointer", "-fsanitize=address,undefined",
               "-fsanitize-recover=all", "-ftls-model=local-exec"], ["-fsanitize=address,undefined"]),
     "tsan": (["-O1", "-fsanitize=thread"], ["-fsanitize=thread"]),
+    # Fused multiply-adds round differently, so a result that holds only by exact cancellation
+    # shows up here.
+    "fma": (["-O2", "-march=haswell"], []),
 }
 
 
@@ -4615,6 +4618,19 @@ def help_case(exe):
     return r
 
 
+def fma_cases():
+    """The recovery cases again, all checks, on the build with fused multiply-adds."""
+    for cid, case in recovery_cases():
+        yield "fma/" + cid.partition("/")[2], case
+
+
+def cpu_has_fma():
+    try:
+        return " fma " in f" {Path('/proc/cpuinfo').read_text()} ".replace("\n", " ")
+    except OSError:
+        return False
+
+
 def asan_cases():
     """The recovery cases again, for memory errors only (the numbers were already
     judged), and over-long names."""
@@ -4820,7 +4836,7 @@ def execute(job):
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("suites", nargs="*", metavar="suite",
-                    help="recovery, threads, asan, tsan (default: all)")
+                    help="recovery, threads, asan, tsan, fma (default: all)")
     ap.add_argument("-k", metavar="GLOB", help="only run cases matching this pattern")
     ap.add_argument("--src", type=Path, default=ROOT / "src", help="C source tree to build and test")
     ap.add_argument("--binary", type=Path,
@@ -4832,12 +4848,12 @@ def main():
     ap.add_argument("-v", "--verbose", action="store_true", help="also list passes and skips")
     a = ap.parse_args()
 
-    all_suites = ["recovery", "threads", "asan", "tsan"]
+    all_suites = ["recovery", "threads", "asan", "tsan", "fma"]
     suites = a.suites or (all_suites[:2] if a.binary else all_suites)
     for s in suites:
         if s not in all_suites:
             ap.error(f"unknown suite {s!r}")
-        if a.binary and s in ("asan", "tsan"):
+        if a.binary and s in ("asan", "tsan", "fma"):
             ap.error(f"{s} needs a build, so it cannot be used with --binary")
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))  # crashes are expected; no core files
     counts = [int(n) for n in a.threads.split(",")]
@@ -4856,6 +4872,11 @@ def main():
         serial_jobs += [(i, c, exe("plain")) for i, c in recovery_cases()]
     if "asan" in suites:
         serial_jobs += [(i, c, exe("asan")) for i, c in asan_cases()]
+    if "fma" in suites:
+        if cpu_has_fma():
+            serial_jobs += [(i, c, exe("fma")) for i, c in fma_cases()]
+        else:
+            print("skipping fma: this processor has no fused multiply-add", flush=True)
     if "threads" in suites:
         threaded_jobs += [(i, c, exe("plain")) for i, c in threads_cases(counts, a.repeats)]
     if "tsan" in suites:

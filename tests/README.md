@@ -14,6 +14,7 @@ modified.
 | `asan` | Same cases, plus file names too long for the buffers, under AddressSanitizer and UBSan, looking only for crashes and memory errors |
 | `threads` | With `-p1,2,4,8` against the serial result: every sample in `fe/`, and a selection of quantity methods. Also the injected errors of `recovery`, raised inside worker threads |
 | `tsan` | A selection of samples and models with `-p4` under ThreadSanitizer, looking for data races |
+| `fma` | The `recovery` cases again, every check, built with `-march=haswell`, whose fused multiply-adds round differently. It catches results that hold only by exact cancellation. Skipped on a processor without FMA |
 
 `smoke.py` is a short check of a finished executable, which also runs on Windows:
 `python3 tests/smoke.py bin/evolver`. GitHub Actions runs it on both systems, and the
