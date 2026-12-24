@@ -1605,9 +1605,9 @@ static void eval_second_core(
                     file_names[node->file_no],node->line_no);
                  kb_error(2574,errmsg,RECOVERABLE);
                }
-             SECOND = (2*stacktop->deriv[i]*stacktop->deriv[i]/stacktop->value
+             SECOND = (2*stacktop->deriv[i]*stacktop->deriv[j]/stacktop->value
                  - stacktop->second[i][j])/stacktop->value/stacktop->value;
-             FIRST /= stacktop->value*stacktop->value;
+             FIRST /= -stacktop->value*stacktop->value;
              stacktop->value = 1/stacktop->value;
              break;
            }

@@ -900,7 +900,7 @@ void eval_all(
         if ( stacktop->value == 0.0 )
              kb_error(2495,"Division by zero.\n",RECOVERABLE);
         for ( i = 0 ; i < pcount ; i++ )
-             stacktop->deriv[i] /= stacktop->value*stacktop->value;
+             stacktop->deriv[i] /= -stacktop->value*stacktop->value;
         stacktop->value = 1/stacktop->value;
         break;
 

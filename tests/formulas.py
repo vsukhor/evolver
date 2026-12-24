@@ -24,7 +24,9 @@ FORMULAS = {
         ("x**2.5+y^(1/3)", "x**2.5+y**(1/3)"), ("(x+y)^z", "(x+y)**z"), ("2^(x*z)", "2**(x*z)"),
         ("(x*y)^(z*x)", "(x*y)**(z*x)"),
         ("x^two*y+z", "x*x*y+z", [ZERO, NEGATIVE]), ("(x*y)^one+z*z", "x*y+z*z", [ZERO, NEGATIVE]),
-        ("x^(two+1)*y", "x**3*y", [ZERO, NEGATIVE])],
+        ("x^(two+1)*y", "x**3*y", [ZERO, NEGATIVE]),
+        ("(x*y+z)^(-1)", "1/(x*y+z)"), ("x*(y+2*z)^-1", "x/(y+2*z)"),
+        ("(x+y*z)^(-one)", "1/(x+y*z)")],
     "functions": [
         ("sin(x*y)*cos(z)", "sin(x*y)*cos(z)"), ("tan(x*y+z/4)", "tan(x*y+z/4)"),
         ("asin(x*y/2)", "asin(x*y/2)"), ("acos(x*z/2)", "acos(x*z/2)"),
