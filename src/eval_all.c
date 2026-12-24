@@ -287,15 +287,12 @@ void eval_all(
              else stacktop->deriv[i] = 0.0;
         break;
 
-      case PARAM_NODE:
-        if ( node->op1.localnum ) 
-           id = *(element_id*)get_localp(node->op1.localnum);
-        else id = q_id;
-        (++stacktop)->value = get_param(id)[node->op2.coordnum];
-        for ( i = 0 ; i < SDIM ; i++ )
-             if ( i == node->op2.coordnum )
-                stacktop->deriv[i] = 1.0;
-             else stacktop->deriv[i] = 0.0;
+      case PARAM_NODE:  /* a vertex's p1 has no derivative with respect to coordinates */
+        sprintf(errmsg,"Cannot calculate derivatives of the boundary parameter p%d in a formula;\n"
+           "write the energy with the coordinates instead.\n",node->op2.coordnum+1);
+        sprintf(errmsg+strlen(errmsg),"(source file %s, line %d)\n",
+           file_names[node->file_no],node->line_no);
+        kb_error(7774,errmsg,RECOVERABLE);
         break;
 
 

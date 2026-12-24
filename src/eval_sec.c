@@ -872,19 +872,13 @@ static void eval_second_core(
           break;
         }
 
-       case PARAM_NODE:
-       { int i,j;
-         if ( node->op1.localnum ) 
-           id = *(element_id*)get_localp(node->op1.localnum);
-         else id = q_id;
-         (++stacktop)->value = get_param(id)[node->op2.coordnum];
-         for ( i = 0 ; i < SDIM ; i++ )
-             if ( i == node->op2.coordnum )
-                stacktop->deriv[i] = 1.0;
-             else stacktop->deriv[i] = 0.0;
-         SECOND = 0;
-         break;
-       }
+       case PARAM_NODE:  /* a vertex's p1 has no derivative with respect to coordinates */
+        sprintf(errmsg,"Cannot calculate derivatives of the boundary parameter p%d in a formula;\n"
+           "write the energy with the coordinates instead.\n",node->op2.coordnum+1);
+        sprintf(errmsg+strlen(errmsg),"(source file %s, line %d)\n",
+           file_names[node->file_no],node->line_no);
+        kb_error(7774,errmsg,RECOVERABLE);
+        break;
 
        case PUSHQPRESSURE_NODE:
            (++stacktop)->value = GEN_QUANT(node->op1.quant_id)->pressure;
@@ -1016,6 +1010,16 @@ static void eval_second_core(
            *(element_id*)get_localp(node->op2.localnum) = id;
            break;
          }
+
+      case INDEXED_SUBTYPE_NODE:  /* like ee.vertex[1] */
+        { element_id next_id;
+          int ord = (int)((stacktop--)->value) - 1;  /* which one */
+          element_id parent = node[node->left].op2.localnum ?
+            *(element_id*)get_localp(node[node->left].op2.localnum) : q_id;
+          next_id = get_indexed_subtype(node,ord,parent,ex);
+          *(element_id*)get_localp(node->op2.localnum) = next_id;
+          break;
+        }
 
               /* here are attributes for queries */
       case COORD_NODE:

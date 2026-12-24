@@ -4761,6 +4761,7 @@ void add_vgrads_to_update(
   FOR_ALL_VERTICES(v_id)
   { struct hess_verlist *v1 = get_vertex_vhead(v_id);
     struct volgrad *vgptr = get_vertex_vgrad(v_id);
+    if ( v1->freedom == 0 ) continue;  /* fixed: no rows of its own */
 	for ( ; vgptr ; vgptr = vgptr->chain )
 	{ struct method_instance *mi;
 	  int j;
