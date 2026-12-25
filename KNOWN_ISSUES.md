@@ -105,6 +105,10 @@ faults are known.
   ERROR 1597), so `simplex_hessian` and the functions it calls cannot be reached.
 - **Edges in the simplex model carry only constraint and quantity integrals.** A density on
   a simplex edge is ignored; it gives WARNING 6131 when read.
+- **Integrand values that move with the vertices are constants to the derivatives.** A method
+  integrand may use quantity values and pressures, `facet_normal`, `vertexnormal` or
+  `edge_vector`; they enter the energy, but the forces and Hessian leave out their change.
+  Such an integrand gives WARNING 6133 when read.
 
 ## Fixed
 
@@ -286,6 +290,7 @@ faults are known.
 | A constraint energy integral on the edges of a simplex surface was evaluated at each edge's midpoint only, while `convert_to_quantities`, which `hessian` runs, uses Gauss points: the energy jumped on conversion and the Hessian was of a different energy than the forces. In dimension 2 the same Gauss points are now used | `b7f019d` |
 | The forces of a constraint energy integral on a simplex edge used a wrong k-vector for a second point, or a second constraint on the same edge | `b7f019d` |
 | In a simplex surface of dimension 3 or more, `convert_to_quantities` and `hessian` turned a constraint energy on edges into a method for one-dimensional edges, doubling the energy; `hessian` blew it up. They now refuse (ERROR 6132) | `b7f019d` |
+| In method integrands, `hit_constraint` in the forces and Hessian tested the wrong constraint and left a stray value that changed the terms before it, so `va[3]+0.3*(hit_constraint 1)` gave forces that did not match the energy | `f0e6948` |
 
 If you used `squared_gradient on`, or `G` in `hessian_menu`, on a surface with a fixed
 volume or quantity, repeat those runs. The same goes for `approximate_curvature` with
