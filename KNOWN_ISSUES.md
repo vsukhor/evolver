@@ -297,6 +297,12 @@ faults are known.
 | Refining edges on a boundary in the Lagrange model with `interp_bdry_param` gave new nodes the mean parameter of a neighbor and the far end of the edge, so the string doubled back (an arc of 2.1 became 3.46 long in order 2) | `ef0bc0f` |
 | `hessian_menu` choice X took a missing coefficient in a combination as 0, so `v1 + v2` gave no direction | `ef0bc0f` |
 | `check` gave an element's new number where it meant its datafile number ("originally vertex 9" for vertex 20) | `ef0bc0f` |
+| Arrays and array attributes of types other than real, integer and string (`uint`, `char`, `vertex_type` ...) lost every value assigned; they are now refused (ERROR 6135) | `3b1cc05` |
+| Items of string arrays were used as numbers (`rr[1] := ps[1]`, `ps[1] + 1`, comparisons), and numbers were put into string arrays; both are refused (ERROR 6137). `ps[2] := ps[1]` did nothing | `3b1cc05` |
+| A number in a datafile string array initializer was dropped without a message | `3b1cc05` |
+| `corona_state := ...` gave internal error 1209 in a build without MPI | `3b1cc05` |
+| `print` of a procedure gave `(unknown)` for `transform_depth`, `ee.facetedge`, `fe.edge`, `fe.facet` and `body.centerofmass` | `3b1cc05` |
+| In the string model, setting the body of an edge that could not join the cell's chain left a facet-edge off the chain, and `check` errors; it is now refused (ERROR 2058) | `3b1cc05` |
 
 If you used `squared_gradient on`, or `G` in `hessian_menu`, on a surface with a fixed
 volume or quantity, repeat those runs. The same goes for `approximate_curvature` with
@@ -346,6 +352,8 @@ All fixed in `318cb46`, except the last.
 | A datafile with `symmetry_group "flip_rotate"` and an odd `rotation_order` crashed while loading. It is now refused with ERROR 1618 | `b616727` |
 | `set constraint N global` and `unset constraint N global` with N not a constraint crashed in a surface without constraints; with constraints they put every vertex on an unused constraint. Now refused with ERROR 1295 | `2d6bf72` |
 | `linear_metric` in the simplex model crashed at step 1 of the Hessian, looking for facet-edges | `ef0bc0f` |
+| Whole-array assignment between string and numeric arrays (`sa := rr`), numbers in a string array initializer (`sa := {1,2}`), and `print -ps[1]` crashed (now ERRORs 6136, 6137, 6138) | `3b1cc05` |
+| A procedure whose body was only `tt := display_text(...)` lost its first arguments: defining it misaligned the stack, and printing it looped until killed | `3b1cc05` |
 
 ### Memory errors
 
@@ -380,6 +388,10 @@ All fixed in `318cb46`, except the last.
 | PostScript with a file name shorter than `.ps` read before the start of the name | `7cfce3f` |
 | `hessian_menu` choice X accepted eigenvector 0, or a word, and read before the first vector | `ef0bc0f` |
 | A boundary with a huge parameter count enlarged every vertex to it before being refused, running out of memory (internal error 2550) | `ef0bc0f` |
+| Assigning a real array to an array of a smaller type (`uint`, `char` ...) wrote past its end | `3b1cc05` |
+| `sa := sb` for string arrays copied the string pointers, so both arrays shared, and later freed, the same strings (now ERROR 6136) | `3b1cc05` |
+| Assigning an item of a string array read `globals()` with the assignment operator as the index, past the end of the global table | `3b1cc05` |
+| In the string model, unsetting the body of an edge in only one cell freed its facet-edge while the edge still pointed to it | `3b1cc05` |
 
 ### Samples
 
