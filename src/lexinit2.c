@@ -961,6 +961,38 @@ int read_method_instance(void)
 
 /*************************************************************************
 *
+* function: moving_value_name()
+*
+* purpose: Find a value in an integrand that changes as the vertices move but
+*          that eval_all() and eval_second() treat as constant, so that the
+*          forces and Hessian leave out its change.
+*
+* return: a description of the first such value, or NULL if none.
+*/
+
+static const char *moving_value_name(struct expnode *ex)
+{ struct treenode *node;
+
+  if ( (ex == NULL) || (ex->start == NULL) || (ex->root == NULL) ) return NULL;
+  for ( node = ex->start ; node <= ex->root ; node++ ) /* root is the last */
+    switch ( node->type )
+    { case PUSHQVALUE_NODE: case PUSHMVALUE_NODE: return "a quantity's value";
+      case PUSHQPRESSURE_NODE: case GET_PRESSURE_NODE: return "a pressure";
+      case ARRAY_VERTEX_NORMAL_NODE: return "vertexnormal";
+      case ARRAY_FACET_NORMAL_NODE: return "facet_normal";
+      case ARRAY_EDGE_VECTOR_NODE: return "edge_vector";
+      case GET_LENGTH_NODE: return "a length";
+      case GET_AREA_NODE: return "an area";
+      case GET_VOLUME_NODE: return "a volume";
+      case GET_MEANCURV_NODE: case GET_SQ_MEAN_CURV_NODE: return "a mean curvature";
+      case GET_DIHEDRAL_NODE: return "a dihedral angle";
+      default: break;
+    }
+  return NULL;
+} // end moving_value_name()
+
+/*************************************************************************
+*
 * function: read_instance_attr()
 *
 * purpose: Read attributes of method instance, whether in method_instance
@@ -1188,6 +1220,18 @@ void read_instance_attr(int mnum  /* number of method instance */)
            METH_INSTANCE(mnum)->name);
 	    kb_error(3895,errmsg,WARNING);
 	  }
+    }
+
+    /* Values that move with the vertices are constant to the derivatives */
+    for ( i = 0 ; i < expr_count ; i++ )
+    { const char *what = moving_value_name(mi->expr[i]);
+      if ( what )
+      { sprintf(errmsg,
+ "%s: The integrand uses %s, which changes as the vertices move, but the forces and Hessian treat it as constant.\n",
+           METH_INSTANCE(mnum)->name,what);
+        kb_error(6133,errmsg,WARNING);
+        break;
+      }
     }
     
     mi->flags &= ~Q_FORWARD_DEF;

@@ -485,7 +485,15 @@ may be set at runtime with the "set" command, for example
 <a href="quants.htm#edge_general_integral">edge_general_integral</a>
 or <a href="quants.htm#facet_general_integral">facet_general_integral</a>).
  Element attributes of the appropriate type
-element may also be used.<p></dd>
+element may also be used.
+The forces and Hessian treat element values in an integrand as constants.
+That is right for values that stay put as the vertices move, such as
+extra attributes, <code>density</code>, <code>original</code>, colors and
+<code>on_constraint</code>, but not for values that change with the
+vertices: quantity values and pressures, <code>facet_normal</code>,
+<code>vertexnormal</code> and <code>edge_vector</code>. With these the
+forces and Hessian are not the derivatives of the energy, and the
+datafile gets a warning. The same holds for the other integrands below.<p></dd>
 <dt><code>
 VECTOR_INTEGRAND:  <br>
 Q1: <i>expr</i> <br>

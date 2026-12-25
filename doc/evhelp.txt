@@ -9417,6 +9417,13 @@ where expr is a scalar function of coordinates
 (and of tangent or normal vector components in edge_general_integral or
 facet_general_integral). Element attributes of the appropriate type element
 may also be used.
+The forces and Hessian treat element values in an integrand as constants.
+That is right for values that stay put as the vertices move, such as
+extra attributes, density, original, colors and on_constraint, but not for
+values that change with the vertices: quantity values and pressures,
+facet_normal, vertexnormal and edge_vector. With these the forces and
+Hessian are not the derivatives of the energy, and the datafile gets a
+warning. The same holds for the other integrands below.
 
  VECTOR_INTEGRAND:
  Q1: expr

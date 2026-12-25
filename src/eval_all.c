@@ -1329,7 +1329,7 @@ void eval_all(
       case HIT_CONSTRAINT_NODE:
       case HIT_CONSTRAINT_NAME_NODE:
          { 
-           int testcon = (node->type == ON_CONSTRAINT_NODE) ? (int)((stacktop--)->value)
+           int testcon = (node->type == HIT_CONSTRAINT_NODE) ? (int)((stacktop--)->value)
                             : node->op3.connum;
            if ( node->op1.localnum ) 
               id = *(element_id*)get_localp(node->op1.localnum);

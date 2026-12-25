@@ -550,6 +550,31 @@ CASES.update({
                         + INTEGRALS.get(m, ""), "", m)
        for g in SYMMETRY for m in ("edge_length", "facet_vector_integral", "mean_curvature_integral")},
 })
+# Integrands using element values that stay put as the vertices move: attributes, indexed
+# attributes, density, original, colors and constraint flags (third edition of the testing
+# gaps, target 3). Values that move with the vertices are warned about; see run.py.
+ELEMENT_VALUES = ("define facet attribute fa real[2]\ndefine vertex attribute va real[3]\n"
+                  "define edge attribute ea integer[2]\nboundary 1 parameters 1\n"
+                  "x1: p1\nx2: 0\nx3: 100\nconstraint 1\nformula: z = 100\n")
+ELEMENT_SETUP = ("set facet fa[2] 1+0.1*id\nset vertex va[3] 2-0.05*id\nset edge ea[1] 3+id\n"
+                 "set facet density 1+0.02*id\nset edge density 1+0.03*id\n"
+                 "set facet color 2\nset facet backcolor 4\n")
+ELEMENT_INTEGRALS = {
+    "facet_scalar_integral": "scalar_integrand: (fa[2]+0.1*original+0.2*density+0.01*color"
+                             "+0.02*backcolor+0.3*fixed)*z^2+x*y\n",
+    "vertex_scalar_integral": "scalar_integrand: (va[3]+0.5*(on_constraint 1)+0.4*(on_boundary 1)"
+                              "+0.3*(hit_constraint 1)+0.2*fixed)*z^2+x\n",
+    "edge_scalar_integral": "scalar_integrand: (ea[1]+0.2*density+0.3*(on_constraint 1))*z^2+x*y\n",
+    "edge_vector_integral": "vector_integrand:\nq1: ea[1]*y*z\nq2: x^2\nq3: (1+density)*x*y\n",
+    "facet_vector_integral": "vector_integrand:\nq1: fa[2]*y*z\nq2: (1+original)*x^2\n"
+                             "q3: density*x*y*z\n",
+}
+CASES.update({
+    f"sheet_{m}_element_values_{model}": (
+        "sheet", ELEMENT_VALUES + STIFF + f"quantity probe energy method {m} global\n"
+        + ELEMENT_INTEGRALS[m], MODELS[model] + ELEMENT_SETUP + "recalc\n", m)
+    for m in ELEMENT_INTEGRALS for model in ("linear", "quadratic", "lagrange2")
+})
 NO_HESSIAN |= {"area_square", "wulff_energy", "spherical_area", "johndust", "facet_2form_sq_integral"}
 # Cases without a Hessian, beyond the methods in NO_HESSIAN: simplex_k_vector_integral has one
 # only in the Lagrange model.

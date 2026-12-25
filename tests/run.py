@@ -5267,6 +5267,38 @@ _SIMPLEX_EDGE_TETRAHEDRON = ("simplex_representation\nsurface_dimension 3\nconst
                              "edges\n1 1 2 3 constraint 1\nfaces\n1 1 2 3 4\n")
 
 
+# Integrands with values that change as the vertices move, which the forces and Hessian treat
+# as constant (WARNING 6133), and with values that do not, which must load without it
+MOVING_VALUES = [("facet_scalar_integral", "stiff.value*z^2"), ("facet_scalar_integral", "info.value*z^2"),
+                 ("facet_scalar_integral", "stiff.pressure*z^2"),
+                 ("facet_scalar_integral", "facet_normal[3]*z^2"),
+                 ("vertex_scalar_integral", "vertexnormal[3]*z^2"),
+                 ("edge_scalar_integral", "edge_vector[1]*x")]
+STEADY_VALUES = [("facet_scalar_integral", "(stiff.modulus+stiff.target+fa[2]+original+density+color)*z^2"),
+                 ("vertex_scalar_integral", "(va[3]+(on_constraint 1)+(hit_constraint 1)+fixed)*z^2"),
+                 ("edge_scalar_integral", "(ea[1]+density+(on_constraint 1))*x")]
+
+
+def moving_values_case(exe):
+    """Method integrands may use element values. Those that change as the vertices move, such
+    as a quantity's value or a facet normal, enter the energy but not its derivatives, so the
+    forces and Hessian are wrong; loading such an integrand must warn. Values that stay put
+    must not be warned about."""
+    head = quantity_methods.ELEMENT_VALUES + quantity_methods.STIFF + \
+        "quantity info info_only method facet_area global\n"
+    for warned, cases in ((True, MOVING_VALUES), (False, STEADY_VALUES)):
+        for method, integrand in cases:
+            name = integrand.split("*")[0].strip("()").split("+")[0]
+            r = written_model(exe, quantity_methods.sheet(
+                head + f"quantity probe energy method {method} global\nscalar_integrand: {integrand}\n"),
+                'printf "@@ST e %.15g\\n", total_energy\n', timeout=20)
+            yield f"{name}/survives", r.ended, r.why()
+            yield f"{name}/evaluates", r.state("e") is not None, r.why()
+            found = "WARNING 6133" in r.out
+            yield (f"{name}/{'warned' if warned else 'not warned'}", found == warned,
+                   next((l for l in r.out.splitlines() if "WARNING 6133" in l), "no WARNING 6133"))
+
+
 def simplex_edge_energy_case(exe):
     """A constraint's energy integral on the edges of a simplex surface. In dimension 2 it must be
     the integral of the vector field along the edges, exact for this quadratic integrand, and the
@@ -6599,6 +6631,7 @@ def recovery_cases():
         yield f"recovery/simplex_{name}", lambda exe, n=name: simplex_modify_case(exe, n)
     yield "recovery/simplex_facet_normal", simplex_facet_normal_case
     yield "recovery/simplex_edge_energy", simplex_edge_energy_case
+    yield "recovery/moving_values", moving_values_case
     for ranks in ((1, 2), (2, 1)):
         yield (f"recovery/content_rank_{ranks[0]}{ranks[1]}",
                lambda exe, rk=ranks: content_rank_case(exe, rk))

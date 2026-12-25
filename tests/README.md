@@ -170,6 +170,14 @@ patterns for check names and, if the check only fails sometimes, `"intermittent"
   and content integrands have different numbers of components must be refused when read, in
   either order, in the string and soapfilm models; matching counts must give the expected
   energy, with the single-component energy summed over the vertices on the constraint.
+- **Element values in integrands** (`element_values_` method cases, `moving_values`). Method
+  integrands that use values which stay put as the vertices move (extra and indexed
+  attributes, `density`, `original`, colors, `fixed`, `on_constraint`, `on_boundary`,
+  `hit_constraint`) must give forces that match the energy's slope and a Hessian that matches
+  the change of the forces, for facet, vertex and edge integrals in the linear, quadratic and
+  Lagrange order 2 models. Integrands using values that change with the vertices (quantity
+  values and pressures, `facet_normal`, `vertexnormal`, `edge_vector`), whose derivatives
+  leave that change out, must get WARNING 6133 when read; the others must not.
 - **Storage order, detorus and export files.** `storage_order_*` reverses the order of every
   kind of element with `reorder_storage` and `renumber_all`: the surface must stay the same and
   evolve the same, and every vertex must keep its edges and facets. `detorus_*` and `export_*`
