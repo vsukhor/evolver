@@ -80,10 +80,19 @@ def simplex_ball(head):
             + "\n".join(f"{i} {a + 1} {b + 1} {c + 1}" for i, (a, b, c) in enumerate(BALL, 1)) + "\n")
 
 
+# Constraints whose energies are vector fields integrated along the edges on them, one edge on
+# both. Their vertices are not on the constraints, so the formulas are never used.
+EDGE_ENERGY = ("constraint 1\nformula: x^2+y^2+z^2 = 100\nenergy:\ne1: y*z+1\ne2: x^2\ne3: x*y\n"
+               "constraint 2\nformula: x = 10\nenergy:\ne1: z^2\ne2: x*z\ne3: 1+y\n")
+
+
 def simplex_edged_ball(head):
-    """The simplex ball with some edges carrying density, so that edges add to the energy."""
-    return simplex_ball(head).replace("faces\n", "edges\n1 1 12 density 2\n2 12 6 density 3\n"
-                                      "3 1 6 density 0.5\n4 2 9 density 1.5\nfaces\n")
+    """The simplex ball with some edges on a constraint with an energy integral, so that edges add
+    to the energy. In the simplex model edges carry only constraint and quantity integrals; a
+    density on them is ignored."""
+    return simplex_ball(head + EDGE_ENERGY).replace(
+        "faces\n", "edges\n1 1 12 constraint 1\n2 12 6 constraint 1\n3 6 1 constraint 1\n"
+        "4 2 9 constraints 1 2\nfaces\n")
 
 
 def simplex_curve(head, n=8):
@@ -525,7 +534,8 @@ CASES.update({
         "simplex_ball", "quantity probe energy method simplex_vector_integral global\n"
         + INTEGRALS["facet_vector_integral"], "", "simplex_vector_integral"),
     "sheet_bouzidi": ("sheet", *_method("bouzidi"), "bouzidi"),
-    # The simplex model's own energies, forces and Hessian, without named quantities
+    # The simplex model's own energies and forces, without named quantities. hessian converts
+    # the surface to named quantities first: the model's own Hessian code cannot be reached.
     # A free curve's Hessian is nearly singular along it, so the curve gets the spring.
     **{f"{s}_area": (s, STIFF if s == "simplex_curve" else "", "", "area")
        for s in ("simplex_ball", "simplex_edged_ball", "simplex_curve")},

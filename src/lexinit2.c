@@ -2346,6 +2346,18 @@ void convert_to_quantities(void)
   if ( web.wulff_flag && (web.dimension != 2) ) 
      kb_error(1754,"Can't do wulff energy method for strings yet.\n",RECOVERABLE);
 
+  /* Constraint energies on edges of a simplex surface become
+     edge_vector_integral, which is for one-dimensional edges.  Refuse
+     before anything is converted, rather than change the energy. */
+  if ( (web.representation == SIMPLEX) && (web.dimension > 2) )
+    for ( i = 0 ; i < web.maxcon ; i++ )
+      if ( get_constraint(i)->attr & CON_ENERGY )
+      { sprintf(errmsg,
+ "Constraint %s has an energy integral, which convert_to_quantities cannot convert on the edges of a simplex surface of dimension %d.\n",
+           get_constraint(i)->name,web.dimension);
+        kb_error(6132,errmsg,RECOVERABLE);
+      }
+
 #ifdef MPI_EVOLVER
   if ( this_task == MASTER_TASK )
   { mpi_convert_to_quantities();

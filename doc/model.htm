@@ -132,7 +132,12 @@ is represented as an oriented list of k+1 vertices, where k is
 the dimension of the surface.  Edges may be specified as k-1 dimensional
 simplices, but they are used only to compute constraint and named
 quantity integrals; a
-complete list of edges is not needed.
+complete list of edges is not needed.  A density given to an edge is
+ignored, with a warning.  A constraint energy integral on edges is
+integrated with Gauss points when the edges are one-dimensional, and at
+the barycenter otherwise; for surfaces of dimension above 2 it cannot be
+converted to named quantities, so convert_to_quantities and hessian
+refuse such a surface.
 Bodies are specified as lists of oriented facets.
 <p>
 The datafile must have the keyword  SIMPLEX_REPRESENTATION in

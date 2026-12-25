@@ -5258,6 +5258,58 @@ def component_counts_case(exe, name):
     return r
 
 
+_SIMPLEX_EDGE_POINTS = {1: (0, 0, 0.1), 2: (1, 0.1, 0), 3: (1.1, 1, 0.2), 4: (0, 1, 0)}
+_SIMPLEX_EDGE_SHEET = ("simplex_representation\nconstraint 1\nformula: z = 10\nenergy:\ne1: y*z+1\ne2: x^2\ne3: x*y\n"
+                       "vertices\n" + "".join(f"{k} {x} {y} {z}\n" for k, (x, y, z) in _SIMPLEX_EDGE_POINTS.items())
+                       + "edges\n1 1 2 constraint 1\n2 2 3 constraint 1\nfaces\n1 1 2 3\n2 1 3 4\n")
+_SIMPLEX_EDGE_TETRAHEDRON = ("simplex_representation\nsurface_dimension 3\nconstraint 1\nformula: z = 10\n"
+                             "energy:\ne1: 1\ne2: 0\ne3: 0\nvertices\n1 0 0 0\n2 1 0 0\n3 0 1 0\n4 0.3 0.3 1\n"
+                             "edges\n1 1 2 3 constraint 1\nfaces\n1 1 2 3 4\n")
+
+
+def simplex_edge_energy_case(exe):
+    """A constraint's energy integral on the edges of a simplex surface. In dimension 2 it must be
+    the integral of the vector field along the edges, exact for this quadratic integrand, and the
+    same after convert_to_quantities (once it used the midpoint only, so that converting, as
+    hessian does, changed the energy). In dimension 3 it must be the integrand's pairing with
+    the edge's 2-vector; there convert_to_quantities and hessian must refuse, leaving the energy,
+    for the method they would make is for one-dimensional edges. A density on a simplex edge,
+    which the model ignores, must be warned about."""
+    show = 'printf "@@ST {} %.15g %.15g\\n", total_energy, total_area\n'
+    r = written_model(exe, _SIMPLEX_EDGE_SHEET, show.format("native") + "convert_to_quantities\nrecalc\n"
+                      + show.format("converted"), timeout=20)
+    yield "survives", r.ended, r.why()
+    P = _SIMPLEX_EDGE_POINTS
+    gauss = [(0.5 - 0.5 * math.sqrt(0.6), 5 / 18), (0.5, 8 / 18), (0.5 + 0.5 * math.sqrt(0.6), 5 / 18)]
+    integral = 0.0
+    for a, b in ((1, 2), (2, 3)):
+        d = [P[b][i] - P[a][i] for i in range(3)]
+        for t, w in gauss:
+            x, y, z = (P[a][i] + t * d[i] for i in range(3))
+            integral += w * _dot((y * z + 1, x * x, x * y), d)
+    native, converted = r.state("native"), r.state("converted")
+    yield ("edge integral", native is not None and abs(native[0] - native[1] - integral) < 1e-12,
+           f"{native[0] - native[1] if native else None}, exact {integral}")
+    yield ("same after convert_to_quantities", native is not None and converted is not None
+           and abs(native[0] - converted[0]) < 1e-12, f"{native} -> {converted}")
+    for command in ("convert_to_quantities\nrecalc", "hessian"):
+        name = command.split()[0]
+        r = written_model(exe, _SIMPLEX_EDGE_TETRAHEDRON, show.format("native") + command + "\n"
+                          + show.format("after") + 'printf "@@ST quantities %d\\n", quantities_only\n', timeout=20)
+        yield f"dimension 3/{name}/survives", r.ended, r.why()
+        native, after = r.state("native"), r.state("after")
+        # the edge is the triangle 1 2 3 in z = 0, of area 1/2; e1 pairs with its x-y part
+        yield (f"dimension 3/{name}/edge integral", native is not None and abs(native[0] - native[1] - 0.5) < 1e-12,
+               f"{native}")
+        yield f"dimension 3/{name}/refused", "ERROR 6132" in r.out, "no ERROR 6132"
+        yield (f"dimension 3/{name}/energy kept", after == native and r.state("quantities") == [0.0],
+               f"{native} -> {after}, quantities_only {r.state('quantities')}")
+    r = written_model(exe, _SIMPLEX_EDGE_SHEET.replace("2 2 3 constraint 1", "2 2 3 density 2"),
+                      show.format("native"), timeout=20)
+    yield "density warned", "WARNING 6131" in r.out, "no WARNING 6131"
+    return r
+
+
 def dump_reload_case(exe, name):
     """The surface must be the same after dumping and reloading, to 1e-12, and after g 5 on
     both, to 1e-8; and dumping the reloaded surface must give the same file."""
@@ -6546,6 +6598,7 @@ def recovery_cases():
     for name in SIMPLEX_MODIFY:
         yield f"recovery/simplex_{name}", lambda exe, n=name: simplex_modify_case(exe, n)
     yield "recovery/simplex_facet_normal", simplex_facet_normal_case
+    yield "recovery/simplex_edge_energy", simplex_edge_energy_case
     for ranks in ((1, 2), (2, 1)):
         yield (f"recovery/content_rank_{ranks[0]}{ranks[1]}",
                lambda exe, rk=ranks: content_rank_case(exe, rk))

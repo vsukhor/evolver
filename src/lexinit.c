@@ -2904,6 +2904,12 @@ void read_edges(void)
                else tok = yylex();
                set_attr(elist[k],DENSITY);
                set_edge_density(elist[k],value);
+               if ( web.representation == SIMPLEX )
+               { sprintf(errmsg,
+  "Edge %d has a density, which the simplex model ignores: its edges carry only constraint and quantity integrals.\n",
+                   k);
+                 kb_error(6131,errmsg,WARNING);
+               }
                break;
 
         case QUANTITY_NAME_TOK: /* name of quantity */ 

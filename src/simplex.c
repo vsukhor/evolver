@@ -790,6 +790,49 @@ void hi_dim_graph(void)
 *
 */
 
+/******************************************************************
+*
+*  function: simplex_edge_point()
+*
+*  purpose:  quadrature on an edge of a simplex for constraint integrals.
+*            Edges of one dimension use the Gauss points, as the
+*            edge_vector_integral method that convert_to_quantities makes
+*            does; higher ones the barycenter.
+*
+*  return:   the weight of point k, with the point and the barycentric
+*            weights of the edge's vertices; the number of points, through
+*            npts.
+*/
+
+static REAL simplex_edge_point(
+  REAL **x,     /* vertex coordinates */
+  int k,        /* point number */
+  REAL *pt,     /* the point */
+  REAL *bary,   /* barycentric weights of the vertices */
+  int *npts     /* number of points */
+)
+{ int i,m;
+  REAL wt;
+
+  *npts = (web.dimension == 2) ? gauss1D_num : 1;
+  if ( web.dimension == 2 )
+  { bary[0] = 1.0 - gauss1Dpt[k];
+    bary[1] = gauss1Dpt[k];
+    wt = gauss1Dwt[k];
+  }
+  else
+  { for ( m = 0 ; m < web.dimension ; m++ )
+      bary[m] = 1.0/web.dimension;
+    wt = 1.0;
+  }
+  for ( i = 0 ; i < SDIM ; i++ )
+  { pt[i] = 0.0;
+    for ( m = 0 ; m < web.dimension ; m++ )
+      pt[i] += bary[m]*x[m][i];
+  }
+  return wt;
+} // end simplex_edge_point()
+
 void calc_simplex_edge_energy(
   edge_id e_id,
   int mode // unused
@@ -797,13 +840,15 @@ void calc_simplex_edge_energy(
 {
   (void)mode;
   struct constraint *constr;
-  int i,j,k,m;
+  int i,j,k;
   REAL energy = 0.0;
   REAL side[MAXCOORD][MAXCOORD];
   REAL *sides[MAXCOORD];
   REAL green[MAXCONCOMP];
   conmap_t *conmap;
   REAL midpt[MAXCOORD];  /* evaluation point for integrand */
+  REAL bary[MAXCOORD];   /* barycentric weights of the point */
+  int npts;
   int sign;
   REAL kvector[MAXCONCOMP];  /* k-vector representing simplex */
   REAL *x[MAXCOORD];
@@ -828,16 +873,11 @@ void calc_simplex_edge_energy(
     {
      constr = get_constraint(conmap[j]&CONMASK);
      if ( !(constr->attr & CON_ENERGY) ) continue;
-     for ( k = 0 ; k < 1 /* gauss1D_num */ ; k++ )
-      {
-         for ( i = 0 ; i < SDIM ; i++ )
-            { midpt[i] = 0.0;
-              for ( m = 0 ; m < web.dimension ; m++ )
-                 midpt[i] += x[m][i]/web.dimension;
-            }
+     for ( k = 0, npts = 1 ; k < npts ; k++ )
+      {  REAL wt = simplex_edge_point(x,k,midpt,bary,&npts);
          for ( i = 0 ; i < constr->compcount ; i++ )
                 green[i] = eval(constr->envect[i],midpt,NULLID,NULL);
-         energy += sign*dot(kvector,green,constr->compcount);
+         energy += sign*wt*dot(kvector,green,constr->compcount);
       }
 
     }
@@ -867,6 +907,8 @@ void calc_simplex_edge_force(edge_id e_id)
   REAL green_deriv[MAXCONCOMP][MAXCOORD];
   conmap_t * conmap;
   REAL midpt[MAXCOORD];  /* evaluation point for integrand */
+  REAL bary[MAXCOORD];   /* barycentric weights of the point */
+  int npts;
   int sign;
   REAL kvector[MAXCONCOMP];  /* k-vector representing simplex */
   REAL *x[MAXCOORD];
@@ -894,25 +936,20 @@ void calc_simplex_edge_force(edge_id e_id)
     {
      constr = get_constraint(conmap[j]&CONMASK);
      if ( !(constr->attr & CON_ENERGY) ) continue;
-     for ( k = 0 ; k < 1 /* gauss1D_num */ ; k++ )
-      {
-         for ( i = 0 ; i < SDIM ; i++ )
-            { midpt[i] = 0.0;
-              for ( m = 0 ; m < web.dimension ; m++ )
-                 midpt[i] += x[m][i]/web.dimension;
-            }
+     for ( k = 0, npts = 1 ; k < npts ; k++ )
+      {  REAL wt = simplex_edge_point(x,k,midpt,bary,&npts);
          for ( i = 0 ; i < constr->compcount ; i++ )
             eval_all(constr->envect[i],midpt,SDIM,&green[i],
                     green_deriv[i],e_id);  /* constraint value and derivs */
-          
-         /* part due to motion of midpoint changing integrand */
+
+         /* part due to motion of the point changing integrand */
          for ( m = 0 ; m < SDIM ; m++ )
             for ( i = 0 , grad[m] = 0.0 ; i < constr->compcount ; i++ )
               grad[m] += kvector[i]*green_deriv[i][m];
          for ( i = 0 ; i < web.dimension ; i++ )
             { hforce = get_force(v[i]);
               for ( m = 0 ; m < SDIM ; m++ )
-                 hforce[m] -= grad[m]/web.dimension/fudge;
+                 hforce[m] -= wt*bary[i]*grad[m]/fudge;
             }
          /* part due to changing kvector */
          for ( i = 0 ; i < web.dimension-1 ; i++ ) /* side by side */
@@ -921,12 +958,15 @@ void calc_simplex_edge_force(edge_id e_id)
             { REAL f;
               sides[i] = identmat[m];
               exterior_product(sides,kvector,web.dimension-1,SDIM);
-              f = dot(kvector,green,constr->compcount)/fudge;
+              f = wt*dot(kvector,green,constr->compcount)/fudge;
               hforce[m] -= f;
               tforce[m] += f;
             }
             sides[i] = side[i];
-         }          
+         }
+         /* the loop above overwrote kvector; the next point and the
+            next constraint need the edge's own */
+         exterior_product(sides,kvector,web.dimension-1,SDIM);
       }
     }
 } // end calc_simplex_edge_force()

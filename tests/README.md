@@ -145,6 +145,12 @@ patterns for check names and, if the check only fails sometimes, `"intermittent"
   dividing every edge, those of `r`), every facet must stay positively oriented, and `check`
   must pass. `simplex_facet_normal` checks that a facet normal is refused as unavailable, not
   as an internal error.
+  `simplex_edge_energy`: a constraint's energy integral on simplex edges must be the exact
+  edge integral in dimension 2 and the same after `convert_to_quantities`; in dimension 3,
+  where the conversion has no fitting method, `convert_to_quantities` and `hessian` must
+  refuse, keeping the energy; and a density on a simplex edge, which is ignored, must be
+  warned about. The `simplex_edged_ball` method cases put edges on such constraints, one on
+  two of them, so that the forces of the edge integrals are checked.
 - **Motion** (`motion_` cases). One step of `g` at a fixed scale on the curved sheet (or a
   curve): the velocity Evolver keeps in `v_velocity` must be its force (`v_force`) turned into
   a vector as the manual describes, at each vertex's place before the step, for a conformal
