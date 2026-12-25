@@ -107,6 +107,14 @@ patterns for check names and, if the check only fails sometimes, `"intermittent"
   keep every digit, and certain commands must appear in the dump. These runs are limited to
   1 GiB of memory (`memory=` in `evolver()`), because a fault in printing can loop until memory
   runs out.
+- **Commands run** (`command_run_<group>`). Each command line of `commands.py` is also run once,
+  in its own Evolver on `cube.fe` with constraint 5 and boundary 1 added (`RUN_MODEL`): it must
+  not crash or hang, give no internal error, and leave Evolver taking commands. Commands that
+  ask for input get their answers (`RUN_REPLIES`), `shell` is left out, and `quit` need only
+  end cleanly. In the asan suite this sweeps the command evaluator for memory errors.
+  `read_internal_variables` and `read_togglenames` read every name in those tables of
+  `lexyy.c` in an expression, and some toggles must read back as set; `constraint_global`
+  checks that `set` and `unset constraint N global` refuse a number that is not a constraint.
 - **Dumping and reloading** (`dump_reload_` cases). Every sample in `fe/` and every fixture
   (except the content ones, which need macros), and the cube refined, quadratic, in Lagrange
   order 3, converted to named quantities, and with extra attributes of every type, set or not,

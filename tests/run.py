@@ -4295,6 +4295,79 @@ def command_print_case(exe, group):
     return r2
 
 
+def command_run_case(exe, group):
+    """Each command line of a group run once, in its own Evolver on cube.fe: it must not crash
+    or hang, give no internal error, and leave Evolver taking commands. In the asan suite this
+    also looks for memory errors in the command evaluator."""
+    for i, s in enumerate(commands.GROUPS[group]):
+        line = commands.RUN_INSTEAD.get(s, s)
+        r = evolver(exe, SAMPLES / "cube.fe", commands.RUN_PREAMBLE + mark("RUN") + line + "\n"
+                    + commands.RUN_REPLIES.get(s, "") + mark("AFTER") + 'printf "@@ST after %d\\n", 6*7\n',
+                    prepend=commands.RUN_MODEL, timeout=30, memory=COMMAND_MEMORY)
+        if s in commands.RUN_EXITS:
+            yield f"{i} survives", r.rc is not None and r.rc >= 0, f"{s!r}: {r.why()}"
+            continue
+        yield f"{i} survives", r.ended, f"{s!r}: {r.why()}"
+        bad = re.search(r"Internal error.*|Internal: .*", r.between("RUN"))
+        yield f"{i} no internal error", not bad, f"{s!r}: {bad.group(0) if bad else ''}"
+        yield f"{i} takes commands after", r.state("after") == [42.0], f"{s!r}"
+
+
+def constraint_global_case(exe):
+    """set and unset constraint N global with N not a constraint: crashed in a surface without
+    constraints, and in one with constraints marked an unused slot global, putting every vertex
+    on it. Both must be refused, leaving the vertices as they were."""
+    for label, model in (("no constraints", ""), ("constraint 5", commands.RUN_MODEL)):
+        for command in ("set", "unset"):
+            r = evolver(exe, SAMPLES / "cube.fe", mark("RUN") + f"{command} constraint 7 global\n"
+                        + 'printf "@@ST on %d\\n", sum(vertex, sizeof(v_constraint_list))\n' * bool(model)
+                        + 'printf "@@ST after %d\\n", 6*7\n', prepend=model, timeout=30)
+            yield f"{label}/{command}/survives", r.ended, r.why()
+            yield f"{label}/{command}/refused", "ERROR 1295" in r.out, "no ERROR 1295"
+            yield f"{label}/{command}/takes commands after", r.state("after") == [42.0], ""
+            if model:
+                yield f"{label}/{command}/vertices kept", r.state("on") == [0.0], f"{r.state('on')}"
+    return r
+
+
+def _lexer_table(name):
+    """Names and tokens of a keyword table in lexyy.c."""
+    text = (ROOT / "src" / "lexyy.c").read_text(errors="replace")
+    body = text[text.index(f"{name}[] = {{"):]
+    return re.findall(r'\{\s*"([^"]+)"\s*,\s*([A-Z_0-9]+)', body[:body.index("};")])
+
+
+def read_names_case(exe, table):
+    """Every internal variable, or every toggle, read once in an expression by each of its names:
+    each must give a number, without an error. Toggles also must read back as set."""
+    names = [n for n, _ in _lexer_table(table)]
+    tag = "V" if table == "internal_variables" else "T"
+    script = "".join(f'printf "@@{tag} {n} %.17g\\n", {n}\n' for n in names)
+    if tag == "T":
+        script += "".join(f'{n} on\nprintf "@@ON {n} %d\\n", {n}\n{n} off\nprintf "@@OFF {n} %d\\n", {n}\n'
+                          for n in READ_BACK_TOGGLES)
+    r = evolver(exe, SAMPLES / "cube.fe", script, timeout=120)
+    yield "survives", r.ended, r.why()
+    got = set(re.findall(rf"@@{tag} (\S+) [-+0-9.eEnaif]+$", r.out, re.M))
+    missing = [n for n in names if n not in got]
+    yield "every name read", not missing, f"not read: {missing[:8]}"
+    bad = re.search(r"Internal error.*|Internal: .*|ERROR \d+.*", r.out)
+    yield "no error", not bad, bad.group(0) if bad else ""
+    if tag == "T":
+        on = dict(re.findall(r"@@ON (\S+) (\S+)", r.out))
+        off = dict(re.findall(r"@@OFF (\S+) (\S+)", r.out))
+        wrong = [n for n in READ_BACK_TOGGLES if on.get(n) != "1" or off.get(n) != "0"]
+        yield "toggles read back", not wrong, f"wrong: {wrong}"
+    return r
+
+
+# Toggles that are safe to switch on and off in cube.fe, among them those that once read as 0
+# with an internal error
+READ_BACK_TOGGLES = ["star_finagling", "force_deletion", "circular_arc_draw", "rotate_lights",
+                     "interp_normals", "squared_gradient", "jiggle", "hessian_normal", "conj_grad",
+                     "autopop", "quiet", "check_increase", "verbose"]
+
+
 DUMP_COMMANDS_MODEL = """parameter prm = 2
 define vertex attribute vmark real
 define fixarr real[3]
@@ -5999,6 +6072,11 @@ def recovery_cases():
     yield "recovery/h_inverse_metric_surface", h_inverse_metric_surface_case
     for group in commands.GROUPS:
         yield f"recovery/command_print_{group}", lambda exe, g=group: command_print_case(exe, g)
+    for group in commands.GROUPS:
+        yield f"recovery/command_run_{group}", lambda exe, g=group: command_run_case(exe, g)
+    yield "recovery/constraint_global", constraint_global_case
+    for table in ("internal_variables", "togglenames"):
+        yield f"recovery/read_{table}", lambda exe, tb=table: read_names_case(exe, tb)
     yield "recovery/dump_commands", dump_commands_case
     for name, (model, setup, dim) in STORAGE_MODELS.items():
         yield f"recovery/storage_order_{name}", lambda exe, a=(model, setup, dim): storage_order_case(exe, *a)

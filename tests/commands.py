@@ -280,6 +280,8 @@ GROUPS = {
         'define vertex attribute newatt real[2]',
         'define edge attribute newint integer',
         'set constraint 5 global; unset constraint 5 global',
+        'set constraint 7 global',
+        'unset constraint 7 global',
         'print vertex[1].vertex_normal[1]',
         'foreach facet ff do foreach ff.vertex vv do print vv.id',
         'foreach edge ee do foreach ee.facet ff do print ff.id',
@@ -314,3 +316,25 @@ GROUPS = {
         'showq; close_show',
     ],
 }
+
+# For running the commands (command_run_case in run.py), each in a fresh Evolver on cube.fe.
+# Constraint 5 and boundary 1 come with the datafile, since constraints cannot be defined at
+# the prompt.
+RUN_MODEL = "constraint 5\nformula: z = 0\nboundary 1 parameters 1\nx1: p1\nx2: 0.5\nx3: 0.5\n"
+RUN_PREAMBLE = PREAMBLE.replace("constraint 5 formula: z = 0\n", "")
+# Lines after a command that asks for input: the answers
+RUN_REPLIES = {
+    "pause": "\n",
+    "t 0.01; t": "\n",
+    "m 0.1; m": "\n",
+    "longj; jiggle on; jiggle off": "\n\n",
+    "u; V; K 0.01; l 0.5; w 0.001; j 0.01; n; o; O; e": "\n",
+    "show facet where id < 3": "q\n",
+    "show edge where length > 0": "q\n",
+    "show_vol; check; utest; go; shell; alice; extrapolate": "\n\n0.5\n",
+}
+# Run instead: shell would read the rest of the script
+RUN_INSTEAD = {"show_vol; check; utest; go; shell; alice; extrapolate":
+               "show_vol; check; utest; go; alice; extrapolate"}
+# Commands that end Evolver
+RUN_EXITS = {"quit", "quit 1"}

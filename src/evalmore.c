@@ -3155,7 +3155,13 @@ void more_other_stuff(
 
     case SET_CONSTRAINT_GLOBAL_NODE:
          { int connum = (int)(*stacktop--);
-           struct constraint *con = get_constraint(connum);
+           struct constraint *con;
+           if ( (connum<0) || (connum>=web.maxcon)
+                  || !(get_constraint(connum)->attr & IN_USE) )
+           { sprintf(errmsg,"Illegal constraint number: %d.\n",connum);
+             kb_error(1295,errmsg,RECOVERABLE);
+           }
+           con = get_constraint(connum);
            if ( !(con->attr & GLOBAL) )
            { vertex_id v_id;
              con->attr |= GLOBAL;
@@ -3167,11 +3173,17 @@ void more_other_stuff(
          break;              
 
     case UNSET_CONSTRAINT_GLOBAL_NODE:
-         { unsigned int connum = (int)(*stacktop--);
-           struct constraint *con = get_constraint(connum);
+         { int connum = (int)(*stacktop--);
+           struct constraint *con;
+           if ( (connum<0) || (connum>=web.maxcon)
+                  || !(get_constraint(connum)->attr & IN_USE) )
+           { sprintf(errmsg,"Illegal constraint number: %d.\n",connum);
+             kb_error(1295,errmsg,RECOVERABLE);
+           }
+           con = get_constraint(connum);
            con->attr &= ~GLOBAL;
            for ( i = 0 ; i < web.con_global_count ; i++ )
-             if ( web.con_global_map[i] == connum )
+             if ( web.con_global_map[i] == (conmap_t)connum )
              { web.con_global_map[i] = 
                     web.con_global_map[--web.con_global_count]; 
                break;
@@ -5387,6 +5399,14 @@ int get_toggle_value(int tog  /* type of toggle */)
        case BIG_ENDIAN_NODE: return big_endian_flag; 
        case LITTLE_ENDIAN_NODE : return little_endian_flag;
        case RGB_COLORS_FLAG_NODE : return rgb_colors_flag;
+       case STAR_FINAGLING_NODE : return star_finagling;
+       case FORCE_DELETION_NODE : return force_deletion;
+       case CIRCULAR_ARC_DRAW_NODE : return circular_arc_flag;
+       case ROTATE_LIGHTS_NODE : return rotate_lights_flag;
+       case INTERP_NORMALS_NODE : return normflag;
+       case SQUARED_GRADIENT_NODE : return min_square_grad_flag;
+       case MKL_NODE : return ysmp_flag == MKL_FACTORING;
+       case JIGGLE_TOGGLE_NODE : return web.jiggle_flag;
        default:
             sprintf(errmsg,"Internal error:  Toggle value omitted for toggle %d.\n",tog);
             kb_error(1236,errmsg,WARNING);
@@ -5419,6 +5439,9 @@ REAL get_internal_variable(int vartok /* token number of variable */)
 #ifdef MPI_EVOLVER
     case V_CORONA_STATE: 
       return (REAL)mpi_corona_state; 
+#else
+    case V_CORONA_STATE: 
+      return 0.0;  /* no corona without MPI */
 #endif
     case V_VERTEXCOUNT:
       return (REAL)web.skel[VERTEX].count; 
