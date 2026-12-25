@@ -86,6 +86,13 @@ faults are known.
   are refused elsewhere (ERRORs 6128 and 6129). They move only the corners of plane
   triangles. Plain `lanczos` does no reorthogonalization, so only its eigenvalue nearest
   the probe is reliable; choice R of `hessian_menu` gives them all.
+- **Softimage files (`P 5`) are written only for soapfilm surfaces in 3 dimensions**, and
+  refused elsewhere (ERROR 6130). They have the surface as stored, so in the torus model
+  facets that wrap are not unwrapped.
+- **`detorus` of a string torus gets the edges right, but not the cells.** It rebuilds the
+  cells from the edges afterwards, and in every display mode some come out wrong; as the
+  manual says, patching up may be needed. For film surfaces in connected mode each body is
+  kept whole.
 
 ## Fixed
 
@@ -95,6 +102,7 @@ faults are known.
 |---|---|
 | An error during `g` or `hessian` left the vertices moved, and `total_energy` zero or out of date. A later `hessian` could crash. The old surface is now restored | `c672988` |
 | The same for `j` | `2fbae4d` |
+| `P 1` and `P 2` asked "Do normal interpolation?" again and again, without end, when the input ended there; they now give up the file. A file given up kept its name for the next one, and an empty name wrote a file called `.quad` | `7cfce3f` |
 
 ### Wrong results
 
@@ -241,6 +249,8 @@ faults are known.
 | `print` of a procedure, and `dump`, wrote some commands in a form that does not read back: `body-metis`, `long_jiggle`, `zoom` without a space between its arguments, `showq` as `simplex_to_fe`, `close_show` as `showq`, `no_hessian_normal` as `hessian_normal`, and a quantity's `modulus` and `volconst` under wrong names | `5fc6809` |
 | `print` of a procedure, and `dump`, stopped with an Internal error at `unset … density`, `bare`, `noncontent`, `no_display`, `hit_partner` or `bodies`, `help` with a keyword, set or unset of `triple_point`, `tetra_point` or `axial_point`, or a quantity's `.tolerance` | `5fc6809` |
 | Constants in procedures were dumped with 15 digits, so `4*pi` changed in its last digit on reload. They are now written with the fewest digits, 15 to 17, that read back exactly | `5fc6809` |
+| `renumber_all` turned empty links into ids of other elements (the ends of a string's chain of edges, edges on no facet, vertices with no edge) and never renumbered a vertex's facet link. A string body lost its constraint content: on `slidestr.fe` its volume went from 0.627 to 0.680 | `7cfce3f` |
+| Binary OFF files (`P 7`, `binary_off_file`) gave edges the wrong colors, and had a phantom edge when no edge was drawn | `7cfce3f` |
 
 If you used `squared_gradient on`, or `G` in `hessian_menu`, on a surface with a fixed
 volume or quantity, repeat those runs. The same goes for `approximate_curvature` with
@@ -285,6 +295,7 @@ All fixed in `318cb46`, except the last.
 | Popping a string vertex on a wall whose edges belong to no facet | `31c262c` |
 | `print` or `dump` of a procedure containing `zoom` or `whereami` looped until memory ran out | `5fc6809` |
 | `print` or `dump` of a procedure holding a not-yet-run `procedure` or `function` definition with arguments | `5fc6809` |
+| `P 4` (triangle file) on a string model | `7cfce3f` |
 
 ### Memory errors
 
@@ -315,6 +326,8 @@ All fixed in `318cb46`, except the last.
 | With `star_finagling on`, deleting an edge could read past the end of its list of neighbors | `e965fa5` |
 | An answer that is no number, to a command that asks for one such as `l` or `t`, read and wrote just outside an array | `e965fa5` |
 | Popping a vertex on a constraint could overflow a buffer if more than 20 edges of one kind met there. Found by reading | `e965fa5` |
+| `P 6` (OFF file) on a string model read and wrote past empty lists | `7cfce3f` |
+| PostScript with a file name shorter than `.ps` read before the start of the name | `7cfce3f` |
 
 ### Samples
 
