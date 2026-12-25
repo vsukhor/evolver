@@ -427,7 +427,7 @@ int facetedge_check(
         erroutstring(errmsg);
         orig = get_original(v_id);
         if ( valid_id(orig) && !equal_element(orig,v_id) )
-        { sprintf(errmsg,"      (originally vertex %s)\n",ELNAME(v_id));
+        { sprintf(errmsg,"      (originally vertex %s)\n",ELNAME(orig));
           erroutstring(errmsg);
         }
       }
@@ -563,7 +563,7 @@ int facetedge_check(
          erroutstring(msg);
          orig = get_original(e_id);
          if ( valid_id(orig) && !equal_element(orig,e_id) )
-         { sprintf(msg,"      (originally edge %s)\n",ELNAME(e_id));
+         { sprintf(msg,"      (originally edge %s)\n",ELNAME(orig));
            erroutstring(msg);
          }
        }
@@ -575,7 +575,7 @@ int facetedge_check(
        erroutstring(msg);
        orig = get_original(e_id);
        if ( valid_id(orig) && !equal_element(orig,e_id) )
-       { sprintf(msg,"      (originally edge %s)\n",ELNAME(e_id));
+       { sprintf(msg,"      (originally edge %s)\n",ELNAME(orig));
          erroutstring(msg);
        }
        bad_next_prev_count++;

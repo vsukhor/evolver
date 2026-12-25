@@ -1061,7 +1061,7 @@ void linear_metric_setup(
 
     /* facet by facet */
     FOR_ALL_FACETS(f_id)
-    { vertex_id ix[FACET_VERTS];
+    { vertex_id ix[MAXCOORD+1];
       facetedge_id fe;
       REAL density = get_facet_density(f_id); 
       REAL normal[MAXCOORD];
@@ -1076,11 +1076,18 @@ void linear_metric_setup(
         for ( i = 0 ; i < SDIM ; i++ ) normal[i] /= d;
       }
 
-      fe = get_facet_fe(f_id);
-      ix[0] = get_fe_tailv(fe);
-      ix[1] = get_fe_headv(fe);
-      fe = get_next_edge(fe);
-      ix[2] = get_fe_headv(fe);
+      if ( web.representation == SIMPLEX )
+      { /* no facet-edges; a facet has dimension+1 vertices */
+        vertex_id *fv = get_facet_vertices(f_id);
+        for ( i = 0 ; i <= dim ; i++ ) ix[i] = fv[i];
+      }
+      else
+      { fe = get_facet_fe(f_id);
+        ix[0] = get_fe_tailv(fe);
+        ix[1] = get_fe_headv(fe);
+        fe = get_next_edge(fe);
+        ix[2] = get_fe_headv(fe);
+      }
       
       for ( i = 0 ; i <= dim ; i++ )  /* bubble sort vertices */
       { 

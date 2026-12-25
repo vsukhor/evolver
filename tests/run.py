@@ -3861,6 +3861,130 @@ def hessian_menu_eigen_case(exe):
     return r
 
 
+def hessian_menu_choices_case(exe):
+    """Less used choices of hessian_menu. X takes a Ritz vector by number or as a combination
+    such as "2 v1 - v2", a missing coefficient being 1 (it was taken as 0), and refuses
+    number 0, which once read before the vectors. On the cube with its fixed volume the
+    constraint matrix dumped by D must be the same with sparse and dense constraints, and the
+    debug printing of choice 9 must work with sparse, dense and augmented constraints. Choices
+    that need step 1 must say so, and YSMP factoring with a constraint must be refused."""
+    with tempfile.TemporaryDirectory(prefix="evritz_") as d:
+        picks = ["1", "2", "v1", "v2", "2 v1 - v2", "-v2+0.5v1", "0", "v0", "v3"]
+        menu = "1\nZ\n100\n2\n" + "".join(f"X\n{p}\nD\n{d}/x{i}\n" for i, p in enumerate(picks)) + "q\n"
+        r = written_model(exe, quantity_methods.line("", 8),
+                          "hessian_normal on\nlinear_metric on\nhessian_menu\n" + menu)
+        sol = {}
+        for i in range(len(picks)):
+            f = Path(d) / f"x{i}_solution.dat"
+            sol[picks[i]] = [float(v) for v in f.read_text().split()] if f.exists() else None
+    yield "ritz/survives", r.ended, r.why()
+    v1, v2 = sol["1"], sol["2"]
+    yield "ritz/numbers", v1 is not None and v2 is not None and len(v1) == 7 and max(map(abs, v1)) > 0.05, f"{v1}"
+    if v1 and v2:
+        for pick, want in (("v1", v1), ("v2", v2), ("2 v1 - v2", [2 * a - b for a, b in zip(v1, v2)]),
+                           ("-v2+0.5v1", [0.5 * a - b for a, b in zip(v1, v2)])):
+            got = sol[pick]
+            yield (f"ritz/{pick}", got is not None and all(abs(a - b) < 1e-12 for a, b in zip(got, want)),
+                   f"{got}, expected {want}")
+    yield "ritz/bad numbers refused", r.out.count("Invalid eigenvector number") == 3, \
+        f"{r.out.count('Invalid eigenvector number')} refusals of 3"
+    # A refused number leaves the direction as it was; a refused combination, which has
+    # already overwritten part of it, leaves none, so nothing is dumped as the solution.
+    yield "ritz/refused number keeps the direction", sol["0"] == sol["-v2+0.5v1"], f"{sol['0']}"
+    yield "ritz/refused combination leaves none", sol["v0"] is None and sol["v3"] is None, \
+        str({p: sol[p] is not None for p in ("v0", "v3")})
+
+    prepare = "r\nset vertex z z*1.1+0.02*x\ng 2\n"
+    with tempfile.TemporaryDirectory(prefix="evcon_") as d:
+        dumps = {}
+        for mode in ("on", "off"):
+            r = written_model(exe, datafiles.CUBE, prepare + f"sparse_constraints {mode}\n"
+                              f"hessian_menu\n1\n2\n3\nD\n{d}/{mode}\nq\n")
+            yield f"constraint_dump/{mode}/survives", r.ended, r.why()
+            f = Path(d) / f"{mode}_C.dat"
+            dumps[mode] = sorted((int(i), int(j), round(float(v), 12)) for i, j, v in
+                                 (l.split() for l in f.read_text().splitlines())) if f.exists() else None
+    yield ("constraint_dump/sparse and dense agree", dumps["on"] is not None and len(dumps["on"]) > 10
+           and dumps["on"] == dumps["off"], f"{len(dumps['on'] or [])} and {len(dumps['off'] or [])} entries")
+
+    for mode in ("", "sparse_constraints off\n", "augmented_hessian on\n"):
+        name = mode.split("\n")[0].replace(" ", "_") or "default"
+        r = written_model(exe, datafiles.CUBE, prepare + mode + "hessian_menu\n9\n1\n2\n3\n9\nq\n")
+        yield f"debug/{name}/survives", r.ended, r.why()
+        yield f"debug/{name}/prints", "N = " in r.out and "Hessian debug OFF" in r.out, ""
+
+    r = written_model(exe, quantity_methods.line("", 8),
+                      "hessian_menu\n2\n3\n4\nT\nZ\nX\nL\nE\nF\nP\nV\nC\nB\nR\nD\nq\n")
+    yield "before_step_1/survives", r.ended, r.why()
+    yield ("before_step_1/refused", r.out.count("Must do step 1 first") == 12
+           and "Must do step Z first" in r.out and "Need to do step 1 first" in r.out,
+           f"{r.out.count('Must do step 1 first')} of 12")
+    r = written_model(exe, datafiles.CUBE, prepare + "hessian_menu\nY\n1\n2\n3\n")
+    yield "ysmp_with_constraint/refused", "ERROR 2445" in r.out, "no ERROR 2445"
+
+
+def _metric_sheet(simplex, bump=0.0, n=3):
+    """A square sheet of 2 n^2 triangles with a fixed rim, flat or bulging by bump, in the
+    soapfilm or the simplex model, with the same vertex numbers."""
+    V = {(i, j): i * (n + 1) + j + 1 for i in range(n + 1) for j in range(n + 1)}
+    tris = []
+    for i in range(n):
+        for j in range(n):
+            a, b, c, d = V[(i, j)], V[(i + 1, j)], V[(i + 1, j + 1)], V[(i, j + 1)]
+            tris += [(a, b, c), (a, c, d)]
+    t = ("simplex_representation\n" if simplex else "") + "vertices\n" + "".join(
+        f"{k} {i / n} {j / n} {bump * (i * (n - i) + j * (n - j)) / n / n}"
+        f"{' fixed' if i in (0, n) or j in (0, n) else ''}\n" for (i, j), k in V.items())
+    if simplex:
+        return t + "faces\n" + "".join(f"{k} {a} {b} {c}\n" for k, (a, b, c) in enumerate(tris, 1))
+    E = {}
+
+    def edge(a, b):
+        return -E[(b, a)] if (b, a) in E else E.setdefault((a, b), len(E) + 1)
+    F = [[edge(a, b), edge(b, c), edge(c, a)] for a, b, c in tris]
+    return (t + "edges\n" + "".join(f"{k} {a} {b}\n" for (a, b), k in E.items())
+            + "faces\n" + "".join(f"{k} {' '.join(map(str, f))}\n" for k, f in enumerate(F, 1)))
+
+
+def linear_metric_dump_case(exe):
+    """The linear interpolation metric of the Hessian, as dumped by hessian_menu: in the simplex
+    model it must be the soapfilm model's for the same sheet (it crashed, looking for
+    facet-edges). hessian_normal_perp must not change it on a flat sheet, where facet and
+    vertex normals agree, and must shrink its diagonal on a curved one. Optimizing parameters
+    must be refused, and YSMP factoring replaced by minimal degree."""
+    def metric(text, setup="", normal="off"):
+        with tempfile.TemporaryDirectory(prefix="evmetric_") as d:
+            r = written_model(exe, text, f"hessian_normal {normal}\nlinear_metric on\n{setup}"
+                              f"hessian_menu\n1\nD\n{d}/m\nq\n", timeout=30)
+            f = Path(d) / "m_M.dat"
+            entries = sorted((int(i), int(j), float(v)) for i, j, v in
+                             (l.split() for l in f.read_text().splitlines())) if f.exists() else None
+        return entries, r
+
+    def same(a, b):
+        return (a is not None and b is not None and len(a) == len(b)
+                and all(x[:2] == y[:2] and abs(x[2] - y[2]) < 1e-12 for x, y in zip(a, b)))
+    for normal in ("off", "on"):
+        film, _ = metric(_metric_sheet(False), normal=normal)
+        simplex, r = metric(_metric_sheet(True), normal=normal)
+        yield f"simplex/hessian_normal_{normal}/survives", r.ended, r.why()
+        yield (f"simplex/hessian_normal_{normal}/same as soapfilm", film is not None and len(film) > 5
+               and same(film, simplex), f"{len(film or [])} and {len(simplex or [])} entries")
+    plain, _ = metric(_metric_sheet(False), normal="on")
+    perp, _ = metric(_metric_sheet(False), "hessian_normal_perp on\n", normal="on")
+    yield "perp/flat unchanged", same(plain, perp), f"{plain and plain[:2]} and {perp and perp[:2]}"
+    plain, _ = metric(_metric_sheet(False, 0.8), normal="on")
+    perp, _ = metric(_metric_sheet(False, 0.8), "hessian_normal_perp on\n", normal="on")
+    diag = [(a[2], b[2]) for a, b in zip(plain or [], perp or []) if a[0] == a[1]]
+    yield ("perp/curved diagonal smaller", len(diag) == 4 and all(0 < q < p - 1e-6 for p, q in diag),
+           f"{diag}")
+    _, r = metric("optimizing_parameter pp = 1\n" + _metric_sheet(False), normal="on")
+    yield "optimizing_parameter refused", "ERROR 2444" in r.out, "no ERROR 2444"
+    entries, r = metric(_metric_sheet(False), "ysmp\n", normal="on")
+    yield ("ysmp replaced", "Using alternate minimal degree with linear interpolation metric" in r.out
+           and entries is not None, r.why())
+
+
 def hessian_menu_chebychev_case(exe):
     """Choices C and B print Rayleigh quotients, which must lie within the Hessian's spectrum."""
     n = 8
@@ -5181,6 +5305,21 @@ CHECK_REPORTS = {
 }
 
 
+def check_original_names_case(exe):
+    """check names an element by its number in the datafile too, when loading renumbered it:
+    an isolated vertex 20 that became vertex 9, and an edge 40 with no facet that became edge
+    13. The message gave the new number twice."""
+    text = datafiles.CUBE.replace("8  0.0 1.0 1.0", "8  0.0 1.0 1.0\n20  2 2 2\n21  3 3 3\n22  4 4 4", 1)
+    text = text.replace("faces", "40 21 22\nfaces", 1)
+    r = written_model(exe, text, "check\n", timeout=30)
+    yield "survives", r.ended, r.why()
+    for what, new, old in (("vertex", 9, 20), ("edge", 13, 40)):
+        report = re.search(rf"{what.capitalize()} {new} has no (?:edges|facets)[^\n]*\n\s*\(originally {what} (\d+)\)",
+                           r.out)
+        yield (f"{what} {old}", report is not None and report.group(1) == str(old),
+               report.group(0) if report else f"no report of {what} {new}")
+
+
 def check_reports_case(exe, name):
     """check on a surface made inconsistent in the datafile or by commands must report the
     fault, and must report nothing for a consistent one; either way it must go on taking
@@ -5407,6 +5546,146 @@ def diffusion_case(exe):
                           'diffusion_coeff := 0.3\ng\nprintf "@@ST alive 1\\n"\n', timeout=30)
         yield f"{kind}_integer_attribute/survives", r.ended and r.state("alive") is not None, r.why()
         yield f"{kind}_integer_attribute/refused", "ERROR 6134" in r.out, "no ERROR 6134"
+
+
+def _wall(name, z, options=""):
+    return f"boundary {name} parameters 1 {options}\nx1: p1\nx2: 0\nx3: {z}\n"
+
+
+# Boundaries declared by name and by number in different orders: (declarations, the boundary
+# of each vertex). A numbered boundary takes the slot of a named one, which moves to a free slot.
+BOUNDARY_ORDERS = {
+    "named_then_numbered": (_wall("wall", 5) + _wall(1, 7), ("wall", "1")),
+    "two_named_then_numbered": (_wall("aa", 5) + _wall("bb", 6) + _wall(1, 7) + _wall(2, 8),
+                                ("aa", "bb", "1", "2")),
+    "forward_named": ("boundary wall;\n" + _wall(1, 7) + _wall("wall", 5), ("wall", "1")),
+    "forward_numbered": ("boundary 1;\n" + _wall("wall", 5) + _wall(1, 7), ("wall", "1")),
+    "numbered_gap": (_wall(3, 9) + _wall("wall", 5) + _wall(1, 7) + _wall(2, 8),
+                     ("wall", "1", "2", "3")),
+    "options": (_wall(1, 7, "convex content_rank 2 nonwall partner_hitting"), ("1", "1")),
+}
+
+
+def boundary_declarations_case(exe):
+    """Boundaries in the datafile: named and numbered ones in any order, forward declarations
+    and options must each give their vertices the right boundary. A huge parameter count is
+    refused, and once enlarged every vertex by it first, running out of memory."""
+    heights = {"wall": 5, "aa": 5, "bb": 6, "1": 7, "2": 8, "3": 9}
+    for name, (head, refs) in BOUNDARY_ORDERS.items():
+        text = head + "vertices\n" + "".join(f"{i + 1} 0.{i + 1} boundary {b}\n" for i, b in enumerate(refs))
+        text += "edges\n" + "".join(f"{i + 1} {i + 1} {i + 2}\n" for i in range(len(refs) - 1))
+        r = written_model(exe, text, 'foreach vertex vv do printf "@@ST v%d %.15g %d\\n", vv.id, vv.z, '
+                          'vv.on_boundary 1\n', timeout=20)
+        yield f"{name}/loads", r.ended and "ERROR" not in r.out, r.why()
+        got = [r.state(f"v{i + 1}") for i in range(len(refs))]
+        want = [[heights[b], int(b == "1")] for b in refs]
+        yield f"{name}/vertices", got == want, f"{got}, expected {want}"
+    with tempfile.TemporaryDirectory(prefix="evbdry_") as tmp:
+        model = Path(tmp) / "huge.fe"
+        model.write_text(datafiles.BROKEN["boundary_huge_parameter_count"][0])
+        r = evolver(exe, model, "", timeout=60, memory=1 << 30)
+    yield "huge_parameter_count/survives", r.rc is not None and r.rc >= 0, r.why()
+    yield "huge_parameter_count/no internal error", "Internal error" not in r.out, \
+        next((l for l in r.out.splitlines() if "Internal error" in l), "")
+
+
+def _circle_through(p, q, s):
+    (ax, ay), (bx, by), (cx, cy) = p, q, s
+    d = 2 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
+    ux = ((ax * ax + ay * ay) * (by - cy) + (bx * bx + by * by) * (cy - ay) + (cx * cx + cy * cy) * (ay - by)) / d
+    uy = ((ax * ax + ay * ay) * (cx - bx) + (bx * bx + by * by) * (ax - cx) + (cx * cx + cy * cy) * (bx - ax)) / d
+    return ux, uy, math.hypot(ax - ux, ay - uy)
+
+
+def refine_boundary_case(exe):
+    """Refining a string on a circular boundary, from parameter 0.3 to 2.4, in the quadratic
+    model and Lagrange orders 2 and 3, with interp_bdry_param off and on: every vertex must be
+    on the circle at its parameter, and the length must stay 2.1. With interp_bdry_param, new
+    Lagrange nodes once took the mean of their neighbor and the far end of the edge, so that the
+    string doubled back. With circular_arc_draw, the new midpoints of a quadratic edge must lie
+    on its arc, halfway along each half."""
+    n, a0, a1 = 6, 0.3, 2.4
+    text = ("string\nspace_dimension 2\nboundary 1 parameters 1\nx1: cos(p1)\nx2: sin(p1)\nvertices\n"
+            + "".join(f"{i + 1} {a0 + (a1 - a0) * i / (n - 1)} boundary 1{' fixed' if i in (0, n - 1) else ''}\n"
+                      for i in range(n))
+            + "edges\n" + "".join(f"{i + 1} {i + 1} {i + 2} boundary 1\n" for i in range(n - 1)))
+    show = ('foreach vertex vv where on_boundary 1 do printf "@@V %.17g %.17g %.17g\\n", vv.x, vv.y, vv.p1\n'
+            'printf "@@ST length %.15g\\n", total_length\n')
+    for model in ("quadratic", "lagrange 2", "lagrange 3"):
+        for interp in ("off", "on"):
+            name = f"{model.replace(' ', '')}_interp_{interp}"
+            r = written_model(exe, text, f"{model}\ninterp_bdry_param {interp}\nr\nr\n" + show, timeout=30)
+            yield f"{name}/survives", r.ended, r.why()
+            points = [tuple(map(float, l.split())) for l in re.findall(r"@@V ([^\n]*)", r.out)]
+            off = max((math.hypot(x - math.cos(p), y - math.sin(p)) for x, y, p in points), default=1)
+            yield f"{name}/on the circle", len(points) > 20 and off < 1e-12, f"{len(points)} vertices, {off:.3g} off"
+            length = (r.state("length") or [0])[0]
+            yield f"{name}/length", abs(length - (a1 - a0)) < 1e-5, f"{length}, arc {a1 - a0}"
+
+    arc = "string\nspace_dimension 2\nvertices\n1 0 0 fixed\n2 1 0.3 fixed\n3 2 0 fixed\nedges\n1 1 2\n2 2 3\n"
+    dump = 'foreach vertex vv do printf "@@{} %d %.17g %.17g\\n", vv.id, vv.x, vv.y\n'
+    r = written_model(exe, arc, "quadratic\nset vertex y y+0.1 where id > 3\nrecalc\n" + dump.format("A")
+                      + "circular_arc_draw on\nr\n" + dump.format("B"), timeout=30)
+    yield "circular_arc/survives", r.ended, r.why()
+    before, after = ({int(i): (float(x), float(y)) for i, x, y in re.findall(rf"@@{t} (\d+) (\S+) (\S+)", r.out)}
+                     for t in ("A", "B"))
+    # quadratic midpoints of edges 1 and 2 are vertices 4 and 5; the new ones 6 to 9 split them
+    if len(before) == 5 and len(after) == 9:
+        arcs = [(_circle_through(before[1], before[4], before[2]), (1, 4), (4, 2)),
+                (_circle_through(before[2], before[5], before[3]), (2, 5), (5, 3))]
+        for v in range(6, 10):
+            p = after[v]
+            ok = False
+            for (ux, uy, rr), *halves in arcs:
+                if abs(math.hypot(p[0] - ux, p[1] - uy) - rr) < 1e-12:
+                    ok = any(abs(math.dist(p, after[a]) - math.dist(p, after[b])) < 1e-12 for a, b in halves)
+            yield f"circular_arc/vertex {v}", ok, f"{p}"
+    else:
+        yield "circular_arc/vertices", False, f"{len(before)} then {len(after)} vertices"
+
+
+def delete_edge_refusals_case(exe):
+    """delete on an edge of the cube: done, and said with verbose; refused in the Lagrange
+    model, on a fixed edge, and between vertices on different constraints. Each time the
+    counts must be as expected and check must pass."""
+    show = 'printf "@@ST {} %d %d %d\\n", vertex_count, edge_count, facet_count\n'
+    walls = "constraint 1\nformula: x = 0\nconstraint 2\nformula: y = 0\n"
+    on_walls = (walls + datafiles.CUBE.replace("1  0.0 0.0 0.0", "1  0.0 0.0 0.0 constraint 1", 1)
+                .replace("2  1.0 0.0 0.0", "2  1.0 0.0 0.0 constraint 2", 1))
+    for name, text, setup, deleted, said in (
+            ("plain", datafiles.CUBE, "verbose on\n", True, "Deleting edge 1"),
+            ("lagrange", datafiles.CUBE, "lagrange 2\n", False, "ERROR 1342"),
+            ("fixed", datafiles.CUBE, "set edge[1] fixed\n", False, ""),
+            ("constraints", on_walls, "verbose on\n", False, "Can't delete edge 1 due to conflicting")):
+        r = written_model(exe, text, setup + show.format("before") + "delete edge[1]\n" + show.format("after")
+                          + "check\n", timeout=30)
+        yield f"{name}/survives", r.ended, r.why()
+        before, after = r.state("before"), r.state("after")
+        want = [before[0] - 1, before[1] - 3, before[2] - 2] if (before and deleted) else before
+        yield f"{name}/counts", before is not None and after == want, f"{before} -> {after}"
+        yield f"{name}/message", said in r.out, f"no {said!r}"
+        yield f"{name}/check", not re.search(r"(?m)^(?:Vertex|Edge|Facet|Body) \d+ ", r.out), ""
+
+
+def pop_disjoin_case(exe):
+    """Popping a string vertex where four cells meet, two opposite ones of one body. Normally a
+    new edge joins two new vertices; with pop_disjoin the vertex splits into two and the body's
+    two cells merge, with no new edge. The bodies must then evolve back to their volumes, and check must pass."""
+    text = ("string\nspace_dimension 2\nvertices\n1 0 0\n2 1 0 fixed\n3 0 1 fixed\n4 -1 0 fixed\n"
+            "5 0 -1 fixed\n6 1 1 fixed\n7 -1 1 fixed\n8 -1 -1 fixed\n9 1 -1 fixed\n"
+            "edges\n1 1 2\n2 1 3\n3 1 4\n4 1 5\n5 2 6\n6 6 3\n7 3 7\n8 7 4\n9 4 8\n10 8 5\n11 5 9\n12 9 2\n"
+            "faces\n1 1 5 6 -2\n2 2 7 8 -3\n3 3 9 10 -4\n4 4 11 12 -1\nbodies\n1 1 3 volume 2\n2 2 volume 1\n")
+    show = ('printf "@@ST {} %d %d %d %.15g %.15g\\n", vertex_count, edge_count, facet_count, '
+            'body[1].volume, body[2].volume\n')
+    for flag, counts in (("off", [10, 13, 4]), ("on", [10, 12, 3])):
+        r = written_model(exe, text, f"pop_disjoin {flag}\n" + show.format("before") + "o\n" + show.format("popped")
+                          + "g 5\n" + show.format("evolved") + "check\n", timeout=30)
+        yield f"{flag}/survives", r.ended, r.why()
+        popped, evolved = r.state("popped"), r.state("evolved")
+        yield f"{flag}/counts", popped is not None and popped[:3] == counts, f"{popped}, expected {counts}"
+        yield (f"{flag}/volumes restored", evolved is not None and abs(evolved[3] - 2) < 1e-9
+               and abs(evolved[4] - 1) < 1e-9, f"{evolved}")
+        yield f"{flag}/check", not re.search(r"(?m)^(?:Vertex|Edge|Facet|Body) \d+ ", r.out), ""
 
 
 def simplex_edge_energy_case(exe):
@@ -6680,6 +6959,8 @@ def recovery_cases():
         yield f"recovery/eigen_commands_mix{mix}", lambda exe, m=mix: eigen_commands_case(exe, m)
     yield "recovery/hessian_menu_eigen", hessian_menu_eigen_case
     yield "recovery/hessian_menu_chebychev", hessian_menu_chebychev_case
+    yield "recovery/hessian_menu_choices", hessian_menu_choices_case
+    yield "recovery/linear_metric_dump", linear_metric_dump_case
     for name, a in (("plain", (False, None)), ("metric", (True, None)), ("capped", (False, 0.01))):
         yield f"recovery/saddle_{name}", lambda exe, a=a: saddle_case(exe, *a)
     for two in (False, True):
@@ -6743,6 +7024,10 @@ def recovery_cases():
     yield "recovery/simplex_edge_energy", simplex_edge_energy_case
     yield "recovery/moving_values", moving_values_case
     yield "recovery/diffusion", diffusion_case
+    yield "recovery/boundary_declarations", boundary_declarations_case
+    yield "recovery/refine_boundary", refine_boundary_case
+    yield "recovery/delete_edge_refusals", delete_edge_refusals_case
+    yield "recovery/pop_disjoin", pop_disjoin_case
     for ranks in ((1, 2), (2, 1)):
         yield (f"recovery/content_rank_{ranks[0]}{ranks[1]}",
                lambda exe, rk=ranks: content_rank_case(exe, rk))
@@ -6753,6 +7038,7 @@ def recovery_cases():
         yield f"recovery/component_counts_{name}", lambda exe, n=name: component_counts_case(exe, n)
     for name in CHECK_REPORTS:
         yield f"recovery/check_{name}", lambda exe, n=name: check_reports_case(exe, n)
+    yield "recovery/check_original_names", check_original_names_case
     for name in MOTIONS:
         yield f"recovery/motion_{name}", lambda exe, n=name: motion_case(exe, n)
     for order in (2, 3, 4):

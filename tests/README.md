@@ -99,6 +99,14 @@ patterns for check names and, if the check only fails sometimes, `"intermittent"
   area of a bumpy film toward its minimum, and be refused outside the linear soapfilm model.
   A bubble on one-sided constraints must keep its volume, and `h_inverse_metric` must move a
   closed string by the discrete surface-diffusion formula, keeping its area.
+  `hessian_menu_choices`: X must take a Ritz vector by number or as a combination such as
+  `2 v1 - v2` or `-v2+0.5v1` (checked through the dumped solution), and refuse numbers out of
+  range; the constraint matrix dumped by D must be the same with sparse and dense constraints;
+  the debug printing of choice 9 must work with sparse, dense and augmented constraints;
+  choices before step 1 must be refused, and YSMP with a constraint. `linear_metric_dump`: the
+  metric of a sheet in the simplex model must be the soapfilm model's, `hessian_normal_perp`
+  must leave a flat sheet's metric alone and shrink a curved one's diagonal, and optimizing
+  parameters must be refused.
 - **Commands written back.** `print` of a procedure, and `dump`, write the parsed commands back
   as text. `commands.py` holds groups of command lines; `command_print_<group>` defines each
   as a procedure, prints it, reads the printed text back as a new procedure and prints that.
@@ -184,6 +192,18 @@ patterns for check names and, if the check only fails sometimes, `"intermittent"
   change by scale times coefficient times area (length) times the pressure difference, summed
   over its facets (edges), the outside being at the ambient pressure. Also a loose edge, a
   string cell with no body, and an integer diffusion attribute, which must be refused.
+- **Topology in other models.** `refine_boundary`: refining a string on a circular boundary in
+  the quadratic model and Lagrange orders 2 and 3, with `interp_bdry_param` off and on, must
+  keep every vertex on the circle at its parameter and the length unchanged; with
+  `circular_arc_draw`, new quadratic midpoints must lie halfway along their arcs.
+  `delete_edge_refusals`: `delete` on a cube edge, refused in the Lagrange model, on a fixed
+  edge and between different constraints. `pop_disjoin`: popping a string vertex where four
+  cells meet, normally and with `pop_disjoin`, must give the expected counts and let the
+  bodies evolve back to their volumes. `boundary_declarations`: named and numbered boundaries
+  in any order, forward declarations and boundary options must reach the right vertices, and
+  a huge parameter count must be refused without an attempt to enlarge every vertex.
+  `check_original_names`: `check` must name an isolated vertex and a bare edge by their
+  datafile numbers too.
 - **Storage order, detorus and export files.** `storage_order_*` reverses the order of every
   kind of element with `reorder_storage` and `renumber_all`: the surface must stay the same and
   evolve the same, and every vertex must keep its edges and facets. `detorus_*` and `export_*`
@@ -193,7 +213,7 @@ patterns for check names and, if the check only fails sometimes, `"intermittent"
   (`read_off`, `read_binary_off`, `read_quad`, `read_softimage`).
 - **Help and broken datafiles.** `help_entries` looks up every entry of `doc/evhelp.txt`.
   `datafiles.py` has broken copies of the cube, each with the first message it must give and
-  whether it still loads.
+  whether it still loads, among them each mistake a boundary declaration can have.
 - **Little memory.** `free_memory_stub.c` replaces `sysinfo()` in the test builds. A case sets
   `EVTEST_FREERAM` to a number of bytes to make Evolver believe that no more is free.
 - **One worker.** `one_worker_matches_serial` uses `-p1`, where races are impossible, so

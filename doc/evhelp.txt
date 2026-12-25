@@ -7069,7 +7069,8 @@ with the hessian_menu help line and additional comments:
     does not let you do. You can enter the eigenvector by its number in the
     list from the Z option. As a special bonus useful when there are multiple
     eigenvectors for an eigenvalue, you can enter the vector as a linear
-    combination of eigenvectors, e.g. ``0.4 v1 + 1.3 v2 - 2.13 v3''.
+    combination of eigenvectors, e.g. ``0.4 v1 + 1.3 v2 - 2.13 v3''. A
+    missing coefficient is 1, as in ``v1 - v2''.
 
  P. Eigenvalue probe. (By factoring. Do 1 first)
     Reports the inertia of the shifted Hessian H-cI for user-supplied values

@@ -987,9 +987,10 @@ edge_id edge_divide(edge_id e_id)
       if ( interp_bdry_param && parama && paramb )
       { 
          for ( i = 1; i < 2*web.lagrange_order ; i += 2 ) /* tail half */
-         { REAL *pa = (i==1) ? parama : get_param(allv[i-1]);
-           REAL *pb = (i==2*web.lagrange_order-1)? get_param(allv[1])
-                              : paramb;
+         { /* the new nodes are the odd ones, between old nodes */
+           REAL *pa = (i==1) ? parama : get_param(allv[i-1]);
+           REAL *pb = (i==2*web.lagrange_order-1) ? paramb
+                              : get_param(allv[i+1]);
            REAL *p  = get_param(allv[i]);
            for (  k = 0 ; k < bdry->pcount ; k++ )
                p[k] = (pa[k] + pb[k])/2;

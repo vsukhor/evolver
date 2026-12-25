@@ -15,6 +15,8 @@ def _sub(old, new):
     return CUBE.replace(old, new, 1)
 
 
+_BOUNDARY = "boundary 1 parameters 1\nx1: p1\nx2: 0\nx3: 0\n"
+
 BROKEN = {
     # vertices
     "vertex_missing_coord": (_sub("2  1.0 0.0 0.0", "2  1.0 0.0"), 1127, True),
@@ -49,6 +51,22 @@ BROKEN = {
     "attribute_bad_type": ("define vertex attribute aa frob\n" + CUBE, 1068, False),
     "attribute_bad_dim": ("define vertex attribute aa real[-2]\n" + CUBE, 1070, False),
     "constraint_no_formula": ("constraint 1\n" + CUBE, 1691, False),
+    # boundaries
+    **{f"boundary_{name}": (head + CUBE, code, False) for name, head, code in [
+        ("no_number", "boundary parameters 1\nx1: p1\nx2: 0\nx3: 0\n", 1679),
+        ("number_twice", 2 * _BOUNDARY, 2120),
+        ("name_twice", 2 * _BOUNDARY.replace("1 param", "wall param"), 2121),
+        ("no_parameters_keyword", _BOUNDARY.replace("parameters ", ""), 1683),
+        ("negative_parameter_count", _BOUNDARY.replace("parameters 1", "parameters -1"), 1684),
+        ("word_parameter_count", _BOUNDARY.replace("parameters 1", "parameters x"), 1684),
+        ("huge_parameter_count", _BOUNDARY.replace("parameters 1", "parameters 100000"), 1685),
+        ("content_rank_missing", _BOUNDARY.replace("parameters 1", "parameters 1 content_rank"), 3467),
+        ("coordinates_out_of_order", _BOUNDARY.replace("x2: 0\nx3: 0", "x3: 0\nx2: 0"), 1686),
+        ("bad_coordinate", _BOUNDARY.replace("x2: 0", "x2: +"), 1686),
+        ("bad_energy", _BOUNDARY + "energy\ne1: +\n", 1367),
+        ("no_energy_components", _BOUNDARY + "energy\n", 5932),
+        ("bad_content", _BOUNDARY + "content\nc1: +\n", 1378),
+        ("two_content_components", _BOUNDARY + "content\nc1: 0\nc2: 0\n", 1449)]},
     "torus_no_periods": ("torus\n" + CUBE, 1133, True),
     "periods_short": ("torus\nperiods\n1 0 0\n0 1 0\n" + CUBE, 3903, False),
     # not datafiles at all

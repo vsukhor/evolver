@@ -1058,32 +1058,37 @@ void hessian_menu(void)
                  for ( spot = response ; *spot ; spot++ ) 
                    *spot = tolower(*spot);
                  if ( strchr(response,'v') )
-                 { spot = response;
+                 { int bad = 0;
+                   spot = response;
                    memset((char*)X,0,S.N*sizeof(REAL));
                    while ( strchr(spot,'v') )
                    { REAL coeff;
+                     char *end;
                      int sign = 1;
                      while ( *spot==' ' || *spot=='+' || *spot=='-' )
                      { if ( *spot=='-' ) sign = -sign;
                        spot++;
                      }
-                     coeff = sign*atof(spot);
+                     coeff = strtod(spot,&end);
+                     if ( end == spot ) coeff = 1.0;  /* no number: v2 is 1 v2 */
+                     coeff *= sign;
                      spot  = strchr(spot,'v')+1;
                      ritznum = atoi(spot); 
                      while ( isdigit(*spot) ) spot++;
-                     if ( (ritznum < 0) || (ritznum > ritzdim) )
+                     if ( (ritznum < 1) || (ritznum > ritzdim) )
                      { erroutstring("Error: Invalid eigenvector number.\n"); 
+                       bad = 1;
                        break; 
                      }
                      ritznum--;
                      for ( i = 0 ; i < S.N ; i++ )
                        X[i] += coeff*ritzvecs[ritznum][i];
                    }
-                   
+                   if ( bad ) { dir_flag = 0; break; }  /* X is spoilt */
                  }
                  else
                  { ritznum = atoi(response);
-                   if ( (ritznum < 0) || (ritznum > ritzdim) )
+                   if ( (ritznum < 1) || (ritznum > ritzdim) )
                    { erroutstring("Error: Invalid eigenvector number.\n"); break; }
                    ritznum--;
                    for ( i = 0 ; i < S.N ; i++ ) X[i] = ritzvecs[ritznum][i];

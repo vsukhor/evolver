@@ -428,13 +428,15 @@ int read_boundary(void)
      }
   else
   { tok = gettok(INTEGER_TOK);
-    bdry->pcount = pcount = yylval.i;
+    if ( tok != INTEGER_TOK )
+    { sprintf(errmsg,"Need parameter count for boundary %s. Assuming 1.\n",
+          bdry->name);
+      kb_error(1684,errmsg,DATAFILE_ERROR);
+      pcount = bdry->pcount = 1;  /* try to continue */
+    }
+    else bdry->pcount = pcount = yylval.i;
   }
-  if ( pcount > web.maxparam )
-  { web.maxparam = pcount;
-    expand_attribute(VERTEX,V_PARAM_ATTR,&web.maxparam);
-  }
-  if ( (pcount < 0) || (tok != INTEGER_TOK) ) 
+  if ( pcount < 0 ) 
      { sprintf(errmsg,"Bad parameter count %d for boundary %s. Assuming 1.\n",
           pcount,bdry->name);
        kb_error(1684,errmsg,DATAFILE_ERROR);
@@ -447,6 +449,11 @@ int read_boundary(void)
        kb_error(1685,errmsg,DATAFILE_ERROR);
        bdry->pcount = pcount = MAXPARAM; /* try to continue */
      }
+  /* only after the checks, lest a wild count enlarge every vertex */
+  if ( pcount > web.maxparam )
+  { web.maxparam = pcount;
+    expand_attribute(VERTEX,V_PARAM_ATTR,&web.maxparam);
+  }
 
   tok = yylex();
   for (;;)
