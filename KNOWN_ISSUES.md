@@ -277,6 +277,7 @@ faults are known.
 | Reading `corona_state` in an Evolver without MPI gave "Internal: illegal variable number" | `2d6bf72` |
 | In the simplex model `l` divided an edge shared by several facets once for each, leaving overlapping facets and the wrong area (11.64 for 9.81 on a ball) | `944444a` |
 | In the simplex model in two dimensions, `u` gave one of the two new triangles the wrong orientation | `944444a` |
+| A constraint or boundary whose energy and content integrands had different numbers of components was accepted: with content second only a warning, with energy second nothing. Components that were never given were then evaluated ("Internal error: eval_all expression node null") or ones that were given silently dropped. Such a datafile is now refused (ERROR 1695 or 1381) | `ab0e164` |
 
 If you used `squared_gradient on`, or `G` in `hessian_menu`, on a surface with a fixed
 volume or quantity, repeat those runs. The same goes for `approximate_curvature` with
@@ -376,6 +377,7 @@ All fixed in `318cb46`, except the last.
 | The manual said boundaries have content integrals like constraints, but did not say that they count with the opposite sign | `b7775ef` |
 | The manual gave `screw_height` a default of 1; the code uses 4. It did not say which way `rotate` and `flip_rotate` turn (clockwise seen from +z) or `screw_angle` (counterclockwise) | `b616727` |
 | The manual did not say that `metric_convert` is off by default, so that with a metric the force is used as the velocity unless it is switched on | `944444a` |
+| The manual did not say that the energy and content integrands of one constraint or boundary must have the same number of components | `ab0e164` |
 
 ### Building
 
