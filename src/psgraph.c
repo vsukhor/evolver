@@ -90,9 +90,11 @@ void ps_init(void)
   {
      prompt("Enter file name (.ps will be added if no .ps or .eps): ",ps_file_name,sizeof(ps_file_name));
   }
-  if ( (strcmp(ps_file_name+strlen(ps_file_name)-3,".ps")!=0) && 
-         (strcmp(ps_file_name+strlen(ps_file_name)-4,".eps")!=0) )
+  { size_t len = strlen(ps_file_name);
+    if ( (len < 3 || strcmp(ps_file_name+len-3,".ps")!=0) && 
+         (len < 4 || strcmp(ps_file_name+len-4,".eps")!=0) )
         strcat(ps_file_name,".ps");
+  }
   fd = fopen(ps_file_name,"w");
   if ( fd == NULL )
   { sprintf(errmsg,"Cannot open %s.\n",ps_file_name);

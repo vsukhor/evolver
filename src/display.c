@@ -220,11 +220,11 @@ void do_gfile(
        init_graphics = fil_init;
        finish_graphics = fil_finish;
        if ( web.representation == STRING )
-          {
-            graph_start = fil_init;
+          { /* edges go through the painter, which opens the file */
+            graph_start = painter_start;
             graph_edge  = painter_edge;
             display_edge = fil_edge;
-            graph_end    = fil_finish;
+            graph_end    = painter_end;
           }
        else
           { 

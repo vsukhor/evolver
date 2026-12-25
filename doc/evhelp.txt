@@ -11149,7 +11149,9 @@ The menu choices for types of output are:
 3. PostScript file : Generates a PostScript file.
 4. Triangle file : A private format file, just listing data. Not much use
    any more.
-5. Softimage file : Output file in Softimage format.
+5. Softimage file : Output file in Softimage format. It has the surface as
+   stored, not as displayed, so in the torus model facets that wrap are not
+   unwrapped. Only for soapfilm surfaces in 3 dimensions.
 8. Start simultaneous geomview : If you have the geomview package
    installed, this command will start geomview and display the current
    surface. Changes to the surface are automatically displayed unless

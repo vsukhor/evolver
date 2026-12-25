@@ -217,10 +217,10 @@ void OFF_start(void)
   OFF_edge_count = 0;
   OFF_facet_count = 0;
 
-  OFF_verts_alloc = 2*web.skel[EDGE].count + 3*web.skel[FACET].count;
+  OFF_verts_alloc = 2*web.skel[EDGE].count + 3*web.skel[FACET].count + 10;
   OFF_verts = (struct OFF_vertex_t *)temp_calloc(OFF_verts_alloc,
                   sizeof(struct OFF_vertex_t));
-  OFF_facets_alloc = 3*web.skel[FACET].count;
+  OFF_facets_alloc = 3*web.skel[FACET].count + 10;
   OFF_facets = (struct OFF_facet_t *)temp_calloc(OFF_facets_alloc,
                   sizeof(struct OFF_facet_t));
 } // end OFF_start()
@@ -302,14 +302,16 @@ void OFF_end(void)
     OFF_verts[i].orig = i;
   qsort((char*)OFF_verts,OFF_vertex_count,sizeof(struct OFF_vertex_t), 
       FCAST OFF_comp);
-  translate = (int*)temp_calloc(OFF_vertex_count,sizeof(int));
-  translate[OFF_verts[0].orig] = 0;
-  for ( i = 1, keep = 0 ; i < OFF_vertex_count ; i++ )
-  { if ( OFF_comp(OFF_verts+i,OFF_verts+keep) != 0 )
-      OFF_verts[++keep] = OFF_verts[i];
-    translate[OFF_verts[i].orig] = keep;
+  translate = (int*)temp_calloc(OFF_vertex_count+1,sizeof(int));
+  if ( OFF_vertex_count > 0 ) /* none for a string model */
+  { translate[OFF_verts[0].orig] = 0;
+    for ( i = 1, keep = 0 ; i < OFF_vertex_count ; i++ )
+    { if ( OFF_comp(OFF_verts+i,OFF_verts+keep) != 0 )
+        OFF_verts[++keep] = OFF_verts[i];
+      translate[OFF_verts[i].orig] = keep;
+    }
+    OFF_vertex_count = keep+1;
   }
-  OFF_vertex_count = keep+1;
   for ( i = 0 ; i < OFF_facet_count ; i++ )
   { for ( j = 0 ; j < 3 ; j++ )
       OFF_facets[i].v[j] = translate[OFF_facets[i].v[j]];
@@ -411,7 +413,7 @@ void binary_OFF_edge(
     OFF_edges[OFF_edge_count].v[i] = OFF_vertex_count;
     OFF_vertex_count++;
   }
-  OFF_edges[OFF_facet_count].color = e_color;
+  OFF_edges[OFF_edge_count].color = e_color;
   OFF_edge_count++;
 
 } // end binary_OFF_edge()
@@ -479,14 +481,16 @@ void binary_OFF_end(void)
     OFF_verts[i].orig = i;
   qsort((char*)OFF_verts,OFF_vertex_count,sizeof(struct OFF_vertex_t), 
       FCAST OFF_comp);
-  translate = (int*)temp_calloc(OFF_vertex_count,sizeof(int));
-  translate[OFF_verts[0].orig] = 0;
-  for ( i = 1, keep = 0 ; i < OFF_vertex_count ; i++ )
-  { if ( OFF_comp(OFF_verts+i,OFF_verts+keep) != 0 )
-      OFF_verts[++keep] = OFF_verts[i];
-    translate[OFF_verts[i].orig] = keep;
+  translate = (int*)temp_calloc(OFF_vertex_count+1,sizeof(int));
+  if ( OFF_vertex_count > 0 )
+  { translate[OFF_verts[0].orig] = 0;
+    for ( i = 1, keep = 0 ; i < OFF_vertex_count ; i++ )
+    { if ( OFF_comp(OFF_verts+i,OFF_verts+keep) != 0 )
+        OFF_verts[++keep] = OFF_verts[i];
+      translate[OFF_verts[i].orig] = keep;
+    }
+    OFF_vertex_count = keep+1;
   }
-  OFF_vertex_count = keep+1;
 
   /* renumber edge and facet vertices */
   for ( i = 0 ; i < OFF_edge_count ; i++ )
@@ -510,12 +514,14 @@ void binary_OFF_end(void)
     OFF_edges[i].orig = i;
   qsort((char*)OFF_edges,OFF_edge_count,sizeof(struct OFF_edge_t), 
       FCAST OFF_edge_comp);
-  translate = (int*)temp_realloc((char*)translate,OFF_edge_count*sizeof(int));
-  for ( i = 1, keep = 0 ; i < OFF_edge_count ; i++ )
-  { if ( OFF_edge_comp(OFF_edges+i,OFF_edges+keep) != 0 )
-      OFF_edges[++keep] = OFF_edges[i];
+  translate = (int*)temp_realloc((char*)translate,(OFF_edge_count+1)*sizeof(int));
+  if ( OFF_edge_count > 0 ) /* none when no edge is drawn on its own */
+  { for ( i = 1, keep = 0 ; i < OFF_edge_count ; i++ )
+    { if ( OFF_edge_comp(OFF_edges+i,OFF_edges+keep) != 0 )
+        OFF_edges[++keep] = OFF_edges[i];
+    }
+    OFF_edge_count = keep+1;
   }
-  OFF_edge_count = keep+1;
 
   if ( binary_off_filename == NULL ) /* prompt for file name */
   for (;;)

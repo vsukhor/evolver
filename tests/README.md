@@ -97,6 +97,16 @@ patterns for check names and, if the check only fails sometimes, `"intermittent"
   keep every digit, and certain commands must appear in the dump. These runs are limited to
   1 GiB of memory (`memory=` in `evolver()`), because a fault in printing can loop until memory
   runs out.
+- **Storage order, detorus and export files.** `storage_order_*` reverses the order of every
+  kind of element with `reorder_storage` and `renumber_all`: the surface must stay the same and
+  evolve the same, and every vertex must keep its edges and facets. `detorus_*` and `export_*`
+  check what `detorus` and the `P` files make of a torus surface in each display mode: the
+  same area (twice it in connected mode, where each facet is drawn for both its bodies),
+  clipped points inside the cell, and film bodies kept whole. The files are read back in Python
+  (`read_off`, `read_binary_off`, `read_quad`, `read_softimage`).
+- **Help and broken datafiles.** `help_entries` looks up every entry of `doc/evhelp.txt`.
+  `datafiles.py` has broken copies of the cube, each with the first message it must give and
+  whether it still loads.
 - **Little memory.** `free_memory_stub.c` replaces `sysinfo()` in the test builds. A case sets
   `EVTEST_FREERAM` to a number of bytes to make Evolver believe that no more is free.
 - **One worker.** `one_worker_matches_serial` uses `-p1`, where races are impossible, so
@@ -109,7 +119,7 @@ other setting) in `run.py`. `TRAPPED` lines also run with threads. To compare an
 quantity method with and without threads, add it to `METHODS`. A formula to differentiate goes
 in `FORMULAS` in `formulas.py`, away from any jump or kink; a command that changes the surface
 goes in `surface_cases()` in `run.py`. A command whose printed form should read back goes in a
-group of `GROUPS` in `commands.py`. A quantity method goes in `CASES` in `methods.py`, with
+group of `GROUPS` in `commands.py`. A broken datafile goes in `BROKEN` in `datafiles.py`. A quantity method goes in `CASES` in `methods.py`, with
 the surface to use and any attributes it needs. A surface on which some points can slide
 without changing the energy, such as midpoints in the quadratic model, needs a spring like
 `STIFF`, or the Hessian is nearly singular and the check fails for that reason alone.

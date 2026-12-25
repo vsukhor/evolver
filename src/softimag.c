@@ -30,6 +30,11 @@ void softimage(void)
   int *vnumber;
   int n;
 
+  /* writes three coordinates of each vertex and three vertices of each facet */
+  if ( web.representation != SOAPFILM || SDIM != 3 )
+    kb_error(6130,"Will do Softimage file only for SOAPFILM model in 3 dimensions.\n",
+       RECOVERABLE);
+
   prompt("Enter file name (no suffix): ",name,sizeof(name));
 
   /* model file */

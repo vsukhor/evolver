@@ -5,7 +5,7 @@ import shutil, struct, subprocess, sys, tempfile
 from pathlib import Path
 
 sys.dont_write_bytecode = True
-import commands, formulas, surfaces
+import commands, datafiles, formulas, surfaces
 import methods as quantity_methods
 
 HERE = Path(__file__).resolve().parent
@@ -4332,6 +4332,347 @@ def dump_commands_case(exe):
     return r2
 
 
+# ------------------------------------------------- storage order, detorus, export files, help
+
+ORDER_TYPES = ("vertex", "edge", "facet", "body", "facetedge")
+ORDER_KEYS = "".join(f"define {t} attribute {t}_order_key real\n" for t in ORDER_TYPES)
+REVERSE_ORDER = "".join(f"set {t} {t}_order_key -id\n" for t in ORDER_TYPES)
+STORAGE_MODELS = {  # name: (sample, setup, space dimension)
+    "cube": ("cube.fe", "r\nforeach edge ee where id == 3 do delete ee\n", 3),
+    "torus": ("twointor.fe", "r\n", 3),
+    "string": ("slidestr.fe", "r\n", 2),
+    "quadratic": ("cube.fe", "quadratic\nr\n", 3),
+    "lagrange": ("cube.fe", "lagrange 2\n", 3),
+}
+
+
+def element_state(label, dim, links=False):
+    """Counts, energy, area, volumes, and every vertex's coordinates (in no particular order);
+    with links, also how many edges and facets each vertex is found on."""
+    coords = ", ".join(f"vv.x[{i}]" for i in range(1, dim + 1)) + (", sum(vv.edge, 1), sum(vv.facet, 1)" * links)
+    fmt = " ".join(["%.12g"] * dim + ["%d %d"] * links)
+    return (f'printf "@@ST {label} %d %d %d %d %.15g %.15g %.15g\\n", vertex_count, edge_count,'
+            f" facet_count, body_count, total_energy, total_area, sum(body, volume)\n"
+            + mark(f"X{label}") + f'foreach vertex vv do printf "@@P {fmt}\\n", {coords}\n'
+            + mark(f"Y{label}"))
+
+
+def vertex_points(r, label):
+    return sorted(re.findall(r"@@P (.*)", r.between(f"X{label}", f"Y{label}")))
+
+
+def checks_clean(r):
+    """The output of the C command, between marks C and CEND, and whether it found nothing."""
+    text = r.between("C", "CEND")
+    return "Checks completed" in text and not re.search(r"ERROR|WARNING|rror", text), text.strip()[-200:]
+
+
+def storage_order_case(exe, model, setup, dim):
+    """reorder_storage sorts the elements by the *_order_key attributes, and renumber_all gives
+    them ids in that order. The surface must stay the same, pass the checks, and evolve as before;
+    only the ids change: with keys of -id, the vertex with the largest id becomes vertex 1."""
+    evolve = "g 5\n" + element_state("evolved", dim) + "r\ng 2\n" + element_state("refined", dim)
+    script = (ORDER_KEYS + setup + element_state("before", dim, links=True)
+              + "foreach vertex vv where id == max(vertex, id) do "
+              + 'printf "@@ST last %.12g %.12g\\n", vv.x, vv.y\n'
+              + REVERSE_ORDER + "reorder_storage\nrenumber_all\n" + element_state("after", dim, links=True)
+              + 'printf "@@ST first %.12g %.12g\\n", vertex[1].x, vertex[1].y\n'
+              + 'printf "@@ST ids %d\\n", max(vertex, id)\n'
+              + mark("C") + "C\n" + mark("CEND") + evolve)
+    r = evolver(exe, SAMPLES / model, script, timeout=120)
+    yield "survives", r.ended, r.why()
+    err = re.search(r"(?:ERROR|WARNING) \d+.*", r.out)
+    yield "no error", not err, err.group(0) if err else ""
+    yield ("same surface", *close(r.state("after"), r.state("before"), 1e-12))
+    before = vertex_points(r, "before")
+    yield "same vertices", before != [] and vertex_points(r, "after") == before, f"{len(before)} vertices"
+    first, last, after = r.state("first"), r.state("last"), r.state("after")
+    yield "vertex 1 was the last", first is not None and first == last, f"{first}, last was {last}"
+    yield "ids from 1", after is not None and r.state("ids") == after[:1], \
+        f"largest id {r.state('ids')} of {after and after[0]} vertices"
+    yield ("consistent", *checks_clean(r))
+    p = evolver(exe, SAMPLES / model, ORDER_KEYS + setup + evolve, timeout=120)
+    for stage in ("evolved", "refined"):
+        yield (f"evolves the same: {stage}", *close(r.state(stage), p.state(stage), 1e-9))
+    return r
+
+
+def storage_order_unkeyed_case(exe):
+    """Without the key attributes, reorder_storage is refused and the surface is left as it was."""
+    script = ("r\n" + element_state("before", 3) + "reorder_storage\n" + element_state("after", 3)
+              + mark("C") + "C\n" + mark("CEND") + "g 2\n" + element_state("evolved", 3))
+    r = evolver(exe, SAMPLES / "cube.fe", script)
+    yield "survives", r.ended, r.why()
+    yield "refused", "ERROR 2188" in r.out, r.out[-300:]
+    yield ("unchanged", *close(r.state("after"), r.state("before"), 0))
+    yield "same vertices", vertex_points(r, "after") == vertex_points(r, "before"), ""
+    yield ("consistent", *checks_clean(r))
+    yield "evolves", r.state("evolved") is not None, ""
+    return r
+
+
+DETORUS = {  # name: (sample, display mode, space dimension)
+    "film_raw": ("twointor.fe", "raw_cells", 3),
+    "film_clipped": ("twointor.fe", "clipped", 3),
+    "film_connected": ("twointor.fe", "connected", 3),
+    "foam_clipped": ("phelanc.fe", "clipped", 3),
+    "string_raw": ("100grain.fe", "raw_cells", 2),
+    "string_clipped": ("100grain.fe", "clipped", 2),
+}
+
+
+def detorus_case(exe, model, mode, dim):
+    """detorus makes the displayed copy of a torus surface into a real one and leaves the torus
+    model. In raw and clipped mode the area (the length, for strings) stays the same, and clipped
+    vertices lie in the unit cell. In connected mode each film body is drawn whole, so it keeps
+    its volume, and its facets have the area of all its facets before."""
+    body_line = 'printf "@@BODY %d %.12g %.12g\\n", bb.id, bb.volume, sum(bb.facet, area)'
+    script = (f'foreach body bb do {body_line}\n' + mark("BODIES") + element_state("before", dim)
+              + f"{mode}\ndetorus\n" + element_state("after", dim) + 'printf "@@ST torus %d\\n", torus\n'
+              + mark("C") + "C\n" + mark("CEND") + f'foreach body bb do {body_line}\n' + mark("BEND"))
+    r = evolver(exe, SAMPLES / model, script, timeout=180)
+    yield "survives", r.ended, r.why()
+    yield "torus model off", r.state("torus") == [0], f"torus = {r.state('torus')}"
+    yield ("consistent", *checks_clean(r))
+    before, after = r.state("before"), r.state("after")
+    if before is None or after is None:
+        yield "states", False, r.out[-300:]
+        return r
+    points = [list(map(float, p.split())) for p in vertex_points(r, "after")]
+    if mode != "connected":
+        yield ("same area", *close(after[5:6], before[5:6], 1e-12))
+    if mode == "clipped":
+        # phelanc's cell is 2 wide
+        size = 2 if model == "phelanc.fe" else 1
+        outside = [p for p in points if not all(-1e-9 <= c <= size + 1e-9 for c in p)]
+        yield "inside the cell", points != [] and not outside, f"{len(outside)} outside, e.g. {outside[:2]}"
+    if mode == "connected":
+        old = {b[0]: b[1:] for b in re.findall(r"@@BODY (\d+) (\S+) (\S+)", r.out.partition("@@BODIES\n")[0])}
+        new = re.findall(r"@@BODY (\d+) (\S+) (\S+)", r.between("CEND", "BEND"))
+        kept = sorted((float(v), float(a)) for _, v, a in new)
+        want = sorted((float(v), float(a)) for v, a in old.values())
+        ok = len(kept) == len(want) and all(abs(x - y) < 1e-9 for p, q in zip(kept, want) for x, y in zip(p, q))
+        yield "bodies kept whole", ok, f"{kept} after, {want} before"
+    return r
+
+
+def triangle_area(a, b, c):
+    u, v = [b[i] - a[i] for i in range(3)], [c[i] - a[i] for i in range(3)]
+    return 0.5 * math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0])
+
+
+def read_off(path):
+    """Vertices and faces of a text OFF file (P 6)."""
+    t = path.read_text().split()
+    if not t or t[0] != "OFF":
+        return [], []
+    nv, nf = int(t[1]), int(t[2])
+    k = 4
+    verts = [tuple(map(float, t[k + 3 * i:k + 3 * i + 3])) for i in range(nv)]
+    k += 3 * nv
+    faces = []
+    for _ in range(nf):
+        n = int(t[k])
+        faces.append(tuple(int(v) for v in t[k + 1:k + 1 + n]))
+        k += 1 + n
+    return verts, faces
+
+
+def read_binary_off(path):
+    """Vertices, faces and edges (with colors) of a binary OFF file (P 7)."""
+    data = path.read_bytes()
+    head, _, rest = data.partition(b"\n")
+    if not head.startswith(b"OFF BINARY"):
+        return [], [], []
+    opacity = b"OPACITY" in head
+    nv, nf, ne = struct.unpack_from("3i", rest, 0)
+    k = 12
+    verts = [struct.unpack_from("3f", rest, k + 12 * i) for i in range(nv)]
+    k += 12 * nv
+    faces = []
+    for _ in range(nf):
+        faces.append(struct.unpack_from("5i", rest, k)[1:4])
+        k += 20 + 4 * opacity
+    edges = [struct.unpack_from("4i", rest, k + 16 * i)[1:] for i in range(ne)]
+    return verts, faces, edges
+
+
+def read_quad(path):
+    """The first three corners of each quadrilateral of an OOGL CPOLY file (P 2)."""
+    t = path.read_text().split()
+    if not t or t[0] != "CPOLY":
+        return []
+    nums = [float(v) for v in t[1:]]
+    return [[nums[i + 7 * j:i + 7 * j + 3] for j in range(3)] for i in range(0, len(nums), 28)]
+
+
+def read_softimage(path):
+    """Vertices by number and triangles of a Softimage .def file (P 5)."""
+    t = path.read_text()
+    vs = t.partition("vertex")[2].split()
+    n = int(vs[0])
+    verts = {int(vs[1 + 4 * i]): tuple(map(float, vs[2 + 4 * i:5 + 4 * i])) for i in range(n)}
+    ps = t.partition("polygon")[2].split()  # a count, then four numbers per facet: three corners and one again
+    return verts, [tuple(int(v) for v in ps[1 + 4 * i:4 + 4 * i]) for i in range(int(ps[0]))]
+
+
+EXPORTS = {  # name: (sample, torus display mode, how many times each facet is drawn)
+    # Softimage files have the stored surface, not the displayed one, so they are checked on the cube.
+    "cube": ("cube.fe", "", 1),
+    "torus_raw": ("twointor.fe", "raw_cells", 1),
+    "torus_clipped": ("twointor.fe", "clipped", 1),
+    "torus_connected": ("twointor.fe", "connected", 2),
+    "foam_clipped": ("phelanc.fe", "clipped", 1),
+}
+
+
+def export_case(exe, model, mode, copies):
+    """The graphics files written by P have the displayed triangles, so their areas must add up
+    to the area of the surface (twice it in connected mode, where each facet is drawn for both of
+    its bodies). Clipping leaves pieces of no area, which the OFF file drops, with any whose
+    corners are closer than about 1e-6. The triangle file and PostScript go through the painter,
+    which leaves out what is outside its view."""
+    with tempfile.TemporaryDirectory(prefix="evexport_") as tmp:
+        d = Path(tmp)
+        script = ((mode + "\n" if mode else "") + 'printf "@@ST area %.15g\\n", total_area\n'
+                  + f"P 6\n{d}/s.off\nP 7\n{d}/s.boff\nP 2\n{d}/s\nn\na\nn\nn\n"
+                  + f"P 5\n{d}/s\nP 4\n{d}/s.tri\nP 3\nn\nn\nn\n{d}/s\n")
+        r = evolver(exe, SAMPLES / model, script, timeout=120)
+        yield "survives", r.ended, r.why()
+        err = re.search(r"(?:ERROR|WARNING) \d+.*", r.out)
+        yield "no error", not err, err.group(0) if err else ""
+        area = r.state("area")
+        want = [copies * area[0]] if area else None
+        files = {name: d / name for name in ("s.off", "s.boff", "s.quad", "s.def", "s.tri", "s.ps")}
+        missing = [n for n, p in files.items() if not p.exists()]
+        yield "files written", not missing, f"missing {missing}"
+        if missing or not want:
+            return r
+        verts, faces = read_off(files["s.off"])
+        yield ("OFF area", *close([sum(triangle_area(*(verts[v] for v in f)) for f in faces)], want, 1e-5))
+        quads = read_quad(files["s.quad"])
+        yield ("OOGL area", *close([sum(triangle_area(*q) for q in quads)], want, 1e-9))
+        drawn = [q for q in quads if min(math.dist(q[i], q[i - 1]) for i in range(3)) > 1e-5]
+        yield "OFF has the drawn triangles", len(drawn) <= len(faces) <= len(quads), \
+            f"{len(faces)}, of {len(drawn)} to {len(quads)}"
+        if not mode:
+            sverts, stris = read_softimage(files["s.def"])
+            yield ("Softimage area",
+                   *close([sum(triangle_area(*(sverts[v] for v in t)) for t in stris)], want, 1e-9))
+        bverts, bfaces, _ = read_binary_off(files["s.boff"])
+        # binary coordinates are divided by the size of the surface
+        span = lambda vs: max(v[0] for v in vs) - min(v[0] for v in vs)
+        scale = span(verts) / span(bverts) if bverts and span(bverts) else 0
+        yield ("binary OFF area",
+               *close([scale ** 2 * sum(triangle_area(*(bverts[v] for v in f)) for f in bfaces)], want, 1e-5))
+        lines = files["s.tri"].read_text().splitlines()
+        ps = files["s.ps"].read_text()
+        fills = len(re.findall(r" f[ab] ", ps))
+        yield "PostScript", ps.startswith("%!PS") and "showpage" in ps, ps[:40]
+        yield "painter files agree", 0 < fills == len(lines) <= len(quads), \
+            f"{fills} facets in PostScript, {len(lines)} lines, {len(quads)} facets"
+        if not mode:
+            yield "painter draws all", len(lines) == len(quads), f"{len(lines)} of {len(quads)}"
+    return r
+
+
+def export_string_case(exe):
+    """A string model has no facets: the film formats are refused, an OFF file is empty, and
+    the binary OFF file and the triangle file have every edge, in its color. The triangle file
+    crashed, the OFF file was written from an empty list, binary OFF edges took the color of
+    the first edge, and Softimage wrote a third coordinate that the vertices do not have."""
+    with tempfile.TemporaryDirectory(prefix="evexport_") as tmp:
+        d = Path(tmp)
+        script = ("set edge color red\n" + 'printf "@@ST edges %d\\n", edge_count\n'
+                  + f"P 1\nP 2\nP 5\nP 6\n{d}/s.off\nP 7\n{d}/s.boff\nP 4\n{d}/s.tri\nP 3\nn\nn\n{d}/s\n")
+        r = evolver(exe, SAMPLES / "slidestr.fe", script, timeout=60)
+        yield "survives", r.ended, r.why()
+        yield "film formats refused", all(f"ERROR {n}" in r.out for n in (1001, 1002, 6130)), ""
+        edges = r.state("edges")
+        verts, faces = read_off(d / "s.off") if (d / "s.off").exists() else (None, None)
+        yield "empty OFF file", verts == [] and faces == [], f"{verts!r:.60} {faces!r:.60}"
+        _, _, bedges = read_binary_off(d / "s.boff") if (d / "s.boff").exists() else ([], [], [])
+        yield "binary OFF edges", edges is not None and len(bedges) == edges[0], f"{len(bedges)} of {edges}"
+        colors = {e[2] for e in bedges}
+        yield "binary OFF edge colors", colors == {4}, f"colors {sorted(colors)}"   # red is 4
+        tri = (d / "s.tri").read_text().splitlines() if (d / "s.tri").exists() else []
+        yield "triangle file edges", edges is not None and len(tri) == edges[0], f"{len(tri)} lines"
+        ps = (d / "s.ps").read_text() if (d / "s.ps").exists() else ""
+        yield "PostScript", ps.startswith("%!PS") and "showpage" in ps, ps[:60]
+    return r
+
+
+def export_short_name_case(exe):
+    """PostScript adds .ps to a name without it; with a name shorter than '.ps' the check read
+    before the start of the name."""
+    r = evolver(exe, SAMPLES / "cube.fe", "P 3\nn\nn\nn\na\n")  # written as a.ps in a scratch folder
+    yield "survives", r.ended, r.why()
+    err = re.search(r"ERROR.*", r.out)
+    yield "written", not err, err.group(0) if err else ""
+    return r
+
+
+def export_end_of_input_case(exe):
+    """When input ends at the question about normal interpolation for an OOGL file, the file is
+    given up. It asked again and again, without end."""
+    with tempfile.TemporaryDirectory(prefix="evexport_") as tmp:
+        shutil.copy(SAMPLES / "cube.fe", tmp)
+        try:
+            p = subprocess.run([str(exe), "cube.fe"], cwd=tmp, input=f"P 2\n{tmp}/s\n".encode(),
+                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=30,
+                               env=dict(os.environ, EVOLVERPATH=str(SAMPLES),
+                                        ASAN_OPTIONS="detect_leaks=0:halt_on_error=0"))
+            out, rc = p.stdout.decode(errors="replace"), p.returncode
+        except subprocess.TimeoutExpired as e:
+            out, rc = (e.stdout or b"").decode(errors="replace")[-2000:], None
+    yield "stops", rc is not None and rc >= 0, "timed out" if rc is None else f"exit {rc}"
+    yield "gives up the file", "Pixar file aborted" in out, out[-200:]
+    yield "asks a few times at most", out.count("Unintelligible") < 3, f"{out.count('Unintelligible')} times"
+    return Run(rc, out)
+
+
+def help_entries_case(exe):
+    """help finds every entry of doc/evhelp.txt and prints its first line. The entry about the
+    MPI version is left out of this build on purpose."""
+    text = (ROOT / "doc" / "evhelp.txt").read_text(errors="replace").replace("\r\n", "\n")
+    entries = {}
+    for m in re.finditer(r"^<-+ (.*?) -+>\n((?:(?!<-+ ).*\n)*)", text, re.M):
+        first = next((l.strip() for l in m.group(2).splitlines() if l.strip()), "")
+        entries.setdefault(m.group(1), first)
+    entries.pop("MPI Evolver", None)
+    names = list(entries)
+    script = "".join(f'printf "@@K{i}\\n"\nhelp "{n}"\n' for i, n in enumerate(names)) + mark(f"K{len(names)}")
+    script += 'help "nosuchword"\nhelp\n'
+    r = evolver(exe, SAMPLES / "cube.fe", script, path=str(ROOT / "doc"), timeout=300)
+    yield "survives", r.ended, r.why()
+    missed = []
+    for i, n in enumerate(names):
+        out = r.between(f"K{i}", f"K{i + 1}")
+        if not re.search(r"<-+ " + re.escape(n) + r" -+>", out) or entries[n][:40] not in out:
+            missed.append(n)
+    yield "every entry found", not missed, f"{len(missed)} of {len(names)} missed: {missed[:5]}"
+    tail = r.between(f"K{len(names)}")
+    yield "unknown word", 'Cannot find help entry for "nosuchword"' in tail, ""
+    yield "command list", "Some common one-letter commands" in tail, ""
+    return r
+
+
+def broken_datafile_case(exe, name):
+    """A broken datafile is refused with an error, or loaded with a warning; never a crash."""
+    text, code, loads = datafiles.BROKEN[name]
+    with tempfile.TemporaryDirectory(prefix="evbroken_") as tmp:
+        model = Path(tmp) / f"{name}.fe"
+        model.write_bytes(text.encode("latin-1"))
+        r = evolver(exe, model, "", timeout=60)
+    yield "survives", r.rc is not None and r.rc >= 0, r.why()
+    first = re.search(r"(?:ERROR|WARNING) (\d+)", r.out)
+    yield "message", first is not None and int(first.group(1)) == code, \
+        f"first {first.group(0) if first else 'none'}, expected {code}"
+    loaded = "Enter command:" in r.out
+    yield "loads" if loads else "refused", loaded == loads, "loaded" if loaded else "not loaded"
+    return r
+
+
 def function_formula_case(exe):
     """A formula with a call of a user function left the arguments on the stack when forces were
     calculated, so the rest of the formula went wrong."""
@@ -5340,6 +5681,19 @@ def recovery_cases():
     for group in commands.GROUPS:
         yield f"recovery/command_print_{group}", lambda exe, g=group: command_print_case(exe, g)
     yield "recovery/dump_commands", dump_commands_case
+    for name, (model, setup, dim) in STORAGE_MODELS.items():
+        yield f"recovery/storage_order_{name}", lambda exe, a=(model, setup, dim): storage_order_case(exe, *a)
+    yield "recovery/storage_order_unkeyed", storage_order_unkeyed_case
+    for name, (model, mode, dim) in DETORUS.items():
+        yield f"recovery/detorus_{name}", lambda exe, a=(model, mode, dim): detorus_case(exe, *a)
+    for name, (model, mode, copies) in EXPORTS.items():
+        yield f"recovery/export_{name}", lambda exe, a=(model, mode, copies): export_case(exe, *a)
+    yield "recovery/export_string", export_string_case
+    yield "recovery/export_short_name", export_short_name_case
+    yield "recovery/export_end_of_input", export_end_of_input_case
+    yield "recovery/help_entries", help_entries_case
+    for name in datafiles.BROKEN:
+        yield f"recovery/datafile_{name}", lambda exe, n=name: broken_datafile_case(exe, n)
     for name, script in (("gradient", "m 0.01\ng 3\n"), ("hessian", "hessian\n")):
         yield (f"recovery/derivatives_boundary_parameter_{name}",
                lambda exe, s=script: boundary_parameter_case(exe, s))

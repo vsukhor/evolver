@@ -43,16 +43,20 @@ void pix_start(void)
   if ( pix_file_name[0] == 0 )
   {  prompt("Enter name of picture file: ",pix_file_name,
        sizeof(pix_file_name)-10);
+     if ( pix_file_name[0] == 0 )
+       kb_error(3223,"Pixar file aborted.\n",RECOVERABLE);
 
   if ( commandfd == stdin )
   {
     for ( normflag = -1 ; normflag == -1 ; )
     {
-      prompt("Do normal interpolation? ",response,sizeof(response));
+      if ( prompt("Do normal interpolation? ",response,sizeof(response)) == EOF )
+        response[0] = '0';  /* no more input: stop asking */
       switch(toupper(response[0]))
          { case 'Y': normflag = 1; break;
            case 'N': normflag = 0; break;
            case '0': 
+              pix_file_name[0] = 0;  /* ask again next time */
               kb_error(3223,"Pixar file aborted.\n",RECOVERABLE);
               break;
            default: outstring("Unintelligible response. Try again.\n");

@@ -1449,21 +1449,23 @@ void renumber_all(void)
     }
 
   }
- /* reset mutual links within structures */
+ /* reset mutual links within structures; a link may be empty, as at the
+    ends of a string's chain of edges, an edge on no facet, or a lone vertex */
+#define NEW_ID(x) (valid_id(x) ? copy_sign(elptr(x)->self_id,(x)) : (x))
   FOR_ALL_FACETEDGES(id)
   { struct facetedge *ep = feptr(id);
-    ep->fe_edge_id = copy_sign(elptr(ep->fe_edge_id)->self_id,ep->fe_edge_id);
-    ep->fe_facet_id = valid_id(ep->fe_facet_id) ? 
-		copy_sign(elptr(ep->fe_facet_id)->self_id,ep->fe_facet_id) : ep->fe_facet_id;
-    ep->nextedge[0] = copy_sign(elptr(ep->nextedge[0])->self_id,ep->nextedge[0]);
-    ep->nextedge[1] = copy_sign(elptr(ep->nextedge[1])->self_id,ep->nextedge[1]);
-    ep->nextfacet[0] = copy_sign(elptr(ep->nextfacet[0])->self_id,ep->nextfacet[0]);
-    ep->nextfacet[1] = copy_sign(elptr(ep->nextfacet[1])->self_id,ep->nextfacet[1]);
+    ep->fe_edge_id = NEW_ID(ep->fe_edge_id);
+    ep->fe_facet_id = NEW_ID(ep->fe_facet_id);
+    ep->nextedge[0] = NEW_ID(ep->nextedge[0]);
+    ep->nextedge[1] = NEW_ID(ep->nextedge[1]);
+    ep->nextfacet[0] = NEW_ID(ep->nextfacet[0]);
+    ep->nextfacet[1] = NEW_ID(ep->nextfacet[1]);
   }
 
   FOR_ALL_VERTICES(id)
   { struct vertex *ep = vptr(id);
-    ep->e_id = copy_sign(elptr(ep->e_id)->self_id,ep->e_id);
+    ep->e_id = NEW_ID(ep->e_id);
+    ep->f_id = NEW_ID(ep->f_id);  /* first of the facets around it */
   }
 
   off = EXTRAS(EDGE)[E_VERTICES_ATTR].offset;  /* endpoints */
@@ -1471,14 +1473,12 @@ void renumber_all(void)
   FOR_ALL_EDGES(id)    
   { struct edge *ep = eptr(id);
     vertex_id *vp;
-    ep->fe_id = copy_sign(elptr(ep->fe_id)->self_id,ep->fe_id);
-    ep->next_vedge[0] = copy_sign(elptr(ep->next_vedge[0])->self_id,
-      ep->next_vedge[0]);
-    ep->next_vedge[1] = copy_sign(elptr(ep->next_vedge[1])->self_id,
-      ep->next_vedge[1]);
+    ep->fe_id = NEW_ID(ep->fe_id);
+    ep->next_vedge[0] = NEW_ID(ep->next_vedge[0]);
+    ep->next_vedge[1] = NEW_ID(ep->next_vedge[1]);
     vp = (vertex_id*)((char*)ep + off);
     for ( k = 0 ; k < dim ; k++ )
-      vp[k] = vptr(vp[k])->self_id;
+      vp[k] = NEW_ID(vp[k]);
   }
 
   off = EXTRAS(FACET)[F_VERTICES_ATTR].offset;  /* endpoints */
@@ -1492,7 +1492,7 @@ void renumber_all(void)
   FOR_ALL_FACETS(id)  
   { struct facet *ep = fptr(id);
     element_id *p;
-    ep->fe_id = copy_sign(elptr(ep->fe_id)->self_id,ep->fe_id);
+    ep->fe_id = NEW_ID(ep->fe_id);
     p = (element_id*)((char*)ep + off);
     for ( k = 0 ; k < dim ; k++ )
       if ( valid_id(p[k]) )
@@ -1513,9 +1513,9 @@ void renumber_all(void)
 
   FOR_ALL_BODIES(id)    
   { struct body * ep = bptr(id);
-    if ( valid_id(ep->f_id) )
-      ep->f_id = copy_sign(elptr(ep->f_id)->self_id,ep->f_id);
+    ep->f_id = NEW_ID(ep->f_id);
   }
+#undef NEW_ID
 
   /* now new pointers in newibase */
   for ( type = VERTEX ; type <= FACETEDGE ; type++ )
