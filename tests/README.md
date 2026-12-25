@@ -107,6 +107,16 @@ patterns for check names and, if the check only fails sometimes, `"intermittent"
   keep every digit, and certain commands must appear in the dump. These runs are limited to
   1 GiB of memory (`memory=` in `evolver()`), because a fault in printing can loop until memory
   runs out.
+- **Dumping and reloading** (`dump_reload_` cases). Every sample in `fe/` and every fixture
+  (except the content ones, which need macros), and the cube refined, quadratic, in Lagrange
+  order 3, converted to named quantities, and with extra attributes of every type, set or not,
+  and `cat.fe` with a boundary attribute. After one `g`, so that the Lagrange multipliers a
+  dump keeps are set, the surface is dumped and the dump loaded: it must load without errors,
+  give the same surface (energy, volumes, element counts, a sum over the vertices, the
+  attribute values) to 1e-12, and the same after `g 5` on both to 1e-8; and dumping it again
+  must give the same file, but for the header and comments. `unset_attribute` prints and lists
+  attributes naming boundaries, constraints, quantities and method instances that were never
+  set, on a surface with none.
 - **Storage order, detorus and export files.** `storage_order_*` reverses the order of every
   kind of element with `reorder_storage` and `renumber_all`: the surface must stay the same and
   evolve the same, and every vertex must keep its edges and facets. `detorus_*` and `export_*`

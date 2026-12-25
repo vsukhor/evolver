@@ -4566,6 +4566,104 @@ def content_wall_case(exe, model):
     return r
 
 
+# Dumping and reloading: every sample and fixture, and the cube in other models and with extra
+# attributes of every type. The dump must load without errors and give the same surface, which
+# must evolve the same way; and dumping that again must give the same file.
+
+ATTRIBUTE_TYPES = ["real", "integer", "ulong_int", "uchar", "ushort_int", "uint", "long_int",
+                   "char", "short_int"]
+DUMP_ATTRIBUTES = (
+    "".join(f"define vertex attribute a_{t} {t}\n" for t in ATTRIBUTE_TYPES)
+    + "define vertex attribute a_arr real[2][3]\ndefine vertex attribute a_iarr integer[3]\n"
+    # types with no value set, which a dump used to write in a form it could not read
+    + "".join(f"define vertex attribute a_{t} {t}\n" for t in (
+        "string", "vertex_type", "edge_type", "facet_type", "body_type", "facetedge_type",
+        "element_id", "boundary_type", "constraint_type", "quantity_type", "method_instance_type",
+        "procedure_type"))
+    + "define edge attribute e_r real[2]\ndefine facet attribute f_i integer\n"
+    + "define body attribute b_r real\n"
+    + "".join(f"set vertex a_{t} id+{k}\n" for k, t in enumerate(ATTRIBUTE_TYPES))
+    + "foreach vertex vv do { vv.a_arr[1][2] := vv.id/4; vv.a_arr[2][3] := -vv.id; "
+      "vv.a_iarr[2] := 7*vv.id }\n"
+    + "foreach edge ee do { ee.e_r[2] := ee.id*0.25 }\nset facet f_i 3*id\nset body b_r 0.125\n")
+ATTRIBUTE_SUMS = "+".join([f"{k + 1}*sum(vertex,a_{t})" for k, t in enumerate(ATTRIBUTE_TYPES)]
+                          + ["sum(vertex,a_arr[1][2]+a_arr[2][3])", "sum(vertex,a_iarr[2])",
+                             "sum(edge,e_r[2])", "sum(facet,f_i)", "sum(body,b_r)"])
+# name: (datafile, setup); the setup ends with one g, so that the Lagrange multipliers, which
+# a dump keeps, are set before dumping
+DUMPS = {
+    **{f.stem: (f, "g\n") for f in sorted(SAMPLES.glob("*.fe"))},
+    # the content fixtures need macros defined by their cases
+    **{f"fixture_{f.stem}": (f, "g\n") for f in sorted(FIXTURES.glob("*.fe"))
+       if not f.stem.startswith("content_")},
+    "cube_refined": (SAMPLES / "cube.fe", "r\nr\ng\n"),
+    "cube_quadratic": (SAMPLES / "cube.fe", "r\nquadratic\ng\n"),
+    "cube_lagrange": (SAMPLES / "cube.fe", "lagrange 3\ng\n"),
+    "cube_quantities": (SAMPLES / "cube.fe", "convert_to_quantities\nr\ng\n"),
+    "cube_attributes": (SAMPLES / "cube.fe", DUMP_ATTRIBUTES + "g\n"),
+    # a boundary attribute with values, written "boundary 1" since the boundary has no name
+    "cat_attributes": (SAMPLES / "cat.fe", "define vertex attribute vb boundary_type\n"
+                       "set vertex vb 1 where id < 3\ng\n"),
+}
+DUMP_SUMS = {"cube_attributes": ATTRIBUTE_SUMS, "cat_attributes": "sum(vertex,vb)"}
+
+
+def unset_attribute_case(exe):
+    """Attributes naming a boundary, constraint, quantity or method instance, never set, on a
+    surface with none of these: printing or listing them read past the end of their lists."""
+    kinds = ("boundary_type", "constraint_type", "quantity_type", "method_instance_type")
+    script = "".join(f"define vertex attribute a_{k} {k}\n" for k in kinds)
+    for k in kinds:
+        script += mark(k) + f"print vertex[1].a_{k}\nlist vertex where id == 1\n" + mark(k + "_end")
+    r = evolver(exe, SAMPLES / "cube.fe", script, memory=1 << 30)
+    yield "survives", r.ended, r.why()
+    for k in kinds:
+        out = r.between(k, k + "_end")
+        yield k, "none" in out and "ERROR" not in out, out
+
+
+def dump_text(path):
+    """A dump without its header, which names the files, and without comments, which hold
+    values rounded for reading."""
+    text = re.sub(r"/\*.*?\*/", "", path.read_text(errors="replace"), flags=re.S)
+    return [line.rstrip() for line in text.splitlines()
+            if "Dump of structure" not in line and "datafilename" not in line]
+
+
+def dump_reload_case(exe, name):
+    """The surface must be the same after dumping and reloading, to 1e-12, and after g 5 on
+    both, to 1e-8; and dumping the reloaded surface must give the same file."""
+    model, setup = DUMPS[name]
+    sums = DUMP_SUMS.get(name, "0")
+    show = ('printf "@@ST {} %.15g %.15g %d %d %d %d %.15g %.15g\\n",total_energy,'
+            "sum(body,volume),vertex_count,edge_count,facet_count,body_count,sum(vertex,x+2*y),"
+            + sums + "\n").format
+    with tempfile.TemporaryDirectory(prefix="evdump_") as tmp:
+        dumps = [Path(tmp) / f"{k}.dmp" for k in range(3)]
+        first = evolver(exe, model, setup + show("start") + f'dump "{dumps[0]}"\ng 5\n' + show("moved"),
+                        memory=1 << 30, timeout=180)
+        yield "survives", first.ended, first.why()
+        yield "dumps", dumps[0].exists(), "no dump file"
+        if not dumps[0].exists():
+            return first
+        again = evolver(exe, dumps[0], show("start") + f'dump "{dumps[1]}"\ng 5\n' + show("moved"),
+                        memory=1 << 30, timeout=180)
+        yield "reload survives", again.ended, again.why()
+        err = re.search(r"ERROR:? \d+.*", again.out)
+        yield "reloads", not err, err.group(0) if err else ""
+        yield ("same surface", *close(again.state("start"), first.state("start"), 1e-12))
+        yield ("evolves alike", *close(again.state("moved"), first.state("moved"), 1e-8))
+        if dumps[1].exists():
+            evolver(exe, dumps[1], f'dump "{dumps[2]}"\n', memory=1 << 30, timeout=180)
+        same = dumps[2].exists() and dump_text(dumps[1]) == dump_text(dumps[2])
+        detail = ""
+        if dumps[2].exists() and not same:
+            changed = [(a, b) for a, b in zip(dump_text(dumps[1]), dump_text(dumps[2])) if a != b]
+            detail = f"first change {changed[:1]}" if changed else "different lengths"
+        yield "dump of the reload is the same", same, detail
+    return again
+
+
 def triangle_area(a, b, c):
     u, v = [b[i] - a[i] for i in range(3)], [c[i] - a[i] for i in range(3)]
     return 0.5 * math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0])
@@ -5806,6 +5904,9 @@ def recovery_cases():
     yield "recovery/help_entries", help_entries_case
     for name in datafiles.BROKEN:
         yield f"recovery/datafile_{name}", lambda exe, n=name: broken_datafile_case(exe, n)
+    for name in DUMPS:
+        yield f"recovery/dump_reload_{name}", lambda exe, n=name: dump_reload_case(exe, n)
+    yield "recovery/unset_attribute", unset_attribute_case
     for name, script in (("gradient", "m 0.01\ng 3\n"), ("hessian", "hessian\n")):
         yield (f"recovery/derivatives_boundary_parameter_{name}",
                lambda exe, s=script: boundary_parameter_case(exe, s))

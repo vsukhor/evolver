@@ -790,6 +790,9 @@ void initialize(void)  /* initialize from data file */
              if ( tok == DATATYPE_TOK )
              { attr_type = yylval.datatype;
              }
+             else if ( tok == STRING_TOK ) /* "string" is also the model */
+             { attr_type = STRING_TYPE;
+             }
              else
              { kb_error(1068,"Need attribute datatype.\n",DATAFILE_ERROR);
                attr_type = REAL_TYPE; /* reasonable default */
@@ -1924,6 +1927,16 @@ int read_single_value(
                    *((unsigned long *)dest) = (unsigned long)val;
                 else return 0;
                 break;
+          case UINT_TYPE : 
+                if ( read_const(&val) >= 0 )
+                   *((unsigned int *)dest) = (unsigned int)val;
+                else return 0;
+                break;
+          case LONG_TYPE : 
+                if ( read_const(&val) >= 0 )
+                   *((long *)dest) = (long)val;
+                else return 0;
+                break;
           
           case STRING_TYPE:
                 if ( tok == '{' || tok == ',') tok = yylex();
@@ -2077,7 +2090,15 @@ void read_attribute_value(
     depth = 0;
     spot = datastart;
     if ( ex->array_spec.dim == 0 ) /* scalar */
-    { if ( !read_single_value(ex->type,spot) )
+    { switch ( ex->type )
+      { case REAL_TYPE: case INTEGER_TYPE: case ULONG_TYPE: case UCHAR_TYPE:
+        case USHORT_TYPE: case UINT_TYPE: case LONG_TYPE: case CHAR_TYPE:
+        case SHORT_TYPE:
+          break;  /* read_const() reads the number itself */
+        default:  /* the others start from the current token, still the name */
+          tok = yylex();
+      }
+      if ( !read_single_value(ex->type,spot) )
       { sprintf(errmsg,"missing value for attribute %s.\n",ex->name);
         kb_error(2587,errmsg,DATAFILE_ERROR);
       }

@@ -158,17 +158,34 @@ void print_data_value(
             else 
               sprintf(dest,"none");
             break;
+       /* an index that names nothing, as when never set, prints as none */
        case BOUNDARY_TYPE:
-            sprintf(dest,"%s",web.boundaries[*(int*)src].name);
+            if ( !(*(int*)src > 0 && *(int*)src < web.bdrymax) )
+              sprintf(dest,"none");
+            else if ( mode == PRINT_DUMP
+                       && !(web.boundaries[*(int*)src].attr & NAMED_THING) )
+              sprintf(dest,"boundary %d",*(int*)src);  /* as read back */
+            else
+              sprintf(dest,"%s",web.boundaries[*(int*)src].name);
             break;
        case CONSTRAINT_TYPE:
-            sprintf(dest,"%s",get_constraint(*(int*)src)->name);
+            if ( !(*(int*)src > 0 && *(int*)src < web.maxcon) )
+              sprintf(dest,"none");
+            else if ( mode == PRINT_DUMP
+                       && !(get_constraint(*(int*)src)->attr & NAMED_THING) )
+              sprintf(dest,"constraint %d",*(int*)src);  /* as read back */
+            else
+              sprintf(dest,"%s",get_constraint(*(int*)src)->name);
             break;
        case QUANTITY_TYPE:
-            sprintf(dest,"%s",GEN_QUANT(*(int*)src)->name);
+            if ( *(int*)src > 0 && *(int*)src < gen_quant_count )
+              sprintf(dest,"%s",GEN_QUANT(*(int*)src)->name);
+            else sprintf(dest,"none");
             break;
        case INSTANCE_TYPE:
-            sprintf(dest,"%s",METH_INSTANCE(*(int*)src)->name);
+            if ( *(int*)src >= LOW_INST && *(int*)src < meth_inst_count )
+              sprintf(dest,"%s",METH_INSTANCE(*(int*)src)->name);
+            else sprintf(dest,"none");
             break;
        case PROCEDURE_TYPE:
             sprintf(dest,"%s",globals(*(int*)src)->name);
@@ -246,6 +263,36 @@ void print_array(
 
 /***********************************************************************
 *
+* function: attribute_unset()
+*
+* purpose: Whether a scalar attribute of an element holds no value: an
+*          element attribute with no element, a string attribute with no
+*          string, or a boundary, constraint, quantity, method instance or
+*          procedure attribute never set.  A dump leaves these out, as the
+*          datafile has no way to write them, and reading back gives the
+*          same empty value.
+*/
+
+static int attribute_unset(
+  struct extra *ex,
+  char *at
+)
+{ if ( ex->array_spec.dim != 0 ) return 0;
+  switch ( ex->type )
+  { case VERTEX_TYPE: case EDGE_TYPE: case FACET_TYPE: case BODY_TYPE:
+    case FACETEDGE_TYPE: case ELEMENTID_TYPE:
+      return !valid_id(*(element_id*)at);
+    case STRING_TYPE:
+      return *(char**)at == NULL;
+    case BOUNDARY_TYPE: case CONSTRAINT_TYPE: case QUANTITY_TYPE:
+    case INSTANCE_TYPE: case PROCEDURE_TYPE:
+      return *(int*)at == 0;
+  }
+  return 0;
+} // end attribute_unset()
+
+/***********************************************************************
+*
 * function: print_array_atttribute()
 *
 * purpose: Print attribute array elements in bracket-delimited form.  Used in
@@ -262,7 +309,7 @@ void print_array_attribute(
   size_t linelength;
 
   if ( ex->array_spec.dim == 0 ) /* scalar */
-  { print_data_value(msg,ex->type,spot,msgmax-5,PRINT_PLAIN);
+  { print_data_value(msg,ex->type,spot,msgmax-5,PRINT_DUMP);
     outstring(msg);
     return;
   }
@@ -277,7 +324,7 @@ void print_array_attribute(
     { outstring("{"); depth++; spots[depth] = 0; continue; }
     if ( depth == ex->array_spec.dim )
     { for ( k = 0 ; k < ex->array_spec.sizes[depth-1] ; k++ )
-      { print_data_value(msg+strlen(msg),ex->type,spot,msgmax-100,PRINT_PLAIN);
+      { print_data_value(msg+strlen(msg),ex->type,spot,msgmax-100,PRINT_DUMP);
         spot += ex->array_spec.itemsize;
         if ( k < ex->array_spec.sizes[depth-1] - 1 ) 
         { strcat(msg,",");
@@ -1102,6 +1149,7 @@ void vertex_dump(
               i++,ex++ )
     { char *at = get_v_extra(v_id,i);
       if ( !(ex->flags & DUMP_ATTR) ) continue;
+      if ( attribute_unset(ex,at) ) continue;
       sprintf(msg," %s ",ex->name);
       outstring(msg);
       print_array_attribute(ex,at);
@@ -1262,6 +1310,7 @@ void edge_dump(
               i++,ex++ )
     { char *at = get_e_extra(e_id,i);
       if ( !(ex->flags & DUMP_ATTR) ) continue;
+      if ( attribute_unset(ex,at) ) continue;
       if ( ex->array_spec.datacount == 0 ) continue;
       sprintf(msg," %s ",ex->name);
       outstring(msg);
@@ -1401,6 +1450,7 @@ void facet_dump(
               i++,ex++ )
     { char *at = get_f_extra(f_id,i);
       if ( !(ex->flags & DUMP_ATTR) ) continue;
+      if ( attribute_unset(ex,at) ) continue;
       if ( ex->array_spec.datacount == 0 ) continue;
       sprintf(msg," %s ",ex->name);
       outstring(msg);
@@ -1547,6 +1597,7 @@ void body_dump(
               i++,ex++ )
     { char *at = get_b_extra(b_id,i);
       if ( !(ex->flags & DUMP_ATTR) ) continue;
+      if ( attribute_unset(ex,at) ) continue;
       if ( ex->array_spec.datacount == 0 ) continue;
       sprintf(msg," %s ",ex->name);
       outstring(msg);
@@ -2304,8 +2355,10 @@ void facetedge_dump(
                 i < web.skel[FACETEDGE].extra_count; i++,ex++ )
     { char *at = get_extra(fe,i);
       if ( !(ex->flags & DUMP_ATTR) ) continue;
+      if ( attribute_unset(ex,at) ) continue;
       if ( ex->array_spec.datacount == 0 ) continue;
       sprintf(msg," %s ",ex->name);
+      outstring(msg);
       print_array_attribute(ex,at);
     }
   outstring("\n");
