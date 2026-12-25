@@ -178,6 +178,12 @@ patterns for check names and, if the check only fails sometimes, `"intermittent"
   Lagrange order 2 models. Integrands using values that change with the vertices (quantity
   values and pressures, `facet_normal`, `vertexnormal`, `edge_vector`), whose derivatives
   leave that change out, must get WARNING 6133 when read; the others must not.
+- **Gas diffusion** (`diffusion`). One iteration with diffusion on two cubes sharing a face
+  and two string cells sharing an edge, with `diffusion_coeff` or per-element
+  `facet_diffusion`/`edge_diffusion`, and in the ideal gas model: each body's target must
+  change by scale times coefficient times area (length) times the pressure difference, summed
+  over its facets (edges), the outside being at the ambient pressure. Also a loose edge, a
+  string cell with no body, and an integer diffusion attribute, which must be refused.
 - **Storage order, detorus and export files.** `storage_order_*` reverses the order of every
   kind of element with `reorder_storage` and `renumber_all`: the surface must stay the same and
   evolve the same, and every vertex must keep its edges and facets. `detorus_*` and `export_*`

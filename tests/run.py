@@ -5299,6 +5299,116 @@ def moving_values_case(exe):
                    next((l for l in r.out.splitlines() if "WARNING 6133" in l), "no WARNING 6133"))
 
 
+def _diffusion_film(head=""):
+    """Two unit cubes side by side, bodies 1 and 2, sharing the face x = 1."""
+    V = {(x, y, z): 1 + 4 * x + 2 * y + z for x in range(3) for y in range(2) for z in range(2)}
+    E, F = {}, []
+
+    def edge(a, b):
+        if (b, a) in E:
+            return -E[(b, a)]
+        return E.setdefault((a, b), len(E) + 1)
+
+    def quad(*ps):  # counterclockwise about its normal
+        vs = [V[p] for p in ps]
+        F.append([edge(vs[i], vs[(i + 1) % 4]) for i in range(4)])
+        return len(F)
+    bodies = [[], []]
+    for x0 in (0, 1):
+        x1 = x0 + 1
+        bodies[x0] += [quad((x0, 0, 0), (x0, 1, 0), (x1, 1, 0), (x1, 0, 0)),
+                 quad((x0, 0, 1), (x1, 0, 1), (x1, 1, 1), (x0, 1, 1)),
+                 quad((x0, 0, 0), (x1, 0, 0), (x1, 0, 1), (x0, 0, 1)),
+                 quad((x0, 1, 0), (x0, 1, 1), (x1, 1, 1), (x1, 1, 0))]
+    bodies[0].append(quad((0, 0, 0), (0, 0, 1), (0, 1, 1), (0, 1, 0)))
+    shared = quad((1, 0, 0), (1, 1, 0), (1, 1, 1), (1, 0, 1))
+    bodies[0].append(shared)
+    bodies[1] += [-shared, quad((2, 0, 0), (2, 1, 0), (2, 1, 1), (2, 0, 1))]
+    return (head + "vertices\n" + "".join(f"{i} {x} {y} {z}\n" for (x, y, z), i in V.items())
+            + "edges\n" + "".join(f"{i} {a} {b}\n" for (a, b), i in E.items())
+            + "faces\n" + "".join(f"{i} {' '.join(map(str, f))}\n" for i, f in enumerate(F, 1))
+            + "bodies\n" + "".join(f"{i} {' '.join(map(str, b))} volume {v}\n"
+                                   for i, b, v in ((1, bodies[0], 1), (2, bodies[1], 1.5))))
+
+
+def _diffusion_string(head="", loose=False, empty=False):
+    """Two unit squares, cells of bodies 1 and 2, sharing an edge. With loose, an edge in no
+    cell comes first; with empty, a third square with no body lies against the first, so that
+    their edge must lose gas to the ambient pressure (it was once skipped)."""
+    t = head + "string\nspace_dimension 2\nvertices\n1 0 0\n2 1 0\n3 2 0\n4 0 1\n5 1 1\n6 2 1\n"
+    t += "7 3 0\n" if loose else ""
+    t += "8 -1 0\n9 -1 1\n" if empty else ""
+    t += "edges\n" + ("1 3 7\n" if loose else "")
+    t += "".join(f"{i + 2} {a} {b}\n" for i, (a, b) in enumerate(
+        [(1, 2), (2, 5), (5, 4), (4, 1), (2, 3), (3, 6), (6, 5)]))
+    t += "10 8 1\n11 4 9\n12 9 8\n" if empty else ""
+    t += "faces\n" + ("1 10 -5 11 12\n" if empty else "") + "2 2 3 4 5\n3 6 7 8 -3\n"
+    return t + "bodies\n1 2 volume 1\n2 3 volume 1.5\n"
+
+
+# name: (datafile, coefficient of each element, ambient pressure)
+DIFFUSION = {
+    "film": (_diffusion_film(), "diffusion_coeff", 0),
+    "film_attribute": (_diffusion_film("define facet attribute facet_diffusion real\n"),
+                       "ff.facet_diffusion", 0),
+    "film_ideal_gas": (_diffusion_film("pressure 10\n"), "diffusion_coeff", 10),
+    "string": (_diffusion_string(), "diffusion_coeff", 0),
+    "string_attribute": (_diffusion_string("define edge attribute edge_diffusion real\n"),
+                         "ff.edge_diffusion", 0),
+    "string_ideal_gas": (_diffusion_string("pressure 10\n"), "diffusion_coeff", 10),
+    "string_loose_edge": (_diffusion_string(loose=True), "diffusion_coeff", 0),
+    "string_empty_cell": (_diffusion_string(empty=True), "diffusion_coeff", 0),
+}
+
+
+def diffusion_case(exe):
+    """Gas diffusion (diffuse.c). In one iteration each facet (edge in the string model) must
+    move scale*coefficient*area*(pressure difference) of target volume from the body on its
+    higher-pressure side to the other, the outside being at the ambient pressure, with the
+    pressures of before the step. The coefficient is diffusion_coeff, or the element's
+    facet_diffusion or edge_diffusion attribute if it is defined; an attribute not of type
+    real must be refused. In the string model, edges on the outside once ignored the ambient
+    pressure of the ideal gas model, and an edge whose first cell had no body was skipped."""
+    show = ('printf "@@ST {} %.15g %.15g %.15g %.15g\\n", body[1].target, body[2].target, '
+            'body[1].pressure, body[2].pressure\n')
+    for name, (text, coeff, ambient) in DIFFUSION.items():
+        string = name.startswith("string")
+        kind = "edge" if string else "facet"
+        bodies = ("foreach ff.facet gg do printf \" %d\", gg.frontbody+gg.backbody" if string
+                  else 'printf " %d %d", ff.frontbody, ff.backbody')
+        dump = (f'foreach {kind} ff do {{ printf "@@F %.15g %.15g", ff.{"length" if string else "area"}, '
+                f'{coeff}; {bodies}; printf "\\n" }}\n')
+        script = ("m 0.02\ng 3\n" + (f"set {kind} {kind}_diffusion 0.2+0.03*id\n" if "attribute" in name else "")
+                  + "diffusion_coeff := 0.3\n" + show.format("before") + dump + "g\n" + show.format("after"))
+        r = written_model(exe, text, script, timeout=30)
+        yield f"{name}/survives", r.ended, r.why()
+        before, after = r.state("before"), r.state("after")
+        if before is None or after is None:
+            yield f"{name}/targets", False, r.why()
+            continue
+        pressure = {0: ambient, 1: before[2], 2: before[3]}
+        target = {1: before[0], 2: before[1]}
+        for line in re.findall(r"@@F ([^\n]*)", r.out):
+            measure, k, *sides = line.split()
+            sides = [int(s) for s in sides if int(s)] if string else [int(s) for s in sides]
+            if not sides:
+                continue
+            a, b = (sides + [0])[:2]
+            mass = 0.02 * float(k) * float(measure) * (pressure[a] - pressure[b])
+            if a:
+                target[a] -= mass
+            if b:
+                target[b] += mass
+        got = (after[0], after[1])
+        yield (f"{name}/targets", all(abs(g - target[i + 1]) < 1e-12 for i, g in enumerate(got)),
+               f"{got}, expected {(target[1], target[2])}; before {before}")
+    for kind, model in (("facet", _diffusion_film), ("edge", _diffusion_string)):
+        r = written_model(exe, model(f"define {kind} attribute {kind}_diffusion integer\n"),
+                          'diffusion_coeff := 0.3\ng\nprintf "@@ST alive 1\\n"\n', timeout=30)
+        yield f"{kind}_integer_attribute/survives", r.ended and r.state("alive") is not None, r.why()
+        yield f"{kind}_integer_attribute/refused", "ERROR 6134" in r.out, "no ERROR 6134"
+
+
 def simplex_edge_energy_case(exe):
     """A constraint's energy integral on the edges of a simplex surface. In dimension 2 it must be
     the integral of the vector field along the edges, exact for this quadratic integrand, and the
@@ -6632,6 +6742,7 @@ def recovery_cases():
     yield "recovery/simplex_facet_normal", simplex_facet_normal_case
     yield "recovery/simplex_edge_energy", simplex_edge_energy_case
     yield "recovery/moving_values", moving_values_case
+    yield "recovery/diffusion", diffusion_case
     for ranks in ((1, 2), (2, 1)):
         yield (f"recovery/content_rank_{ranks[0]}{ranks[1]}",
                lambda exe, rk=ranks: content_rank_case(exe, rk))

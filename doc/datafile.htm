@@ -1031,13 +1031,16 @@ The amount diffused across a facet during an iteration is calculated as
 scale*diffusion_coeff*facet_area*pressure_difference. The scale factor
 is included as the time step of an iteration. The amount is added to or
 subtracted from the prescribed volumes of the bodies on either side of the
-facet.
+facet (edge in the string model). Outside the bodies, and in a cell or facet
+with no body, the pressure is the ambient pressure of the
+<a href="#ideal-gas-decl">ideal gas model</a>, or 0 without it.
 <p>
 If you want finer control over the rate of diffusion across various
 surfaces, you can define the edge_diffusion edge attribute in the string
 model or the facet_diffusion facet attribute in the soapfilm model and give
 individual values for edges or facets as you desire. If the attribute is
 defined, then its value is used instead of the global diffusion constant.
+The attribute must be of type real.
 <p>
 Diffusion can be toggled at runtime with the "diffusion" toggle command.
 <p>

@@ -33,23 +33,28 @@ void diffuse(void)
 
   if ( web.representation == STRING )
   { edge_diffusion_attr = find_attribute(EDGE,DIFFUSE_EATTR_NAME);
+    if ( (edge_diffusion_attr >= 0)
+           && (EXTRAS(EDGE)[edge_diffusion_attr].type != REAL_TYPE) )
+      kb_error(6134,"Edge attribute edge_diffusion must be of type real.\n",
+         RECOVERABLE);
     FOR_ALL_EDGES(e_id)
     { fe_id = get_edge_fe(e_id);
-      if ( !valid_id(fe_id) ) return;
-      b_id = get_facet_body(get_fe_facet(fe_id));
-      if ( !valid_id(b_id) ) invert(fe_id);
-      b_id = get_facet_body(get_fe_facet(fe_id));
-      if ( !valid_id(b_id) ) continue;
-      pressure = get_body_pressure(b_id);
-       
+      if ( !valid_id(fe_id) ) continue;  /* an edge in no cell */
+      /* The body of the cell on each side, whichever way the cell runs */
+      f_id = get_fe_facet(fe_id);
+      b_id = get_facet_body(f_id);
+      if ( !valid_id(b_id) ) b_id = get_facet_body(inverse_id(f_id));
+      bb_id = NULLBODY;
       if ( !equal_id(fe_id,get_next_facet(fe_id)) )
-      { fe_id = get_next_facet(fe_id);
-        bb_id = get_facet_body(get_fe_facet(fe_id));
-        if ( !valid_id(bb_id) ) invert(fe_id);
-        bb_id = get_facet_body(get_fe_facet(fe_id));
-        pressure -= get_body_pressure(bb_id);
+      { f_id = get_fe_facet(get_next_facet(fe_id));
+        bb_id = get_facet_body(f_id);
+        if ( !valid_id(bb_id) ) bb_id = get_facet_body(inverse_id(f_id));
       }
-      else bb_id = NULLBODY;
+      if ( !valid_id(b_id) ) { b_id = bb_id; bb_id = NULLBODY; }
+      if ( !valid_id(b_id) ) continue;
+      /* Outside the bodies is the ambient pressure, as for facets */
+      pressure = get_body_pressure(b_id)
+          - (valid_id(bb_id) ? get_body_pressure(bb_id) : web.pressure);
       if ( edge_diffusion_attr >= 0 )
          coeff = *(REAL*)get_extra(e_id,edge_diffusion_attr);
       else coeff = web.diffusion_const; 
@@ -61,6 +66,10 @@ void diffuse(void)
   } /* end STRING */
   else
   { facet_diffusion_attr = find_attribute(FACET,DIFFUSE_FATTR_NAME);
+    if ( (facet_diffusion_attr >= 0)
+           && (EXTRAS(FACET)[facet_diffusion_attr].type != REAL_TYPE) )
+      kb_error(6134,"Facet attribute facet_diffusion must be of type real.\n",
+         RECOVERABLE);
     FOR_ALL_FACETS(f_id)
     { pressure = 0.0;
       b_id = get_facet_body(f_id);
