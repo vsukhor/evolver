@@ -3644,7 +3644,8 @@ def quantity_method_case(exe, name):
     h = eps = quantity_methods.STEPS.get(surface, 1e-6)
     if name in quantity_methods.REFUSED:
         return (yield from method_refused_case(exe, name))
-    r = written_model(exe, make(head), quantity_methods.script(setup, dim, direction, h, eps))
+    r = written_model(exe, make(head), quantity_methods.script(
+        setup, dim, direction, h, eps, radial=surface in quantity_methods.RADIAL))
     yield "survives", r.ended, r.why()
     before, _, rest = r.out.partition("@@HESSIAN")
     during = rest.partition("@@STEPPED")[0]
@@ -3672,10 +3673,28 @@ def quantity_method_case(exe, name):
         yield "Hessian", False, err.group(0)
         return r
     plus, minus = rows("FP"), rows("FM")
-    scale = max(abs(f) for v in start for f in start[v]) or 1
-    worst = max((abs(-(p - m) / (2 * eps) - f) for v in start
-                 for p, m, f in zip(plus.get(v, [math.nan] * dim), minus.get(v, [math.nan] * dim),
-                                    start[v])), default=math.nan)
+    change = {v: [-(p - m) / (2 * eps) for p, m in zip(plus.get(v, [math.nan] * dim),
+                                                     minus.get(v, [math.nan] * dim))] for v in start}
+    want = start
+    if surface in quantity_methods.RADIAL:
+        # v_force is the force before projecting to the sphere, so compare the parts tangent
+        # to it, with the term from the curvature of the sphere: with n the unit normal and R
+        # the radius, P(H s) + (F.n/R) s = P F.
+        want, got = {}, {}
+        for v, row in rows("X").items():
+            x, s = row[:dim], row[dim:]
+            radius = math.sqrt(sum(c * c for c in x))
+            n = [c / radius for c in x]
+
+            def tangent(u, n=n):
+                return [a - sum(b * c for b, c in zip(u, n)) * c for a, c in zip(u, n)]
+            fn = sum(a * b for a, b in zip(start[v], n))
+            want[v] = tangent(start[v])
+            got[v] = [a + fn / radius * b for a, b in zip(tangent(change[v]), s)]
+        change = got
+    scale = max((abs(f) for v in want for f in want[v]), default=0) or 1
+    worst = max((abs(c - f) for v in want for c, f in zip(change.get(v, [math.nan] * dim), want[v])),
+                default=math.nan)
     yield ("Hessian", worst <= 1e-5 * scale,
            f"Hessian times step differs from the gradient by {worst / scale:.2g} of the largest force")
     return r
@@ -4453,6 +4472,97 @@ def detorus_case(exe, model, mode, dim):
         want = sorted((float(v), float(a)) for v, a in old.values())
         ok = len(kept) == len(want) and all(abs(x - y) < 1e-9 for p, q in zip(kept, want) for x, y in zip(p, q))
         yield "bodies kept whole", ok, f"{kept} after, {want} before"
+    return r
+
+
+# Content integrals of a wall that closes a body, the wall a level-set constraint or a
+# parametric boundary: the manual gives both the same syntax and meaning.
+
+def content_wall_model(model, wall):
+    """A body closed by a straight wall: in the string model a blob on the line y = x/2, in the
+    soapfilm model a tetrahedron on the plane z = x/2. The content integrand closes it; the true
+    volume is that of the polygon or the tetrahedron. Boundary content counts with the opposite
+    sign to constraint content (see CONTENT), so the two integrands differ in sign. Returns the
+    datafile and the volume."""
+    if model == "string":
+        a, b, n = -0.6, 1.3, 8
+        mid, half = ((a + b) / 2, (a + b) / 4), math.hypot(b - a, (b - a) / 2) / 2
+        t = ((b - a) / (2 * half), (b - a) / (4 * half))
+        normal = (-t[1], t[0])
+        points = []
+        for k in range(n + 1):
+            angle = math.pi * k / n
+            r = 0.8 * math.sin(angle) * (1 + 0.2 * math.sin(3 * angle))
+            points.append(tuple(mid[i] + half * math.cos(angle) * t[i] + r * normal[i] for i in range(2)))
+        true = 0.5 * sum(p[0] * q[1] - q[0] * p[1] for p, q in zip(points, points[1:] + points[:1]))
+        if wall == "boundary":
+            head = "boundary 1 parameters 1\nx1: p1\nx2: 0.5*p1\ncontent:\nc1: -x^2/4\n"
+            on = [f"{p[0]:.15f} boundary 1" for p in points]
+        else:
+            head = "constraint 1\nformula: y = 0.5*x\ncontent:\nc1: x^2/4\n"
+            on = [f"{p[0]:.15f} {p[1]:.15f} constraint 1" for p in points]
+        vertices = [f"{k + 1} " + (on[k] if k in (0, n) else f"{p[0]:.15f} {p[1]:.15f}")
+                    for k, p in enumerate(points)]
+        edges = [f"{k} {k} {k + 1}" for k in range(1, n + 1)]
+        faces = ["1 " + " ".join(str(k) for k in range(1, n + 1))]
+        bodies = "1 1"
+        head = "string\nspace_dimension 2\n" + head
+    else:
+        points = [(0, 0, 0), (1, 0, 0.5), (0, 1, 0), (0.3, 0.3, 1)]
+        u, v, w = [[p[i] - points[0][i] for i in range(3)] for p in points[1:]]
+        true = abs(u[0] * (v[1] * w[2] - v[2] * w[1]) - u[1] * (v[0] * w[2] - v[2] * w[0])
+                   + u[2] * (v[0] * w[1] - v[1] * w[0])) / 6
+        content = "content:\nc1: 0\nc2: {}x^2/4\nc3: 0\n".format
+        if wall == "boundary":
+            head = "boundary 1 parameters 2\nx1: p1\nx2: p2\nx3: 0.5*p1\n" + content("")
+            on = " boundary 1"
+            vertices = [f"{k + 1} {p[0]} {p[1]}{on}" for k, p in enumerate(points[:3])]
+        else:
+            head = "constraint 1\nformula: z = 0.5*x\n" + content("-")
+            on = " constraint 1"
+            vertices = [f"{k + 1} {p[0]} {p[1]} {p[2]}{on}" for k, p in enumerate(points[:3])]
+        vertices.append("4 0.3 0.3 1")
+        edges = [f"1 1 2{on}", f"2 2 3{on}", f"3 3 1{on}", "4 1 4", "5 2 4", "6 3 4"]
+        faces = ["1 1 5 -4", "2 2 6 -5", "3 3 4 -6"]
+        bodies = "1 1 2 3"
+    return (head + "vertices\n" + "\n".join(vertices) + "\nedges\n" + "\n".join(edges) + "\nfaces\n"
+            + "\n".join(faces) + f"\nbodies\n{bodies} volume {true:.15f}\n"), true
+
+
+def content_wall_case(exe, model):
+    """The same wall content as a constraint (the old way, and after convert_to_quantities) and
+    as a boundary, which Evolver always does with named quantities. Each must give the true
+    volume, before and after refining. With only the vertices on the wall free, one volume
+    correction (g with scale 0) after raising the target by eps must leave an error of order
+    eps^2, which needs the right volume gradient on the wall, with the content in it. And the
+    pressures at the start must agree."""
+    eps = 1e-4
+    show = 'printf "@@ST {} %.15g\\n", {}\n'.format
+    pressures = {}
+    for wall, convert in (("constraint", False), ("constraint", True), ("boundary", False)):
+        text, true = content_wall_model(model, wall)
+        name = wall + (" with quantities" if convert else "")
+        start = "convert_to_quantities\n" if convert else ""
+        r = written_model(exe, text, start + show("v0", "body[1].volume") + "m 0\ng\n"
+                          + show("pressure", "body[1].pressure") + "r\n" + show("v1", "body[1].volume"),
+                          memory=1 << 30)
+        yield f"{name}: survives", r.ended, r.why()
+        err = re.search(r"ERROR:? \d+.*", r.out)
+        yield f"{name}: no error", not err, err.group(0) if err else ""
+        for label, what in (("v0", "true volume"), ("v1", "volume after r")):
+            got = r.state(label)
+            yield (f"{name}: {what}", got is not None and abs(got[0] - true) <= 1e-10 * true,
+                   f"{got}, want {true:.15g}")
+        pressures[name] = r.state("pressure")
+        r = written_model(exe, text, start + f"fix vertex where not on_{wall} 1\n"
+                          + f"body[1].target := body[1].target + {eps}\nm 0\ng\n"
+                          + show("off", "body[1].volume - body[1].target"), memory=1 << 30)
+        off = r.state("off")
+        yield (f"{name}: one volume correction", off is not None and abs(off[0]) <= 10 * eps ** 2,
+               f"volume off by {off} after raising the target by {eps}")
+    got = list(pressures.values())
+    yield ("same pressures", None not in got and all(abs(g[0] - got[0][0]) <= 1e-12 * abs(got[0][0])
+                                                     for g in got), f"{pressures}")
     return r
 
 
@@ -5686,6 +5796,8 @@ def recovery_cases():
     yield "recovery/storage_order_unkeyed", storage_order_unkeyed_case
     for name, (model, mode, dim) in DETORUS.items():
         yield f"recovery/detorus_{name}", lambda exe, a=(model, mode, dim): detorus_case(exe, *a)
+    for model in ("string", "soapfilm"):
+        yield f"recovery/content_wall_{model}", lambda exe, m=model: content_wall_case(exe, m)
     for name, (model, mode, copies) in EXPORTS.items():
         yield f"recovery/export_{name}", lambda exe, a=(model, mode, copies): export_case(exe, *a)
     yield "recovery/export_string", export_string_case

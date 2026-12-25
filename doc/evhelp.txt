@@ -1315,7 +1315,9 @@ should have two parameters (or whatever the dimension of the surface is).
 This is good for getting a surface to conform to a known parametric shape.
 Edges on boundaries have energy and content integrals like level-set
 constraints edges, but they are internally implemented as named
-quantities.
+quantities. Content integrals count with the opposite sign to those of
+constraints: where the content of a constraint is added to a body, the
+content of a boundary is subtracted (see column.fe).
 
 Whether an element is on a particular boundary can be queried with the
 on_boundary Boolean attribute. Elements can be removed from boundaries with
@@ -1371,7 +1373,9 @@ attributed to edges on the boundary to prevent them from trying to
 short-circuit a convex boundary. The following lines have the functions for
 the coordinates in terms of the parameters P1 and maybe P2, P3,.... See the
 catenoid example.  Optional energy and content integrals for boundaries are
-implemented, with the same syntax as for level set constraints.
+implemented, with the same syntax as for level set constraints, but content
+integrals count with the opposite sign: where the content of a constraint is
+added to a body, the content of a boundary is subtracted (see column.fe).
 
 <--------------------------- boundary_curvature --------------------------->
 
@@ -5311,7 +5315,7 @@ Named method. Description: Integral of a scalar function of position and
 normal vector over a 2D facet in any ambient dimension space. 
 Uses Gaussian cubature of order integral_order_2D.  The 2D facet is represented
 by a 2-vector.  The components of the 2-vector are named as xn, where the number
-n ranges from  N+1 to N+N*(N+1)/2, continuing the coordinate indices. That is, 
+n ranges from  N+1 to N+N*(N-1)/2, continuing the coordinate indices. That is, 
 in 4D the position coordinates are x1,x2,x3,x4 and the 2-vector components are
 x5 = x1 wedge x2, x6 = x1 wedge x3, x7 = x1 wedge x4, x8 = x2 wedge x3, 
 x9 = x2 wedge x4, and x10 = x3 wedge x4. For proper behavior,
@@ -5320,14 +5324,14 @@ the integrand should be homogeneous of degree 1 in the 2-form components.
 
 Element: facet. 
 Parameters: scalar_integrand. 
-Models: soapfilm; linear, quadratic, Lagrange. 
+Models: soapfilm; linear, quadratic. 
 Ambient dimension: any. 
 Hessian: yes. 
 Example: The facet area could be calculated with this quantity:
 
   space_dimension 4
   quantity surfacearea energy method facet_general_hi_d_integral
-  scalar_integrand: sqrt(x5^2 + x6^2 + x7^2 + x8^2 + x9^2 + x10^2) )
+  scalar_integrand: sqrt(x5^2 + x6^2 + x7^2 + x8^2 + x9^2 + x10^2)
 
 
 <--------------------------- facet_knot_energy ---------------------------->
@@ -11309,8 +11313,10 @@ from refining the face will be on the boundary. In this case, the boundary
 should have two parameters (or whatever the dimension of the surface is).
 This is good for getting a surface to conform to a known parametric shape.
 Edges on boundaries have energy and content integrals like level-set
-constraints edges, but they are internally implemented as. named
-quantities.
+constraints edges, but they are internally implemented as named
+quantities. Content integrals count with the opposite sign to those of
+constraints: where the content of a constraint is added to a body, the
+content of a boundary is subtracted (see column.fe).
 
 Whether an element is on a particular boundary can be queried with the
 on_boundary Boolean attribute. Elements can be removed from boundaries with

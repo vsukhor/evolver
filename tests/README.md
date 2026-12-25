@@ -64,16 +64,26 @@ patterns for check names and, if the check only fails sometimes, `"intermittent"
   fixed elements) and the compiled functions `usr1` and `usr2`. Compound quantities, a formula
   in the values of method instances, are checked in the same way, and an energy with the
   boundary parameter `p1` against the same energy written with coordinates.
-- **Quantity methods.** `methods.py` has small surfaces (a curved sheet with a fixed rim, a
-  closed lumpy ball, curves in space and in the plane, a curve on a convex constraint, two
+- **Quantity methods.** `methods.py` has small surfaces (a curved sheet with a fixed rim, the
+  same sheet in four dimensions, a closed lumpy ball, the icosahedron on the unit sphere,
+  curves in space and in the plane, a curve on a sphere, a curve on a convex constraint, two
   layers and a curve in a torus) and the methods to try on each. The integral methods, and the
   area and volume methods for strings and the torus, run in the linear, quadratic and Lagrange
   (orders 2 and 3) models. For every method, the forces must be the slope of the energy along a
   direction, and the change of the forces along the step of `hessian` must be minus the
   gradient, since the Hessian times that step is. Both use only Evolver's own numbers, so no
-  formula is needed for the method. A method without a Hessian must make `hessian` stop with
-  an error, and a method that does not apply to a surface (`REFUSED`) must be refused with
-  its error, leaving Evolver usable.
+  formula is needed for the method. On a sphere (`RADIAL`), where `v_force` is the force
+  before projecting to the sphere and `hessian` projects its step back along the radius, the
+  step tangent to the sphere is recovered exactly, and the parts of the forces tangent to the
+  sphere are compared, with the term from its curvature. A method without a Hessian must make
+  `hessian` stop with an error, and a method that does not apply to a surface (`REFUSED`) must
+  be refused with its error, leaving Evolver usable.
+- **Content of a wall** (`content_wall_` cases). A body closed by the content integral of a
+  straight wall, a blob of string or a tetrahedron, with the wall as a level-set constraint
+  (with and without `convert_to_quantities`) and as a parametric boundary. The volume must be
+  the true one, before and after refining. With only the vertices on the wall free, one volume
+  correction after raising the target by eps must leave an error of order eps^2, which needs
+  the right volume gradient there, and the pressures of the three must agree.
 - **Eigenvalues with `linear_metric`** in the quadratic and Lagrange models (`EIGEN` in
   `methods.py`), for a flat square film and a straight string with fixed ends. The quadratic
   model and Lagrange order 2 must give exactly the eigenvalues of P2 finite elements on the

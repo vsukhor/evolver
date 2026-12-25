@@ -3,8 +3,12 @@ slope of its energy, and its Hessian against the change of its forces. See READM
 import math
 
 # A direction for every free vertex, in Evolver's terms
-DIRECTION = ("sin(3*vv.id+1)", "cos(5*vv.id)", "sin(7*vv.id+2)")
-COORDS = "xyz"
+DIRECTION = ("sin(3*vv.id+1)", "cos(5*vv.id)", "sin(7*vv.id+2)", "cos(4*vv.id+3)")
+
+
+def coords(dim):
+    """Evolver's names of the coordinates; in four dimensions w would be a command."""
+    return "xyz" if dim <= 3 else [f"x{k + 1}" for k in range(dim)]
 
 
 def _numbered(head, vertices, edges, faces=()):
@@ -150,10 +154,53 @@ def torus_curve(head, n=8):
             + "\n".join(vertices) + "\nedges\n" + "\n".join(edges) + "\n")
 
 
+def unit_ball(head):
+    """The icosahedron on the unit sphere, its vertices on a constraint that keeps them there."""
+    p = (1 + 5 ** .5) / 2
+    corners = [(-1, p, 0), (1, p, 0), (-1, -p, 0), (1, -p, 0), (0, -1, p), (0, 1, p),
+               (0, -1, -p), (0, 1, -p), (p, 0, -1), (p, 0, 1), (-p, 0, -1), (-p, 0, 1)]
+    vertices = []
+    for k, c in enumerate(corners):
+        # turned a little away from the symmetric places, which are critical points
+        c = (c[0] + 0.1 * math.sin(3 * k), c[1] + 0.1 * math.cos(2 * k), c[2] + 0.07 * k / 12)
+        r = math.sqrt(sum(v * v for v in c))
+        vertices.append(f"{k + 1} " + " ".join(f"{v / r:.15f}" for v in c) + " constraint 1")
+    return _numbered("constraint 1\nformula: x^2+y^2+z^2 = 1\n" + head, vertices,
+                     *_faces([tuple(v + 1 for v in t) for t in BALL]))
+
+
+def sphere_curve(head, n=8, radius=2):
+    """An open curve on a sphere of radius 2, wandering north of the equator, its ends fixed."""
+    vertices = []
+    for k in range(n + 1):
+        lon, lat = 1.5 * k / n, 0.4 + 0.25 * math.sin(3 * k / n) + 0.1 * (k / n) ** 2
+        x = (radius * math.cos(lat) * math.cos(lon), radius * math.cos(lat) * math.sin(lon),
+             radius * math.sin(lat))
+        vertices.append(f"{k + 1} " + " ".join(f"{v:.15f}" for v in x) + " constraint 1"
+                        + (" fixed" if k in (0, n) else ""))
+    return _numbered(f"string\nconstraint 1\nformula: x^2+y^2+z^2 = {radius ** 2}\n" + head, vertices,
+                     [f"{k} {k} {k + 1} constraint 1" for k in range(1, n + 1)])
+
+
+def sheet_4d(head, n=3):
+    """The curved sheet in four dimensions, its fourth coordinate another bump."""
+    text = sheet(head, n)
+    start, _, rest = text.partition("vertices\n")
+    vertices, _, after = rest.partition("edges\n")
+    lines = []
+    for line in vertices.splitlines():
+        parts = line.split()
+        x, y = float(parts[1]), float(parts[2])
+        parts.insert(4, f"{0.15 * math.sin(2 * x + 1) * y * (1 - y) * x * (1 - x) * 4:.6g}")
+        lines.append(" ".join(parts))
+    return "space_dimension 4\n" + start + "vertices\n" + "\n".join(lines) + "\nedges\n" + after
+
+
 SURFACES = {"sheet": (sheet, 3), "ball": (ball, 3), "curve": (curve, 3),
             "plane_curve": (plane_curve, 2), "circle": (circle, 3),
             "torus_layers": (torus_layers, 3), "torus_curve": (torus_curve, 2),
-            "simplex_ball": (simplex_ball, 3)}
+            "simplex_ball": (simplex_ball, 3), "unit_ball": (unit_ball, 3),
+            "sphere_curve": (sphere_curve, 3), "sheet_4d": (sheet_4d, 4)}
 
 # The elastic methods read these facet attributes. The unstrained shape of a facet is its
 # starting shape made 10% smaller.
@@ -273,25 +320,75 @@ CASES.update({
         "k_vector_order 2\n" + INTEGRALS["facet_vector_integral"], MODELS[model] + "recalc\n",
         "simplex_k_vector_integral") for model in ("linear", "lagrange2", "lagrange3")},
 })
+# Methods no test evaluated before (second edition of the testing gaps, target 1)
+STAR = ["star_sq_mean_curvature", "star_eff_area_sq_mean_curvature", "star_normal_sq_mean_curvature",
+        "star_perp_sq_mean_curvature"]
+FORM_SQ = "form_integrand:\nq1: x*y+1\nq2: z^2+0.5\nq3: x+y*z\n"
+HI_D = "scalar_integrand: (1+x1^2+x2*x3)*sqrt(x4^2+x5^2+x6^2)\n"
+HI_D_4D = "scalar_integrand: (1+x1^2+x2*x4)*sqrt(x5^2+x6^2+x7^2+x8^2+x9^2+x10^2)\n"
+CASES.update({
+    # On the sheet, star_normal_sq_mean_curvature divides by F.N, which is near 0 at the rim,
+    # where the area gradient lies nearly in the sheet; the manual warns of this.
+    **{f"{s}_{m}": (s, *_method(m), m) for s in ("ball", "sheet") for m in STAR
+       if (s, m) != ("sheet", "star_normal_sq_mean_curvature")},
+    # h_zero, prescribed mean curvature, is used by these two only
+    **{f"ball_{m}_h_zero": ("ball", *_method(m, H_ZERO), m) for m in STAR[2:]},
+    **{f"{s}_{m}_{model}": (s, (STIFF if s == "sheet" else "") + f"quantity probe energy method {m} global\n",
+                            MODELS[model] + "recalc\n", m)
+       for s in ("sheet", "ball") for m in ("facet_area_u", "density_facet_area_u")
+       for model in ("linear", "quadratic")},
+    **{f"{s}_area_square": (s, *_method("area_square"), "area_square") for s in ("sheet", "ball")},
+    "ball_wulff_energy": ("ball", *_method("wulff_energy", 'wulff "OCTA.WLF"\n'), "wulff_energy"),
+    "unit_ball_spherical_area": ("unit_ball", *_method("spherical_area"), "spherical_area"),
+    "unit_ball_johndust": ("unit_ball", *_method("johndust"), "johndust"),
+    **{f"sphere_curve_{m}": ("sphere_curve", *_method(m), m)
+       for m in ("spherical_arc_length", "spherical_arc_area_n", "spherical_arc_area_s")},
+    **{f"plane_curve_circular_arc_area_{model}":
+       ("plane_curve", STIFF_2D + "quantity probe energy method circular_arc_area global\n",
+        MODELS[model] + "recalc\n", "circular_arc_area") for model in ("linear", "quadratic")},
+    "sheet_facet_2form_sq_integral": ("sheet", "quantity probe energy method facet_2form_sq_integral "
+                                      "global\n" + FORM_SQ, "", "facet_2form_sq_integral"),
+    **{f"sheet_facet_general_hi_d_integral_{model}":
+       ("sheet", STIFF + "quantity probe energy method facet_general_hi_d_integral global\n" + HI_D,
+        MODELS[model] + "recalc\n", "facet_general_hi_d_integral") for model in ("linear", "quadratic")},
+    "sheet_4d_facet_general_hi_d_integral": (
+        "sheet_4d", "quantity probe energy method facet_general_hi_d_integral global\n" + HI_D_4D,
+        "", "facet_general_hi_d_integral"),
+    "simplex_ball_simplex_vector_integral": (
+        "simplex_ball", "quantity probe energy method simplex_vector_integral global\n"
+        + INTEGRALS["facet_vector_integral"], "", "simplex_vector_integral"),
+    "sheet_bouzidi": ("sheet", *_method("bouzidi"), "bouzidi"),
+})
+NO_HESSIAN |= {"area_square", "wulff_energy", "spherical_area", "johndust", "facet_2form_sq_integral"}
 # Cases without a Hessian, beyond the methods in NO_HESSIAN: simplex_k_vector_integral has one
 # only in the Lagrange model.
 NO_HESSIAN_CASES = {"simplex_ball_simplex_k_vector_integral_linear"}
 # Steps for differences; 1e-6 if not given. On the circle the vertices leave the constraint a
 # little, which makes the error of the difference proportional to the step.
-STEPS = {"circle": 1e-5}
+# Surfaces on a sphere about the origin; see script.
+RADIAL = {"unit_ball", "sphere_curve"}
+STEPS = {"circle": 1e-5, "unit_ball": 1e-5, "sphere_curve": 1e-6}
 # Cases that must be refused, with the error: methods for curves in the plane on a space
 # curve, and sq_gaussian_curv_cyl, which was never written.
-REFUSED = {"curve_sqcurve2_string": 6122, "curve_sq_mean_curv_cyl": 6122,
+REFUSED = {"curve_sqcurve2_string": 6122, "curve_sq_mean_curv_cyl": 6122, "sheet_bouzidi": 6120,
            "plane_curve_sq_gaussian_curv_cyl": 6123, "plane_curve_sq_gaussian_curv_cyl_h_zero": 6123}
-# gap_energy is for vertices on the constraint, so they move along it.
-DIRECTIONS = {"circle": ("-vv.y*sin(3*vv.id+1)", "vv.x*sin(3*vv.id+1)", "0")}
+# gap_energy is for vertices on the constraint, so they move along it. On the spheres, the
+# direction is the position crossed with the usual one, so tangent to the sphere.
+_A = DIRECTION
+_TANGENT = (f"vv.y*{_A[2]}-vv.z*{_A[1]}", f"vv.z*{_A[0]}-vv.x*{_A[2]}", f"vv.x*{_A[1]}-vv.y*{_A[0]}")
+DIRECTIONS = {"circle": ("-vv.y*sin(3*vv.id+1)", "vv.x*sin(3*vv.id+1)", "0"),
+              "unit_ball": _TANGENT, "sphere_curve": _TANGENT}
 
 
-def script(setup, dim, direction, h, eps):
+def script(setup, dim, direction, h, eps, radial=False):
     """Forces at the start, the energy a little way either side along direction, and the forces
-    a little way either side along the step of hessian. Lines start with @@."""
+    a little way either side along the step of hessian. Lines start with @@. With radial, the
+    vertices are on a sphere about the origin, onto which hessian projects its step along the
+    radius; the step itself, tangent to the sphere at the start, is then recovered exactly, and the start and the step
+    are shown too."""
     free = "foreach vertex vv where not fixed do"
     numbers = " ".join(["%.17g"] * dim)
+    COORDS = coords(dim)
 
     def show(tag):
         return (f'{free} printf "@@{tag} %d {numbers}\\n",vv.id,'
@@ -299,18 +396,25 @@ def script(setup, dim, direction, h, eps):
 
     def put(value):
         return f"{free} {{ " + " ".join(f"vv.{COORDS[k]} := {value(k)};" for k in range(dim)) + " }\n"
-    return ("define vertex attribute x0 real[3]\ndefine vertex attribute sd real[3]\n" + setup
+    size = max(dim, 3)
+    return (f"define vertex attribute x0 real[{size}]\ndefine vertex attribute sd real[{size}]\n" + setup
             + f"{free} {{ " + " ".join(f"vv.x0[{k + 1}] := vv.{COORDS[k]};" for k in range(dim)) + " }\n"
             + "hessian_normal off\nm 0\ng\n" + show("F0")
             + f'{free} printf "@@D %d {numbers}\\n",vv.id,' + ",".join(direction[:dim]) + "\n"
-            + put(lambda k: f"vv.x0[{k + 1}]+{h}*{direction[k]}")
+            + put(lambda k: f"vv.x0[{k + 1}]+{h}*({direction[k]})")
             + 'recalc\nprintf "@@EP %.17g\\n",total_energy\n'
-            + put(lambda k: f"vv.x0[{k + 1}]-{h}*{direction[k]}")
+            + put(lambda k: f"vv.x0[{k + 1}]-{h}*({direction[k]})")
             + 'recalc\nprintf "@@EM %.17g\\n",total_energy\n'
             + put(lambda k: f"vv.x0[{k + 1}]") + 'recalc\nprintf "@@HESSIAN\\n"\nhessian\n'
             + 'printf "@@STEPPED\\n"\n'
-            + f"{free} {{ " + " ".join(f"vv.sd[{k + 1}] := vv.{COORDS[k]}-vv.x0[{k + 1}];"
-                                       for k in range(dim)) + " }\n"
+            + (f"{free} {{ " + "step_scale := (" + "+".join(f"vv.x0[{k + 1}]^2" for k in range(dim)) + ")/("
+               + "+".join(f"vv.{COORDS[k]}*vv.x0[{k + 1}]" for k in range(dim)) + "); "
+               if radial else f"{free} {{ ")
+            + " ".join(f"vv.sd[{k + 1}] := vv.{COORDS[k]}{'*step_scale' if radial else ''}-vv.x0[{k + 1}];"
+                       for k in range(dim)) + " }\n"
+            + (f'{free} printf "@@X %d {numbers} {numbers}\\n",vv.id,'
+               + ",".join([f"vv.x0[{k + 1}]" for k in range(dim)] + [f"vv.sd[{k + 1}]" for k in range(dim)])
+               + "\n" if radial else "")
             + put(lambda k: f"vv.x0[{k + 1}]+{eps}*vv.sd[{k + 1}]") + "g\n" + show("FP")
             + put(lambda k: f"vv.x0[{k + 1}]-{eps}*vv.sd[{k + 1}]") + "g\n" + show("FM"))
 

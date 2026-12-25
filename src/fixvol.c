@@ -687,6 +687,37 @@ void calc_leftside(void)
 
 /*************************************************************************
 *
+* function: vertex_dot()
+*
+* purpose: Dot product of two vectors of a vertex, as forces, volume
+*          gradients and their velocities are kept.  For a vertex on a
+*          boundary these are in terms of the boundary parameters, the
+*          motion of the parameters that moves the vertex as the vector
+*          does along the boundary, so the dot product of the motions they
+*          give takes the metric of the boundary, T.T with T the
+*          derivatives of the coordinates by the parameters.
+*/
+
+static REAL vertex_dot(
+  vertex_id v_id,
+  REAL *u,
+  REAL *w
+)
+{ MAT2D(basis,MAXCOORD,MAXCOORD);
+  int pcount,i,j;
+  REAL sum = 0.0;
+
+  if ( !(get_vattr(v_id) & BOUNDARY) )
+    return SDIM_dot(u,w);
+  pcount = bdry_basis(v_id,basis);
+  for ( i = 0 ; i < pcount ; i++ )
+    for ( j = 0 ; j < pcount ; j++ )
+      sum += u[i]*SDIM_dot(basis[i],basis[j])*w[j];
+  return sum;
+} // end vertex_dot()
+
+/*************************************************************************
+*
 * function: local_calc_leftside()
 *
 * purpose: Do local dot products of constraint gradients
@@ -710,7 +741,7 @@ void local_calc_leftside(void)
         bi = vgptri->fixnum;
         if ( (bi < 0) || (bi >= fixcount) ) continue;
         degfree++;
-        tmp = SDIM_dot(vgptri->velocity,vgptri->grad);
+        tmp = vertex_dot(v_id,vgptri->velocity,vgptri->grad);
          
  /*      if ( !(attr & HIT_WALL) )    */
         { if ( sparse_constraints_flag )
@@ -719,7 +750,7 @@ void local_calc_leftside(void)
             rleftside[bi][bi] += tmp;
         }
         for ( vgptrj = vgptri->chain ; vgptrj ; vgptrj = vgptrj->chain )
-        { tmp = SDIM_dot(vgptri->grad,vgptrj->velocity);
+        { tmp = vertex_dot(v_id,vgptri->grad,vgptrj->velocity);
           bj = vgptrj->fixnum;
           if ( (bj < 0) || (bj >= fixcount) ) continue;
 /*        if ( !(attr & HIT_WALL) ) */
@@ -863,7 +894,7 @@ void local_calc_rightside(void)
         { if ( (id_type(vgptri->bb_id) == BODY) && !(get_battr(vgptri->bb_id)&FIXEDVOL) ) 
              continue;
         }
-        rightside[bi] += SDIM_dot(f,vgptri->grad);
+        rightside[bi] += vertex_dot(v_id,f,vgptri->grad);
       }
     }
   }

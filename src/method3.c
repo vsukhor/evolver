@@ -1942,11 +1942,12 @@ REAL facet_general_hi_d_hess(struct qinfo *f_info)
              f_info->grad[n][k] += coeff*sign*derivs[j]*(s[1][kk]*gpd[0][n]-s[0][kk]*gpd[1][n]);
              f_info->grad[n][kk] += coeff*sign*derivs[j]*(s[0][k]*gpd[1][n]-s[1][k]*gpd[0][n]);
          }
-      
+     }
  
 #define INX(i,j) (SDIM + i*SDIM -(i*(i+1))/2 + j - i - 1)
-#define ziknk(i,k,n) (s[0][i]*gpd[1][n]-s[1][i]*gpd[0][n])
-#define zkjnk(j,k,n) (s[1][j]*gpd[0][n]-s[0][j]*gpd[1][n])
+/* derivatives of the 2-vector components, which carry the facet's sign */
+#define ziknk(i,k,n) (sign*(s[0][i]*gpd[1][n]-s[1][i]*gpd[0][n]))
+#define zkjnk(j,k,n) (sign*(s[1][j]*gpd[0][n]-s[0][j]*gpd[1][n]))
 
        /* hessian, see facet_general_hi_d.tex */
        for ( n = 0 ; n < ctrl_num ; n++ )
@@ -1980,14 +1981,13 @@ REAL facet_general_hi_d_hess(struct qinfo *f_info)
                  sum += sum2*ziknk(i,k,n);
                }
                if ( k < K ) 
-                 sum += derivs[INX(k,K)]*(gpd[1][N]*gpd[0][n] - gpd[1][n]*gpd[0][N]);
+                 sum += sign*derivs[INX(k,K)]*(gpd[1][N]*gpd[0][n] - gpd[1][n]*gpd[0][N]);
                if ( K < k )
-                 sum += derivs[INX(K,k)]*(gpd[1][n]*gpd[0][N] - gpd[1][N]*gpd[0][n]);
+                 sum += sign*derivs[INX(K,k)]*(gpd[1][n]*gpd[0][N] - gpd[1][N]*gpd[0][n]);
 
                f_info->hess[n][N][k][K] += coeff*sum;
                               
          }
-     }
   }
   return value; 
 } // end facet_general_hi_d_hess()

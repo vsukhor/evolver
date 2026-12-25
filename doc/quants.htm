@@ -1257,21 +1257,21 @@ Named method. Description: Integral of a scalar function of position and
 normal vector over a 2D facet in any ambient dimension space.
 Uses Gaussian cubature of order integral_order_2D.  The 2D facet is represented
 by a 2-vector.  The components of the 2-vector are named as xn, where the number
-n ranges from  N+1 to N+N*(N+1)/2, continuing the coordinate indices. That is,
+n ranges from  N+1 to N+N*(N-1)/2, continuing the coordinate indices. That is,
 in 4D the position coordinates are x1,x2,x3,x4 and the 2-vector components are
 x5 = x1 &and; x2, x6 = x1 &and; x3, x7 = x1 &and; x4, x8 = x2 &and; x3,
 x9 = x2 &and; x4, and x10 = x3 &and; x4. For proper behavior,
 the integrand should be homogeneous of degree 1 in the 2-form components.
 <br>Element: facet.
 <br>Parameters: scalar_integrand.
-<br>Models: linear, quadratic, Lagrange.
+<br>Models: linear, quadratic.
 <br>Ambient dimension: any. 
 <br>Hessian: yes.
 Example: The facet area could be calculated with this quantity:
 <pre>
    space_dimension 4
    quantity surfacearea energy method facet_general_hi_d_integral
-   scalar_integrand: sqrt(x5^2 + x6^2 + x7^2 + x8^2 + x9^2 + x10^2) )
+   scalar_integrand: sqrt(x5^2 + x6^2 + x7^2 + x8^2 + x9^2 + x10^2)
 </pre>
 
 <hr> <a   id="facet_torus_volume"></a><h3>facet_torus_volume</h3>
