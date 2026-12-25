@@ -103,7 +103,9 @@ from what you think may be natural. Integrals are not evaluated over edges
 that are FIXED. See tankex.fe for an example. 
 In the <a href="model.htm#string-model">string model</a>,
 the content integrand is a single component evaluated on vertices
-on the constraint.</li>
+on the constraint.
+The energy and content integrands of one constraint or boundary must have
+the same number of components; a datafile where they differ is refused.</li>
 
 <li>
 There is a constraint attribute <code>content_rank</code> such that if a vertex (string model) or

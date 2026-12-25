@@ -160,6 +160,10 @@ patterns for check names and, if the check only fails sometimes, `"intermittent"
   back in their places. `check_*`: `check` must report a body with a facet the wrong way, a
   facet's body set or unset by a command, facets on the same vertices, edges on the same ends
   and loop edges, and nothing on a consistent surface.
+- **Integrand components** (`component_counts_` cases). A constraint or boundary whose energy
+  and content integrands have different numbers of components must be refused when read, in
+  either order, in the string and soapfilm models; matching counts must give the expected
+  energy, with the single-component energy summed over the vertices on the constraint.
 - **Storage order, detorus and export files.** `storage_order_*` reverses the order of every
   kind of element with `reorder_storage` and `renumber_all`: the surface must stay the same and
   evolve the same, and every vertex must keep its edges and facets. `detorus_*` and `export_*`

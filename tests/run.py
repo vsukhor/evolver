@@ -5198,6 +5198,66 @@ def check_reports_case(exe, name):
     return r
 
 
+def _string_on_wall(integrands, boundary=False):
+    """A triangle body in the plane with one edge on the line y = 0, as a constraint or as a
+    parametric boundary, carrying the given energy and content integrands."""
+    if boundary:
+        return ("string\nspace_dimension 2\nboundary 1 parameters 1\nx1: p1\nx2: 0\n" + integrands
+                + "vertices\n1 0 boundary 1 fixed\n2 1 boundary 1 fixed\n3 0.5 0.6\n"
+                "edges\n1 1 2 boundary 1\n2 2 3\n3 3 1\nfaces\n1 1 2 3\nbodies\n1 1 volume 0.3\n")
+    return ("string\nspace_dimension 2\nconstraint 1\nformula: y = 0\n" + integrands
+            + "vertices\n1 0 0 constraint 1\n2 1 0 constraint 1\n3 0.5 0.6\n"
+            "edges\n1 1 2 constraint 1\n2 2 3\n3 3 1\nfaces\n1 1 2 3\nbodies\n1 1 volume 0.3\n")
+
+
+_PERIMETER = 1 + 2 * math.sqrt(0.61)
+# name: (datafile, the error expected, or the total energy expected). A constraint's or a
+# boundary's energy and content share one number of components: 1, a value at each vertex in
+# the string model, or the space dimension, a vector integrated along edges. On the constraint
+# both integrals vanish but e1: 1+x, which adds 1 and 2 at the two vertices.
+COMPONENT_COUNTS = {
+    "energy_2_content_1": (_string_on_wall("energy:\ne1: -y\ne2: x\ncontent:\nc1: y\n"), "ERROR 1695"),
+    "content_1_energy_2": (_string_on_wall("content:\nc1: y\nenergy:\ne1: -y\ne2: x\n"), "ERROR 1695"),
+    "energy_1_content_2": (_string_on_wall("energy:\ne1: -y\ncontent:\nc1: y\nc2: x\n"), "ERROR 1695"),
+    "content_2_energy_1": (_string_on_wall("content:\nc1: y\nc2: x\nenergy:\ne1: -y\n"), "ERROR 1695"),
+    "energy_1_content_1": (_string_on_wall("energy:\ne1: 1+x\ncontent:\nc1: x\n"), _PERIMETER + 3),
+    "content_1_energy_1": (_string_on_wall("content:\nc1: x\nenergy:\ne1: 1+x\n"), _PERIMETER + 3),
+    "energy_2_content_2": (_string_on_wall("energy:\ne1: -y\ne2: x\ncontent:\nc1: y\nc2: x\n"), _PERIMETER),
+    "boundary_energy_2_content_1": (_string_on_wall("energy:\ne1: -y\ne2: x\ncontent:\nc1: y\n", True),
+                                    "ERROR 1381"),
+    "boundary_content_1_energy_2": (_string_on_wall("content:\nc1: y\nenergy:\ne1: -y\ne2: x\n", True),
+                                    "ERROR 1381"),
+    "boundary_energy_1_content_1": (_string_on_wall("energy:\ne1: 1+x\ncontent:\nc1: x\n", True), _PERIMETER + 3),
+    "soapfilm_content_3_energy_1": ("constraint 1\nformula: z = 0\ncontent:\nc1: 0\nc2: 0\nc3: x*y\n"
+                                    "energy:\ne1: x\n" + _TETRAHEDRON, "ERROR 1695"),
+}
+
+
+def component_counts_case(exe, name):
+    """A constraint or boundary whose energy and content integrands have different numbers of
+    components must be refused when read, in either order: they share one count, and the old
+    reader only warned, or with content first said nothing, then evaluated components that were
+    never given (an internal error) or dropped ones that were. Matching counts must load and give
+    the energy expected."""
+    model, expected = COMPONENT_COUNTS[name]
+    r = written_model(exe, model, 'printf "@@ST energy %.15g\\n", total_energy\ng 2\n'
+                      'printf "@@ST after %d\\n", 6*7\n', timeout=20)
+    yield "survives", r.ended, r.why()
+    bad = re.search(r"[Ii]nternal error.*", r.out)
+    yield "no internal error", not bad, bad.group(0) if bad else ""
+    if isinstance(expected, str):
+        found = re.search(rf"{expected}.*", r.out)
+        yield "refused", bool(found), (re.findall(r"(?:ERROR|WARNING) \d+.*", r.out) or ["no message"])[0]
+        yield "not loaded", r.state("energy") is None, f"{r.state('energy')}"
+    else:
+        got = r.state("energy")
+        yield "energy", got is not None and abs(got[0] - expected) < 1e-12, f"{got}, expected {expected}"
+        error = re.search(r"ERROR \d+.*", r.out)
+        yield "no error", not error, error.group(0) if error else ""
+        yield "takes commands after", r.state("after") == [42.0], ""
+    return r
+
+
 def dump_reload_case(exe, name):
     """The surface must be the same after dumping and reloading, to 1e-12, and after g 5 on
     both, to 1e-8; and dumping the reloaded surface must give the same file."""
@@ -6492,6 +6552,8 @@ def recovery_cases():
     for model in ("string", "soapfilm"):
         yield (f"recovery/laplacian_mean_curvature_{model}",
                lambda exe, m=model: laplacian_mean_curvature_case(exe, m))
+    for name in COMPONENT_COUNTS:
+        yield f"recovery/component_counts_{name}", lambda exe, n=name: component_counts_case(exe, n)
     for name in CHECK_REPORTS:
         yield f"recovery/check_{name}", lambda exe, n=name: check_reports_case(exe, n)
     for name in MOTIONS:

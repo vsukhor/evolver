@@ -536,6 +536,13 @@ read_coord_funcs:
              bdry->name);
         kb_error(5932,errmsg,DATAFILE_ERROR);
       }
+      /* energy and content share the number of components */
+      if ( (bdry->attr & CON_CONTENT) && (bdry->compcount != i) )
+      { sprintf(errmsg,
+ "Boundary %s has %d content components but %d energy components; they must be the same.\n",
+           bdry->name,bdry->compcount,i);
+        kb_error(1381,errmsg,DATAFILE_ERROR);
+      }
 
       bdry->compcount = i;
       bdry->attr |= CON_ENERGY;
@@ -564,9 +571,11 @@ read_coord_funcs:
       /* check consistency of number of components */
       if ( bdry->compcount )
       { if ( bdry->compcount != i )
-          kb_error(1381,
-             "Inconsistent number of components in content integrand.\n",
-                   WARNING);
+        { sprintf(errmsg,
+ "Boundary %s has %d energy components but %d content components; they must be the same.\n",
+             bdry->name,bdry->compcount,i);
+          kb_error(1381,errmsg,DATAFILE_ERROR);
+        }
       }
       else
       { if ( (i != 1) && (i != SDIM) )
@@ -828,6 +837,13 @@ int read_constraint(void)
              con->name);
         kb_error(3228,errmsg,DATAFILE_ERROR);
       }
+      /* energy and content share the number of components */
+      if ( (con->attr & CON_CONTENT) && (con->compcount != i) )
+      { sprintf(errmsg,
+ "Constraint %s has %d content components but %d energy components; they must be the same.\n",
+           con->name,con->compcount,i);
+        kb_error(1695,errmsg,DATAFILE_ERROR);
+      }
       con->compcount = i;
       con->attr |= CON_ENERGY;
       break;
@@ -855,9 +871,11 @@ int read_constraint(void)
       /* check consistency of number of components */
       if ( con->compcount )
       { if ( con->compcount != i )
-          kb_error(1695,
-            "Inconsistent number of components in content integrand.\n",
-               WARNING);
+        { sprintf(errmsg,
+ "Constraint %s has %d energy components but %d content components; they must be the same.\n",
+             con->name,con->compcount,i);
+          kb_error(1695,errmsg,DATAFILE_ERROR);
+        }
       }
       else
       { if ( (i != 1) && (i != SDIM) )

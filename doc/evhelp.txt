@@ -8821,7 +8821,9 @@ A level set constraint may have several roles:
    opposite sign to the integrand from what you think may be natural.
    Integrals are not evaluated over edges that are FIXED. See tankex.fe for an
    example. In the string model, the content integrand is a single component
-   evaluated on vertices on the constraint.
+   evaluated on vertices on the constraint. The energy and content integrands
+   of one constraint or boundary must have the same number of components; a
+   datafile where they differ is refused.
 
  > A constraint may be declared CONVEX, in which case edges in the
    constraint have an energy associated with them that is proportional to the
