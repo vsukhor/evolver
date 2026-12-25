@@ -291,6 +291,9 @@ faults are known.
 | The forces of a constraint energy integral on a simplex edge used a wrong k-vector for a second point, or a second constraint on the same edge | `b7f019d` |
 | In a simplex surface of dimension 3 or more, `convert_to_quantities` and `hessian` turned a constraint energy on edges into a method for one-dimensional edges, doubling the energy; `hessian` blew it up. They now refuse (ERROR 6132) | `b7f019d` |
 | In method integrands, `hit_constraint` in the forces and Hessian tested the wrong constraint and left a stray value that changed the terms before it, so `va[3]+0.3*(hit_constraint 1)` gave forces that did not match the energy | `f0e6948` |
+| With gas diffusion in the string model, edges on the outside lost gas at the full body pressure, ignoring the ambient pressure of the ideal gas model, so cells at ambient pressure still leaked | `4d4f4cf` |
+| With gas diffusion in the string model, an edge whose first cell had no body was skipped, even with a body on its other side | `4d4f4cf` |
+| A `facet_diffusion` or `edge_diffusion` attribute that was not real was read as a real; it is now refused (ERROR 6134) | `4d4f4cf` |
 
 If you used `squared_gradient on`, or `G` in `hessian_menu`, on a surface with a fixed
 volume or quantity, repeat those runs. The same goes for `approximate_curvature` with
