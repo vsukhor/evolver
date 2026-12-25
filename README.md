@@ -25,8 +25,11 @@ It was written by Kenneth A. Brakke of Susquehanna University.
 
 ## What is different here
 
-This copy started from version 2.70a above, dated August 27, 2013, which is the first commit of this
-repository; the code here attempts to correct some of the bugs found in the original version.
+This copy started from version 2.70a above, dated August 27, 2013. The first commit of this
+repository holds the files of that archive unchanged, except for four it left out: `src/Makefile`,
+`src/command.yac` and `src/datafile.lex` were added unchanged in later commits, and the man page
+`evolver.1` is not included. The code here attempts to correct some of the bugs found in the
+original version.
 The datafile format and the commands are the same. The changes are corrections, not new
 features. [KNOWN_ISSUES.md](KNOWN_ISSUES.md) lists every one with its commit, and the
 limitations that remain.
