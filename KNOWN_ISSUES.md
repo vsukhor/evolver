@@ -100,6 +100,11 @@ faults are known.
   assigned by a command, and an element attribute (`vertex_type` … `element_id`) cannot be set
   by a command or, usefully, in a datafile, where the elements it names are read later. `sum`
   over a string attribute stops with "Internal error: Stack misalignment".
+- **The simplex model's own Hessian code is never used.** `hessian` and the other Hessian
+  commands first convert a simplex surface to named quantities (or, with `-a-`, refuse it with
+  ERROR 1597), so `simplex_hessian` and the functions it calls cannot be reached.
+- **Edges in the simplex model carry only constraint and quantity integrals.** A density on
+  a simplex edge is ignored; it gives WARNING 6131 when read.
 
 ## Fixed
 
@@ -278,6 +283,9 @@ faults are known.
 | In the simplex model `l` divided an edge shared by several facets once for each, leaving overlapping facets and the wrong area (11.64 for 9.81 on a ball) | `944444a` |
 | In the simplex model in two dimensions, `u` gave one of the two new triangles the wrong orientation | `944444a` |
 | A constraint or boundary whose energy and content integrands had different numbers of components was accepted: with content second only a warning, with energy second nothing. Components that were never given were then evaluated ("Internal error: eval_all expression node null") or ones that were given silently dropped. Such a datafile is now refused (ERROR 1695 or 1381) | `ab0e164` |
+| A constraint energy integral on the edges of a simplex surface was evaluated at each edge's midpoint only, while `convert_to_quantities`, which `hessian` runs, uses Gauss points: the energy jumped on conversion and the Hessian was of a different energy than the forces. In dimension 2 the same Gauss points are now used | `b7f019d` |
+| The forces of a constraint energy integral on a simplex edge used a wrong k-vector for a second point, or a second constraint on the same edge | `b7f019d` |
+| In a simplex surface of dimension 3 or more, `convert_to_quantities` and `hessian` turned a constraint energy on edges into a method for one-dimensional edges, doubling the energy; `hessian` blew it up. They now refuse (ERROR 6132) | `b7f019d` |
 
 If you used `squared_gradient on`, or `G` in `hessian_menu`, on a surface with a fixed
 volume or quantity, repeat those runs. The same goes for `approximate_curvature` with
