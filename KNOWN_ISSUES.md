@@ -110,6 +110,7 @@ faults are known.
 | An error during `g` or `hessian` left the vertices moved, and `total_energy` zero or out of date. A later `hessian` could crash. The old surface is now restored | `c672988` |
 | The same for `j` | `2fbae4d` |
 | `P 1` and `P 2` asked "Do normal interpolation?" again and again, without end, when the input ended there; they now give up the file. A file given up kept its name for the next one, and an empty name wrote a file called `.quad` | `7cfce3f` |
+| `wrap_vertex` on a vertex without edges looped for ever | `b616727` |
 
 ### Wrong results
 
@@ -263,6 +264,10 @@ faults are known.
 | A dump of a surface with extra attributes of the string, element (`vertex_type` … `element_id`), boundary, constraint, quantity, method instance or procedure types could not be loaded: unset values were written as `""`, `none`, a name or nothing, and set boundaries and constraints as a bare number. Unset values are now left out, and set ones written `boundary 1`, `constraint 1` | `caaa86f` |
 | A datafile could not give a value to an attribute of a non-numeric type (it read the attribute's name as the value), nor to a `uint` or `long_int` attribute, nor declare a `string` attribute | `caaa86f` |
 | `list facetedge` wrote the values of extra attributes without their names | `caaa86f` |
+| `wrap_compose` and `wrap_inverse` gave wrong results for negative elements, as in `rotate`, `flip_rotate`, `xyz` and `screw_symmetry`: the arguments went through `unsigned int` | `b616727` |
+| In `cubocta` and `cubelat`, about a third of the products were wrong, so a facet whose edge wraps do not commute had the wrong area and other energies, and `wrap_vertex` moved edges wrongly | `b616727` |
+| In `quarter_turn`, products dropped multiples of four quarter turns from the z power, and forces and Hessians were wrong wherever an element turns, the force pullback writing into its input | `b616727` |
+| After a new `rotation_order` or `generator_power`, `wrap_vertex` and `wrap_compose` used the old one until the next `recalc` | `b616727` |
 
 If you used `squared_gradient on`, or `G` in `hessian_menu`, on a surface with a fixed
 volume or quantity, repeat those runs. The same goes for `approximate_curvature` with
@@ -309,6 +314,7 @@ All fixed in `318cb46`, except the last.
 | `print` or `dump` of a procedure holding a not-yet-run `procedure` or `function` definition with arguments | `5fc6809` |
 | `P 4` (triangle file) on a string model | `7cfce3f` |
 | `dump`, `list` and `print` crashed on a vertex, edge, facet or body attribute of type `boundary_type`, `constraint_type`, `quantity_type` or `method_instance_type` that was never set, on a surface without boundaries, constraints and so on. It now prints as `none` | `caaa86f` |
+| A datafile with `symmetry_group "flip_rotate"` and an odd `rotation_order` crashed while loading. It is now refused with ERROR 1618 | `b616727` |
 
 ### Memory errors
 
@@ -358,6 +364,7 @@ All fixed in `318cb46`, except the last.
 | For `simplex_k_vector_integral`, the manual said that there is a Hessian. There is one only in the Lagrange model; otherwise `hessian` stops with ERROR 1554 | `f34d197` |
 | For `facet_general_hi_d_integral`, the manual listed the Lagrange model, which is refused with ERROR 3679, gave the last 2-vector component as x(N+N(N+1)/2) instead of x(N+N(N-1)/2), and had a stray parenthesis in its example | `b7775ef` |
 | The manual said boundaries have content integrals like constraints, but did not say that they count with the opposite sign | `b7775ef` |
+| The manual gave `screw_height` a default of 1; the code uses 4. It did not say which way `rotate` and `flip_rotate` turn (clockwise seen from +z) or `screw_angle` (counterclockwise) | `b616727` |
 
 ### Building
 
