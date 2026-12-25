@@ -13259,6 +13259,8 @@ This is the cyclic symmetry group of rotations in the x-y plane, where the
 order of the group is given by the internal variable rotation_order (default
 value 4). There is also an internal variable generator_power (default 1)
 such that the angle of rotation is 2*pi*generator_power/rotation_order.
+The generator turns clockwise seen from positive z: it takes (1,0) toward
+(0,-1).
 
 Note:
 Since this group has fixed points, some special precautions are necessary.
@@ -13410,8 +13412,9 @@ See "screw_symmetry".
 <----------------------------- screw_symmetry ----------------------------->
 
 This is the symmetry group of screw motions along the z axis. The global
-parameter screw_height is the translation distance (default 1), and the
-global parameter screw_angle is the rotation angle in degrees (default 0).
+parameter screw_height is the translation distance (default 4), and the
+global parameter screw_angle is the rotation angle in degrees (default 0),
+counterclockwise seen from positive z.
 Datafile declaration:
 
   parameter screw_height = 4.0

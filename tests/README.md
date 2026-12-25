@@ -117,6 +117,19 @@ patterns for check names and, if the check only fails sometimes, `"intermittent"
   must give the same file, but for the header and comments. `unset_attribute` prints and lists
   attributes naming boundaries, constraints, quantities and method instances that were never
   set, on a surface with none.
+- **Built-in symmetry groups** (`symmetry_` cases, and `sym_` surfaces in the method cases).
+  For `rotate` (also with `generator_power`), `flip_rotate`, `cubocta`, `xyz`, `cubelat`,
+  `central_symmetry`, `screw_symmetry` and `quarter_turn`, `wrap_vertex` must move a point as
+  the group's model in `methods.py` (`SYMMETRY`) does, and `wrap_compose(a,b)` must act as `a`
+  after `b`, and `wrap_inverse(a)` undo `a`, for every pair of a list of elements. The
+  `symmetric_sheet` is the curved sheet with each vertex in a frame of its own: vertex v at
+  h_v^-1 of its place, and edge u -> v wrapped by h_u^-1 h_v. Each facet is then a copy of the
+  plain sheet's, moved by an element of the group, so the area and the edge lengths must be
+  those of the plain sheet, in the linear and quadratic models, and stay so, passing `check`,
+  after `wrap_vertex` puts every vertex in another frame. The method cases on these sheets
+  check that forces and Hessians come through the groups' pullbacks right. `symmetry_limits`
+  covers `wrap_vertex` on a vertex without edges, a new `rotation_order`, `flip_rotate` of odd
+  order, and `quarter_turn` without its period.
 - **Storage order, detorus and export files.** `storage_order_*` reverses the order of every
   kind of element with `reorder_storage` and `renumber_all`: the surface must stay the same and
   evolve the same, and every vertex must keep its edges and facets. `detorus_*` and `export_*`

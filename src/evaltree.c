@@ -2017,13 +2017,14 @@ REAL eval (
 
       case WRAP_COMPOSE_NODE:
           stacktop--;
+          /* elements may be negative, so not converted through unsigned */
           if ( sym_compose )
-          *stacktop = (REAL)(*sym_compose)((unsigned int)stacktop[0],(unsigned int)stacktop[1]);
+          *stacktop = (REAL)(*sym_compose)((WRAPTYPE)stacktop[0],(WRAPTYPE)stacktop[1]);
           break;
 
       case WRAP_INVERSE_NODE:
-          if ( sym_compose )
-          *stacktop = (REAL)(*sym_inverse)((unsigned int)stacktop[0]);
+          if ( sym_inverse )
+          *stacktop = (REAL)(*sym_inverse)((WRAPTYPE)stacktop[0]);
            break;
 
       case ATAN2_NODE:

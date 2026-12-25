@@ -65,7 +65,7 @@ int genpower_var = -1;  /* reset at start of surface */
  void rot_form_pullback( REAL *,REAL *,REAL *,WRAPTYPE);
  void frot_form_pullback( REAL *,REAL *,REAL *,WRAPTYPE);
  void pgcube_form_pullback( REAL *,REAL *,REAL *,WRAPTYPE);
- WRAPTYPE pgcube_compose(WRAPTYPE,WRAPTYPE); /* note reverse order */
+ WRAPTYPE pgcube_compose(WRAPTYPE,WRAPTYPE);
  WRAPTYPE pg_tr_compose(WRAPTYPE,WRAPTYPE);
  WRAPTYPE cubel_compose(WRAPTYPE,WRAPTYPE); 
  void cubel_form_pullback( REAL *,REAL *,REAL *,WRAPTYPE);
@@ -115,8 +115,10 @@ int genpower_var = -1;  /* reset at start of surface */
  /* this is called so often if shouldn't do any work unless never used before */
  void rot_new_order(void)
  {
-   if (rotorder_var<0)
-   new_rot_order();
+   if ( (rotorder_var<0) || (genpower_var<0)
+       || ((int)globals(rotorder_var)->value.real != rotorder)
+       || ((int)globals(genpower_var)->value.real != genpower) )
+     new_rot_order();  /* first use, or the order or power has been changed */
  } // end rot_new_order()
 
  /*******************************************************************
@@ -245,7 +247,7 @@ int genpower_var = -1;  /* reset at start of surface */
 
    rot_new_order();  /* check that we're using the right order */
    if (rotorder&1)
-     kb_error(1618,"Can't use flip_rotations with odd order\n",COMMAND_ERROR);
+     kb_error(1618,"Can't use flip_rotations with odd order\n",RECOVERABLE);
 
    if ( 0 == (wrap = stdwrap(wrap))) return;  /* adjust to have small abs value */
 
@@ -306,7 +308,6 @@ int genpower_var = -1;  /* reset at start of surface */
 
  /* prototypes */
  void pgcube_wrap(REAL *,REAL *,WRAPTYPE);
- int pgcube_compperm(int,int);  /* compose two elts of S3 */
  WRAPTYPE pgcube_inverse(WRAPTYPE);
  int pgcube_permutesigns(int, int);
 
@@ -363,30 +364,12 @@ int genpower_var = -1;  /* reset at start of surface */
 
  /********************************************************************
  *
- *  function: pgcube_compperm()
- *
- *  purpose:  compose two elts of S3
- *
- */
-
- int pgcube_compperm(  
-   int perm1,
-   int perm2
- )
- {
-   int flip1,flip2,rot;
-   flip1=perm1&4; flip2=perm2&4;
-   rot = (perm2&3) + (flip2?-1:1)*(perm1&3);
-   rot = (rot<0)? rot+3 : ( (rot>2)? rot-3:rot );
-   return (flip1^flip2) + rot;
- } // end pgcube_compperm()
-
- /********************************************************************
- *
  *  function: pgcube_compose()
  *
- *  purpose:  do composition of two group elements
- *
+ *  purpose:  do composition of two group elements: wrap1 after wrap2,
+ *            as everywhere else in Evolver.  Found from where the two
+ *            take the point (1,2,4): the signs there give the sign
+ *            changes, and the sizes the permutation.
  */
 
  WRAPTYPE pgcube_compose( 
@@ -394,14 +377,25 @@ int genpower_var = -1;  /* reset at start of surface */
    WRAPTYPE wrap2  /* the elements to compose */
  )
  {
-   int sgns1,sgns2,perm1,perm2,comp,inv,xxx,yyy;
-   sgns1 = pgcube_sgns(wrap1); perm1 = pgcube_perm(wrap1);
-   sgns2 = pgcube_sgns(wrap2); perm2 = pgcube_perm(wrap2);
-   comp = pgcube_compperm(perm1,perm2); 
-   inv = pgcube_invperm(perm1);
-   xxx =  pgcube_permutesigns(sgns2,inv);
-   yyy = pgcube_wr(sgns1 ^ xxx,comp);
-   return yyy;
+   static int perms[6] = { 0, 1, 2, 4, 5, 6 };
+   REAL v[MAXCOORD], y[MAXCOORD], z[MAXCOORD], w[MAXCOORD];
+   int i,j,k,sgns = 0;
+
+   for ( i = 0 ; i < MAXCOORD ; i++ ) v[i] = 0.0;
+   v[0] = 1.0; v[1] = 2.0; v[2] = 4.0;
+   pgcube_wrap(v,y,wrap2);
+   pgcube_wrap(y,z,wrap1);
+   for ( i = 0 ; i < 3 ; i++ )
+   { for ( j = 0 ; j < 3 ; j++ )
+       if ( (fabs(z[i]) == v[j]) && (z[i] < 0.0) ) sgns |= 1 << j;
+     z[i] = fabs(z[i]);
+   }
+   for ( k = 0 ; k < 6 ; k++ )
+   { pgcube_wrap(v,w,pgcube_wr(0,perms[k]));
+     if ( (w[0] == z[0]) && (w[1] == z[1]) && (w[2] == z[2]) )
+       return pgcube_wr(sgns,perms[k]);
+   }
+   return 0; /* not reached */
  } // end pgcube_compose()
 
  /********************************************************************
@@ -755,6 +749,7 @@ WRAPTYPE quarter_turn_compose(WRAPTYPE wrap1, WRAPTYPE wrap2)
 { 
   int xwrap1,ywrap1,zwrap1;
   int xwrap2,ywrap2,zwrap2;
+  int turn;
    if ( quarter_turn_var < 0 )
    { quarter_turn_var = lookup_global(QUARTERTURNNAME);
      if ( quarter_turn_var < 0)
@@ -776,17 +771,17 @@ WRAPTYPE quarter_turn_compose(WRAPTYPE wrap1, WRAPTYPE wrap2)
    zwrap2 = (wrap2 >> 2*TWRAPBITS) & WRAPMASK;
    if ( zwrap2 & 0x10 ) zwrap2 -= 0x20;
 
-   zwrap2 = (zwrap2 + 20) % 4;
-   if ( zwrap2 == 1 )
+   turn = (zwrap2 + 20) % 4;  /* quarter turns; zwrap2 itself is kept for the sum */
+   if ( turn == 1 )
    { int temp = xwrap1;
      xwrap1 = ywrap1;
      ywrap1 = -temp;
    } 
-   else if ( zwrap2 == 2 )
+   else if ( turn == 2 )
    { xwrap1 = -xwrap1;
      ywrap1 = -ywrap1;
    }
-   else if ( zwrap2 == 3 )
+   else if ( turn == 3 )
    { int temp = xwrap1;
      xwrap1 = -ywrap1;
      ywrap1 = temp;
@@ -839,24 +834,24 @@ WRAPTYPE quarter_turn_inverse(WRAPTYPE wrap)
  { (void)x;
   int zwrap;
    zwrap = (wrap >> 2*TWRAPBITS) & WRAPMASK;
-   yform[2] = xform[2];
+   /* xform is the result: the transpose of the quarter turns applied to yform */
+   xform[2] = yform[2];
    switch ( (zwrap + 20) % 4 )
    { case 0:
-        yform[0] = xform[0];
-        yform[1] = xform[1];
+        xform[0] = yform[0];
+        xform[1] = yform[1];
         break;
      case 1:
-        yform[0] = xform[1];
-        yform[1] = -xform[0];
+        xform[0] = yform[1];
+        xform[1] = -yform[0];
         break;
      case 2:
-        yform[0] = -xform[0];
-        yform[1] = -xform[1];
+        xform[0] = -yform[0];
+        xform[1] = -yform[1];
         break;
      case 3:
-        yform[0] = -xform[1];
-        yform[1] = xform[0];
-        break;
+        xform[0] = -yform[1];
+        xform[1] = yform[0];
         break;
    }
  } // end quarter_turn_form_pullback()

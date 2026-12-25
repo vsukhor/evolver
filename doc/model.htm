@@ -628,6 +628,7 @@ of the group is given by the internal variable
 <a href="syntax.htm#rotation_order">rotation_order</a> (default 
 value 4). There is also an internal variable generator_power (default 1)
 such that the angle of rotation is 2*pi*generator_power/rotation_order.
+The generator turns clockwise seen from positive z: it takes (1,0) toward (0,-1).
 <b>Note:</b> Since this group has fixed points, some special precautions
 are necessary.  Vertices on the rotation axis must be labelled with
 the attribute <a href="elements.htm#axial_point">axial_point</a> in the datafile.
@@ -743,8 +744,9 @@ X maps to -X.
 <hr> <a   id="screw_symmetry"></a><h3><code>SCREW_SYMMETRY</code> symmetry group </h3>
 This is the 
 <a href="#symmetry-groups">symmetry group</a> of screw motions along the z axis.
-The global parameter <code>screw_height</code> is the translation distance (default 1), and
-the global parameter <code>screw_angle</code> is the rotation angle in degrees (default 0).
+The global parameter <code>screw_height</code> is the translation distance (default 4), and
+the global parameter <code>screw_angle</code> is the rotation angle in degrees (default 0),
+counterclockwise seen from positive z.
 <p><b>Datafile declaration:</b> <pre>
   parameter screw_height = 4.0
   parameter screw_angle  = 180.0

@@ -4630,6 +4630,117 @@ def dump_text(path):
             if "Dump of structure" not in line and "datafilename" not in line]
 
 
+def _torus_code(a=0, b=0, c=0):
+    return quantity_methods._torus_code(a, b, c)
+
+
+# Elements of each built-in symmetry group whose actions, products and inverses are checked
+SYMMETRY_ELEMENTS = {
+    "rotate": list(range(-7, 8)), "rotate_power": list(range(-6, 7)),
+    "flip_rotate": list(range(-7, 8)), "cubocta": list(range(64)),
+    "xyz": list(range(-4, 5)) + list(range(8, 64, 7)),
+    "cubelat": [pg + (_torus_code(*t) << 6) for pg in (0, 1, 6, 9, 21, 35, 46, 63)
+                for t in ((0, 0, 0), (1, 0, 0), (0, -1, 2), (-2, 1, -1))],
+    "central_symmetry": [0, 1], "screw_symmetry": list(range(-4, 5)),
+    "quarter_turn": [_torus_code(a, b, c) for a in (-1, 0, 2) for b in (0, 1, -2)
+                     for c in (-2, -1, 0, 1, 3)],
+}
+
+
+def symmetry_case(exe, group):
+    """A built-in symmetry group: what its elements do to a point, against the manual's
+    description, and that wrap_compose and wrap_inverse agree with doing elements one after the
+    other. Then the sheet with each vertex in a frame of its own (see symmetric_sheet in
+    methods.py) must have the plain sheet's energy, in the linear and quadratic models, and
+    keep it, and pass check, when every vertex is moved to another frame by wrap_vertex."""
+    declare, act, _, starts = quantity_methods.SYMMETRY[group]
+    elements = SYMMETRY_ELEMENTS[group]
+    x = (0.31, 0.52, 0.73)
+    text = (declare + f'symmetry_group "{group.replace("_power", "")}"\nvertices\n'
+            f"1 {x[0]} {x[1]} {x[2]}\n2 0.17 -0.29 0.44\nedges\n1 1 2\n")
+    n = len(elements)
+    put = f"vertex[1].x := {x[0]}; vertex[1].y := {x[1]}; vertex[1].z := {x[2]}"
+    script = "\n".join([f"define ee integer[{n}]"] + [f"ee[{k + 1}] := {w}" for k, w in enumerate(elements)]) + f"""
+for ( ia := 1 ; ia <= {n} ; ia += 1 ) {{ {put}; wrap_vertex(1, ee[ia]);
+  printf "@@W %d %.17g %.17g %.17g\\n", ee[ia], vertex[1].x, vertex[1].y, vertex[1].z }}
+dc := 0; di := 0;
+for ( ia := 1 ; ia <= {n} ; ia += 1 ) {{ for ( ja := 1 ; ja <= {n} ; ja += 1 ) {{
+  {put}; wrap_vertex(1, ee[ja]); wrap_vertex(1, ee[ia]);
+  ax := vertex[1].x; ay := vertex[1].y; az := vertex[1].z;
+  {put}; wrap_vertex(1, wrap_compose(ee[ia], ee[ja]));
+  dd := abs(ax-vertex[1].x)+abs(ay-vertex[1].y)+abs(az-vertex[1].z);
+  if dd > dc then {{ dc := dd; if dd > 1e-9 then printf "@@C %d %d\\n", ee[ia], ee[ja] }} }};
+  {put}; wrap_vertex(1, ee[ia]); wrap_vertex(1, wrap_inverse(ee[ia]));
+  dd := abs(vertex[1].x-{x[0]})+abs(vertex[1].y-{x[1]})+abs(vertex[1].z-{x[2]});
+  if dd > di then {{ di := dd; if dd > 1e-9 then printf "@@I %d\\n", ee[ia] }} }}
+printf "@@ST dev %.17g %.17g\\n", dc, di
+"""
+    r = written_model(exe, text, script)
+    yield "survives the algebra", r.ended, r.why()
+    got = {int(m.group(1)): [float(v) for v in m.group(2).split()]
+           for m in re.finditer(r"@@W (\S+) (.*)", r.out)}
+    wrong = [w for w in elements if w not in got or max(abs(a - b) for a, b in zip(got[w], act(w, x))) > 1e-12]
+    yield "actions", len(got) == len(set(elements)) and not wrong, f"wrong for {wrong[:6]}"
+    dev = r.state("dev") or [math.nan, math.nan]
+    yield ("products", dev[0] <= 1e-12,
+           f"off by {dev[0]:.3g} for {re.findall(r'@@C (.*)', r.out)[:4]}")
+    yield ("inverses", dev[1] <= 1e-12, f"off by {dev[1]:.3g} for {re.findall(r'@@I (.*)', r.out)[:4]}")
+
+    plain = quantity_methods.sheet("quantity len energy method edge_length global\n")
+    moved = quantity_methods.symmetric_sheet(group)("quantity len energy method edge_length global\n")
+    for model in ("linear", "quadratic"):
+        to = "quadratic\n" if model == "quadratic" else ""
+        show = 'recalc\nprintf "@@ST e %.17g %.17g\\n", total_energy, len.value\n'
+        p = written_model(exe, plain, to + show)
+        s = written_model(exe, moved, to + show + f"define hh integer[{len(starts)}]\n" + "".join(
+                          f"hh[{k + 1}] := {w}\n" for k, w in enumerate(starts))
+                          + f"foreach vertex vv do wrap_vertex(vv.id, "
+                          f"hh[(vv.id*5) imod {len(starts)} + 1])\n" + show.replace(" e ", " f ")
+                          + 'printf "@@CHECK\\n"\ncheck\n')
+        yield f"{model}/survives", p.ended and s.ended, p.why() or s.why()
+        want, start, after = p.state("e"), s.state("e"), s.state("f")
+        ok = bool(want and start and after)
+        yield (f"{model}/energy of the plain sheet",
+               ok and all(abs(a - b) <= 1e-12 * max(1, abs(b)) for a, b in zip(start, want)),
+               f"{start}, plain {want}")
+        yield (f"{model}/energy kept by wrap_vertex",
+               ok and all(abs(a - b) <= 1e-12 * max(1, abs(b)) for a, b in zip(after, want)),
+               f"{after}, plain {want}")
+        checked = s.out.partition("@@CHECK")[2]
+        bad = re.search(r"(ERROR|error).*", checked)
+        yield f"{model}/check", "@@CHECK" in s.out and not bad, bad.group(0) if bad else ""
+    return r
+
+
+def symmetry_limits_case(exe):
+    """Uses of the symmetry groups at their edges: wrap_vertex on a vertex without edges, which
+    looped for ever; a new rotation_order, which wrap_vertex ignored until the next recalc;
+    flip_rotate of odd order, which crashed in loading; and quarter_turn without its period."""
+    head = "vertices\n1 0.31 0.52 0.73\n2 0.17 -0.29 0.44\n3 0.5 0.6 0.7\nedges\n1 1 2\n"
+    r = written_model(exe, 'symmetry_group "rotate"\n' + head,
+                      'wrap_vertex(3, 1)\nprintf "@@ST lone %.17g %.17g %.17g\\n", vertex[3].x, '
+                      'vertex[3].y, vertex[3].z\nrotation_order := 8\nwrap_vertex(1, 1)\n'
+                      'printf "@@ST eighth %.17g %.17g %.17g\\n", vertex[1].x, vertex[1].y, vertex[1].z\n'
+                      'printf "@@ST product %d\\n", wrap_compose(5, 4)\n', timeout=20)
+    yield "survives", r.ended, r.why()
+    def near(got, want):
+        return bool(got) and len(got) == len(want) and all(abs(a - b) <= 1e-12 for a, b in zip(got, want))
+    yield "vertex without edges", near(r.state("lone"), [0.6, -0.5, 0.7]), f"{r.state('lone')}"
+    c = math.sqrt(0.5)
+    yield ("new rotation_order", near(r.state("eighth"), [c * (0.31 + 0.52), c * (0.52 - 0.31), 0.73]),
+           f"{r.state('eighth')}")
+    yield "products in the new order", r.state("product") == [1.0], f"{r.state('product')}"
+    r = written_model(exe, "parameter rotation_order = 5\nsymmetry_group \"flip_rotate\"\n"
+                      + head.replace("1 1 2\n", "1 1 2 wrap 1\n"), "", timeout=20)
+    yield "flip_rotate of odd order survives", r.ended, r.why()
+    yield "flip_rotate of odd order refused", "ERROR 1618" in r.out, "no ERROR 1618"
+    r = written_model(exe, 'symmetry_group "quarter_turn"\n' + head.replace("1 1 2\n", "1 1 2 wrap 4096\n"),
+                      "", timeout=20)
+    yield "quarter_turn without its period survives", r.ended, r.why()
+    yield "quarter_turn without its period refused", "ERROR 4008" in r.out, "no ERROR 4008"
+    return r
+
+
 def dump_reload_case(exe, name):
     """The surface must be the same after dumping and reloading, to 1e-12, and after g 5 on
     both, to 1e-8; and dumping the reloaded surface must give the same file."""
@@ -5907,6 +6018,9 @@ def recovery_cases():
     for name in DUMPS:
         yield f"recovery/dump_reload_{name}", lambda exe, n=name: dump_reload_case(exe, n)
     yield "recovery/unset_attribute", unset_attribute_case
+    for group in quantity_methods.SYMMETRY:
+        yield f"recovery/symmetry_{group}", lambda exe, g=group: symmetry_case(exe, g)
+    yield "recovery/symmetry_limits", symmetry_limits_case
     for name, script in (("gradient", "m 0.01\ng 3\n"), ("hessian", "hessian\n")):
         yield (f"recovery/derivatives_boundary_parameter_{name}",
                lambda exe, s=script: boundary_parameter_case(exe, s))

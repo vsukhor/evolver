@@ -196,11 +196,163 @@ def sheet_4d(head, n=3):
     return "space_dimension 4\n" + start + "vertices\n" + "\n".join(lines) + "\nedges\n" + after
 
 
+
+# The built-in symmetry groups: the text that declares one, its action on a point as Evolver
+# encodes its elements, the codes to search when composing, and elements for vertices to start
+# in. Parameters are set away from their defaults. rotate and flip_rotate turn clockwise.
+def _torus_code(a=0, b=0, c=0):
+    return (a & 31) | ((b & 31) << 6) | ((c & 31) << 12)
+
+
+def _field(w, i):
+    f = (w >> (6 * i)) & 31
+    return f - 32 if f & 16 else f
+
+
+def _turn(p, angle):
+    c, s = math.cos(angle), math.sin(angle)
+    return [c * p[0] - s * p[1], s * p[0] + c * p[1], *p[2:]]
+
+
+def _rotate(n, power, flip=False):
+    def act(w, p):
+        q = _turn(p, -2 * math.pi * power * w / n)
+        return [q[0], q[1], -q[2] if flip and w % 2 else q[2]]
+    return act
+
+
+def _cube(w, p):
+    q = [p[i] * (-1 if w >> i & 1 else 1) for i in range(3)]
+    for _ in range((w >> 3) & 3):
+        q = [q[2], q[0], q[1]]
+    return [q[1], q[0], q[2]] if w & 32 else q
+
+
+def _cubelat(w, p):
+    q = _cube(w & 63, p)
+    return [q[i] + _field(w >> 6, i) for i in range(3)]
+
+
+def _xyz(w, p):
+    w = ((-2 * w if w < 0 else w) + 1) % 3 - 1
+    return [p[2], p[0], p[1]] if w == 1 else [p[1], p[2], p[0]] if w == -1 else list(p)
+
+
+def _screw(w, p):
+    q = _turn(p, math.radians(50) * w)
+    return [q[0], q[1], p[2] + 1.5 * w]
+
+
+def _quarter_turn(w, p):
+    q = [p[0] + _field(w, 0), p[1] + _field(w, 1)]
+    for _ in range(_field(w, 2) % 4):
+        q = [-q[1], q[0]]
+    return [q[0], q[1], p[2] + 1.7 * _field(w, 2)]
+
+
+_TRANSLATIONS = [_torus_code(a, b, c) for a in range(-3, 4) for b in range(-3, 4)
+                 for c in range(-3, 4)]
+SYMMETRY = {
+    "rotate": ("parameter rotation_order = 6\n", _rotate(6, 1), range(-3, 3), [0, 1, -1, 2, 3]),
+    "rotate_power": ("parameter rotation_order = 5\nparameter generator_power = 2\n",
+                     _rotate(5, 2), range(-2, 3), [0, 1, -2, 2]),
+    "flip_rotate": ("parameter rotation_order = 6\n", _rotate(6, 1, True), range(-3, 3),
+                    [0, 1, -1, 2, 3]),
+    "cubocta": ("", _cube, [w for w in range(64) if (w >> 3) & 3 != 3], [0, 5, 14, 43, 50, 7, 33]),
+    "xyz": ("", _xyz, range(-1, 2), [0, 1, -1]),
+    "cubelat": ("", _cubelat, [pg + (t << 6) for t in _TRANSLATIONS for pg in range(64)
+                               if (pg >> 3) & 3 != 3],
+                [0, 5 + (_torus_code(1, 0, 0) << 6), 43, 14 + (_torus_code(0, -1, 1) << 6), 33]),
+    "central_symmetry": ("", lambda w, p: [-c for c in p] if w else list(p), [0, 1], [0, 1]),
+    "screw_symmetry": ("parameter screw_height = 1.5\nparameter screw_angle = 50\n", _screw,
+                       range(-4, 5), [0, 1, -1, 2]),
+    "quarter_turn": ("parameter quarter_turn_period = 1.7\n", _quarter_turn,
+                     [_torus_code(a, b, c) for a in range(-4, 5) for b in range(-4, 5)
+                      for c in range(-7, 8)],
+                     [0, _torus_code(0, 0, 1), _torus_code(1, 0, -1), _torus_code(0, -1, 2),
+                      _torus_code(1, 1, 0), _torus_code(-1, 0, 3)]),
+}
+# Points to tell elements apart; none is fixed by any element but the identity
+_PROBES = [(0.31, 0.52, 0.73), (-0.47, 0.19, 0.61), (0.23, -0.71, -0.37)]
+
+
+def _same(p, q):
+    return max(abs(a - b) for a, b in zip(p, q)) < 1e-9
+
+
+def symmetry_code(group, mapping):
+    """The code of the element of group that acts on points as mapping does."""
+    act, codes = SYMMETRY[group][1], SYMMETRY[group][2]
+    want = [mapping(p) for p in _PROBES]
+    for c in codes:
+        if all(_same(act(c, p), q) for p, q in zip(_PROBES, want)):
+            return c
+    raise ValueError(f"no element of {group} found")
+
+
+def symmetric_sheet(group):
+    """The curved sheet, moved away from the axes and planes of the groups, with each vertex
+    kept in a frame of its own: vertex v at h_v^-1 of its place and edge u -> v wrapped by
+    h_u^-1 h_v. Every facet is then a copy of the sheet's own, moved by an element of the group,
+    so the energy of area, for one, is that of the plain sheet; the forces and the Hessian come
+    through the pullbacks of the group."""
+    declare, act, _, starts = SYMMETRY[group]
+    offset = (0.37, 0.21, 0.29)
+
+    def make(head):
+        text = sheet(head)
+        start, _, rest = text.partition("vertices\n")
+        vertices, _, rest = rest.partition("edges\n")
+        edges, _, faces = rest.partition("faces\n")
+        frame, lines = {}, []
+        for line in vertices.splitlines():
+            parts = line.split()
+            v = int(parts[0])
+            frame[v] = h = starts[(3 * v + v // 4) % len(starts)]
+            place = [float(c) + o for c, o in zip(parts[1:4], offset)]
+            inverse = _code(group, (h,))
+            parts[1:4] = [f"{c:.15g}" for c in act(inverse, place)]
+            lines.append(" ".join(parts))
+        wrapped = []
+        for line in edges.splitlines():
+            k, a, b = map(int, line.split()[:3])
+            code = _code(group, (frame[a], frame[b]))
+            wrapped.append(f"{k} {a} {b} wrap {code}")
+        return (declare + start + f'symmetry_group "{group.replace("_power", "")}"\n'
+                + "vertices\n" + "\n".join(lines) + "\nedges\n" + "\n".join(wrapped)
+                + "\nfaces\n" + faces)
+    return make
+
+
+_CODES = {}
+
+
+def _code(group, pair):
+    """The code of h^-1 for pair (h,), or of h_u^-1 h_v for pair (h_u, h_v)."""
+    if (group, pair) not in _CODES:
+        act = SYMMETRY[group][1]
+        if len(pair) == 1:
+            _CODES[group, pair] = symmetry_code(group, lambda p: _undo(act, pair[0], p))
+        else:
+            _CODES[group, pair] = symmetry_code(group, lambda p: _undo(act, pair[0], act(pair[1], p)))
+    return _CODES[group, pair]
+
+
+def _undo(act, h, p):
+    """h^-1 applied to p, the element being one of the group's isometries."""
+    # Every element here is affine: p -> L p + t with L orthogonal, so h^-1(p) = L^T (p - t).
+    t = act(h, [0.0, 0.0, 0.0])
+    cols = [[a - b for a, b in zip(act(h, e), t)] for e in ([1, 0, 0], [0, 1, 0], [0, 0, 1])]
+    d = [a - b for a, b in zip(p, t)]
+    return [sum(cols[i][j] * d[j] for j in range(3)) for i in range(3)]
+
+
 SURFACES = {"sheet": (sheet, 3), "ball": (ball, 3), "curve": (curve, 3),
             "plane_curve": (plane_curve, 2), "circle": (circle, 3),
             "torus_layers": (torus_layers, 3), "torus_curve": (torus_curve, 2),
             "simplex_ball": (simplex_ball, 3), "unit_ball": (unit_ball, 3),
-            "sphere_curve": (sphere_curve, 3), "sheet_4d": (sheet_4d, 4)}
+            "sphere_curve": (sphere_curve, 3), "sheet_4d": (sheet_4d, 4),
+            **{f"sym_{g}": (symmetric_sheet(g), 3) for g in SYMMETRY}}
 
 # The elastic methods read these facet attributes. The unstrained shape of a facet is its
 # starting shape made 10% smaller.
@@ -358,6 +510,16 @@ CASES.update({
         "simplex_ball", "quantity probe energy method simplex_vector_integral global\n"
         + INTEGRALS["facet_vector_integral"], "", "simplex_vector_integral"),
     "sheet_bouzidi": ("sheet", *_method("bouzidi"), "bouzidi"),
+})
+# The sheet in each built-in symmetry group: area, in both models, and methods that see the
+# vertices of an edge, of a facet, and around a vertex.
+CASES.update({
+    **{f"sym_{g}_area_{model}": (f"sym_{g}", STIFF if model == "quadratic" else "",
+                                 MODELS[model] + "recalc\n", "area")
+       for g in SYMMETRY for model in ("linear", "quadratic")},
+    **{f"sym_{g}_{m}": (f"sym_{g}", f"quantity probe energy method {m} global\n"
+                        + INTEGRALS.get(m, ""), "", m)
+       for g in SYMMETRY for m in ("edge_length", "facet_vector_integral", "mean_curvature_integral")},
 })
 NO_HESSIAN |= {"area_square", "wulff_energy", "spherical_area", "johndust", "facet_2form_sq_integral"}
 # Cases without a Hessian, beyond the methods in NO_HESSIAN: simplex_k_vector_integral has one
