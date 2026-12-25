@@ -111,6 +111,10 @@ faults are known.
 | The same for `j` | `2fbae4d` |
 | `P 1` and `P 2` asked "Do normal interpolation?" again and again, without end, when the input ended there; they now give up the file. A file given up kept its name for the next one, and an empty name wrote a file called `.quad` | `7cfce3f` |
 | `wrap_vertex` on a vertex without edges looped for ever | `b616727` |
+| With `metric_convert on` and any Riemannian metric, `g` never ended: the conversion ran a loop over all vertices inside the loop over vertices, reusing its variable, and used one vertex's force with every vertex's position | `944444a` |
+| `metric_convert on` or `off` gave "Internal error: Token number ... does not have token name"; only the synonym `metric_conversion` worked | `944444a` |
+| A simplex curve (`surface_dimension 1` in the simplex model) would not load: ERROR 1813, "Dimension too low" | `944444a` |
+| A facet normal asked for in the simplex model was refused as an internal error; it is now refused as not available | `944444a` |
 
 ### Wrong results
 
@@ -271,6 +275,8 @@ faults are known.
 | The toggles `star_finagling`, `force_deletion`, `circular_arc_draw`, `rotate_lights`, `interp_normals`, `squared_gradient`, `mkl` and `jiggle` read as 0 in expressions, with "Internal error: Toggle value omitted"; `area_fixed` and `fixed_area` at the prompt gave "Unknown MAKENODE" | `2d6bf72` |
 | `gap_constant` and `spring_constant` could not be read in an expression (syntax error) | `2d6bf72` |
 | Reading `corona_state` in an Evolver without MPI gave "Internal: illegal variable number" | `2d6bf72` |
+| In the simplex model `l` divided an edge shared by several facets once for each, leaving overlapping facets and the wrong area (11.64 for 9.81 on a ball) | `944444a` |
+| In the simplex model in two dimensions, `u` gave one of the two new triangles the wrong orientation | `944444a` |
 
 If you used `squared_gradient on`, or `G` in `hessian_menu`, on a surface with a fixed
 volume or quantity, repeat those runs. The same goes for `approximate_curvature` with
@@ -369,6 +375,7 @@ All fixed in `318cb46`, except the last.
 | For `facet_general_hi_d_integral`, the manual listed the Lagrange model, which is refused with ERROR 3679, gave the last 2-vector component as x(N+N(N+1)/2) instead of x(N+N(N-1)/2), and had a stray parenthesis in its example | `b7775ef` |
 | The manual said boundaries have content integrals like constraints, but did not say that they count with the opposite sign | `b7775ef` |
 | The manual gave `screw_height` a default of 1; the code uses 4. It did not say which way `rotate` and `flip_rotate` turn (clockwise seen from +z) or `screw_angle` (counterclockwise) | `b616727` |
+| The manual did not say that `metric_convert` is off by default, so that with a metric the force is used as the velocity unless it is switched on | `944444a` |
 
 ### Building
 
