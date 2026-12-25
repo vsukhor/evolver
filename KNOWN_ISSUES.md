@@ -93,6 +93,9 @@ faults are known.
   cells from the edges afterwards, and in every display mode some come out wrong; as the
   manual says, patching up may be needed. For film surfaces in connected mode each body is
   kept whole.
+- **Content of a boundary counts with the opposite sign to that of a constraint.** Where a
+  constraint's content would be added to a body, a boundary's is subtracted. `column.fe`
+  relies on this, so it is kept; the manual now says so.
 
 ## Fixed
 
@@ -251,6 +254,8 @@ faults are known.
 | Constants in procedures were dumped with 15 digits, so `4*pi` changed in its last digit on reload. They are now written with the fewest digits, 15 to 17, that read back exactly | `5fc6809` |
 | `renumber_all` turned empty links into ids of other elements (the ends of a string's chain of edges, edges on no facet, vertices with no edge) and never renumbered a vertex's facet link. A string body lost its constraint content: on `slidestr.fe` its volume went from 0.627 to 0.680 | `7cfce3f` |
 | Binary OFF files (`P 7`, `binary_off_file`) gave edges the wrong colors, and had a phantom edge when no edge was drawn | `7cfce3f` |
+| A fixed volume or quantity with free vertices on a parametric boundary was held with a wrong correction step, and the pressure was wrong, unless the boundary's parameters measured arc length: the volume correction took plain dot products of parameter vectors. On a wall `x = p1`, `y = p1/2` one correction missed by 25% and pressures were off by 0.3% (strings) and 0.9% (films) | `b7775ef` |
+| `facet_general_hi_d_integral` gave `hessian` the gradient of only the first vertex of each facet, and its Hessian left out the sign of a facet on a boundary with negative orientation | `b7775ef` |
 
 If you used `squared_gradient on`, or `G` in `hessian_menu`, on a surface with a fixed
 volume or quantity, repeat those runs. The same goes for `approximate_curvature` with
@@ -343,6 +348,8 @@ All fixed in `318cb46`, except the last.
 | The manual said that `relaxed_elastic1` and `relaxed_elastic2` are eigenvalues. They are the energies of the facets stressed in one direction and in both | `9ee56d2` |
 | For `simplex_vector_integral`, the manual did not say that the integrand is averaged over the vertices in more than two dimensions, and said that there is no Hessian | `9ee56d2` |
 | For `simplex_k_vector_integral`, the manual said that there is a Hessian. There is one only in the Lagrange model; otherwise `hessian` stops with ERROR 1554 | `f34d197` |
+| For `facet_general_hi_d_integral`, the manual listed the Lagrange model, which is refused with ERROR 3679, gave the last 2-vector component as x(N+N(N+1)/2) instead of x(N+N(N-1)/2), and had a stray parenthesis in its example | `b7775ef` |
+| The manual said boundaries have content integrals like constraints, but did not say that they count with the opposite sign | `b7775ef` |
 
 ### Building
 
