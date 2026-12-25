@@ -578,7 +578,8 @@ is an identifier of your choice, <em>type</em> is <code>REAL</code> or
 <code>INTEGER</code>  (internally, there is also a <code>ULONG</code> unsigned
 long type also),
 and <em>dim</em> is an optional expression
-for the vector dimension.  There is no practical distinction between real
+for the vector dimension.  An attribute with dimensions must be of type
+real, integer or string.  There is no practical distinction between real
 and integer types at the moment, since everything is stored internally
 as reals.  But there may be more datatypes added in the future.
 Extra attributes are inherited by elements of the same type generated

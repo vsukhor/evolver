@@ -1489,6 +1489,12 @@ void exprint_recur(
          exprint_recur(node+node->left,PREC_ASSIGN);
          break;
 
+    case TRANSFORM_DEPTH_NODE:
+         sprintf(pos,"transform_depth ");
+         pos += strlen(pos);
+         exprint_recur(node+node->left,PREC_ASSIGN);
+         break;
+
    case GEOMVIEW_NODE:
          sprintf(pos,"geomview ");
          pos += strlen(pos);
@@ -2451,6 +2457,8 @@ void exprint_recur(
       case NEXT_FACET_BODY_NODE:
       case NEXT_BODY_FACET_NODE:
       case NEXT_BODY_EDGE_NODE:
+      case NEXT_EDGE_FACETEDGE_NODE: case NEXT_FACETEDGE_EDGE_NODE:
+      case NEXT_FACETEDGE_FACET_NODE:
          exprint_recur(node+node->left,prec_parent);
          if ( strcmp(node->op5.string,default_name) != 0 )
            { sprintf(pos,"%s ",node->op5.string);
@@ -2475,8 +2483,15 @@ void exprint_recur(
       case INIT_EDGE_NODE: 
          sprintf(pos,"edges "); pos += strlen(pos);
          return;
+
+      case INIT_EDGE_FACETEDGE_NODE:
+         exprint_recur(node+node->left,prec_parent);
+         sprintf(pos,".facetedges "); 
+         pos += strlen(pos);
+         return;
       
       case INIT_VERTEX_EDGE_NODE: case INIT_FACET_EDGE_NODE: case INIT_BODY_EDGE_NODE:
+      case INIT_FACETEDGE_EDGE_NODE:
          exprint_recur(node+node->left,prec_parent);
          sprintf(pos,".edges "); 
          pos += strlen(pos);
@@ -2487,6 +2502,7 @@ void exprint_recur(
          return;
       
       case INIT_VERTEX_FACET_NODE: case INIT_EDGE_FACET_NODE: case INIT_BODY_FACET_NODE:
+      case INIT_FACETEDGE_FACET_NODE:
          exprint_recur(node+node->left,prec_parent);
          sprintf(pos,".facets "); 
          pos += strlen(pos);
@@ -3266,6 +3282,10 @@ void exprint_recur(
 
       case GET_DIHEDRAL_NODE:
          print_attr(node,"dihedral");
+         return;
+
+      case GET_CENTEROFMASS_NODE:
+         print_attr(node,"centerofmass");
          return;
 
       case GET_AREA_NODE:

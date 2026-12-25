@@ -822,6 +822,15 @@ void initialize(void)  /* initialize from data file */
                 tok = yylex();  
                 tok = yylex(); /* eat ] */
              }
+             /* the array operations handle only these types */
+             if ( (dim > 0) && (attr_type != REAL_TYPE) 
+                   && (attr_type != INTEGER_TYPE) && (attr_type != STRING_TYPE) )
+             { sprintf(errmsg,
+                 "Array attribute %s cannot be of type %s; arrays must be real, integer or string.\n",
+                    name,datatype_name[attr_type]);
+               kb_error(6135,errmsg,DATAFILE_ERROR);
+               attr_type = INTEGER_TYPE;
+             }
              anum = add_attribute(e_type,name,attr_type,dim,sizes,DUMP_ATTR,NULL,MPI_NO_PROPAGATE);
              if ( (tok == FUNCTION_TOK) && (dim == 0) )
              { /* have calculable attribute; its code is commands, so have

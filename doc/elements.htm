@@ -1471,21 +1471,23 @@ Example:
 <!--============================== Edge frontbody ============================-->
 
 <a   id="frontbody,-edge"></a><h2>Edge frontbody</h2>
-<a href="#edges">Edge</a> read-only integer attribute. In the 
+<a href="#edges">Edge</a> integer attribute. In the 
 <a href="model.htm#string-model">string model</a>, this is the id number
 of the body attached to the front of the edge, that is, the body on the 
 facet that has positive orientation with respect to the edge.  Invalid
 in the <a href="model.htm#soapfilm-model">soapfilm model</a>.
+It can be set and unset as described for <a href="#frontbody,-facet">facet frontbody</a>.
 
 <hr>
 <!--============================== Edge backbody ============================-->
 
 <a   id="backbody,-edge"></a><h2>Edge backbody</h2>
-<a href="#edges">Edge</a> read-only integer attribute. In the 
+<a href="#edges">Edge</a> integer attribute. In the 
 <a href="model.htm#string-model">string model</a>, this is the id number
 of the body attached to the back of the edge, that is, the body on the 
 facet that has negative orientation with respect to the edge.  Invalid
 in the <a href="model.htm#soapfilm-model">soapfilm model</a>.
+It can be set and unset as described for <a href="#backbody,-facet">facet backbody</a>.
 
 <!--============================== Edge dihedral ============================-->
 
@@ -1677,6 +1679,8 @@ there is no such body. Examples:
 Frontbody also works for adding edges to a facet in the string model,
 but the added edge must be attach to one end of the edge arc, or
 close the arc.
+An edge that does not is refused. Unsetting frontbody of an edge
+takes it off that facet.
 
 <hr>
 <!--============================== Facet backbody ============================-->
@@ -1696,6 +1700,8 @@ there is no such body. Examples:
 Backbody also works for adding edges to a facet in the string model,
 but the added edge must be attach to one end of the edge arc, or
 close the arc.
+An edge that does not is refused. Unsetting backbody of an edge
+takes it off that facet.
 <hr>
 <!--============================== Facet f_body_list ============================-->
 

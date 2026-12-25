@@ -5276,8 +5276,7 @@ adfadf:
          break;
 
       case ARRAY_ASSIGNOP_STRING_NODE: 
-        { struct global *g = globals(node->op1.name_id);
-          struct array *alvalue= get_name_arrayptr(node->op2.name_id,newstack + localstack,localbase);
+        { struct array *alvalue= get_name_arrayptr(node->op2.name_id,newstack + localstack,localbase);
           char *s = *(char**)(stacktop--);
           char **p;
           char **pp;
@@ -5292,12 +5291,16 @@ adfadf:
           p = *(char***)(stacktop--);
           pp = p;
 
+          if ( node->op1.assigntype != ASSIGN_OP )
+            kb_error(2665,
+              "Invalid string assignment operator; only plain assignment allowed.\n",
+                RECOVERABLE);
+
+          /* Same allocation as the initializer assignment, so either may
+             reallocate what the other stored */
           for ( i = 0 ; i < lastsize ; i++,pp++ ) 
-          { if ( g->flags & GLOB_LOCALVAR )
-              *(char**)pp = temp_realloc(*(char**)pp,(s?strlen(s):0)+1);
-            else
-              *(char**)pp = kb_realloc(*(char**)pp,(s?strlen(s):0)+1);
-            strcpy(*(char**)pp,s);
+          { *(char**)pp = kb_realloc(*(char**)pp,(s?strlen(s):0)+1);
+            strcpy(*(char**)pp,s?s:"");
           }
                
           if ( node->left && (node[node->left].flags & DEALLOCATE_POINTER) )

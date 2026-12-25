@@ -4437,6 +4437,21 @@ def command_run_case(exe, group):
         yield f"{i} takes commands after", r.state("after") == [42.0], f"{s!r}"
 
 
+def command_values_case(exe):
+    """Lines whose output is known (commands.VALUES), each run once in its own Evolver on cube.fe:
+    internal variables and element attributes set with each assignment operator, and arrays,
+    including the refusals of what the array operations cannot do."""
+    for i, (s, want) in enumerate(commands.VALUES):
+        r = evolver(exe, SAMPLES / "cube.fe", commands.RUN_PREAMBLE + mark("RUN") + s + "\n"
+                    + mark("AFTER") + 'printf "@@ST after %d\\n", 6*7\n',
+                    prepend=commands.RUN_MODEL, timeout=30, memory=COMMAND_MEMORY)
+        yield f"{i} survives", r.ended, f"{s!r}: {r.why()}"
+        got = " ".join(r.between("RUN", "AFTER").replace("Enter command:", " ").split())
+        ok = want in got if want.startswith("ERROR") else got == want
+        yield f"{i} output", ok, f"{s!r}: got {got[:200]!r}, expected {want!r}"
+        yield f"{i} takes commands after", r.state("after") == [42.0], f"{s!r}"
+
+
 def constraint_global_case(exe):
     """set and unset constraint N global with N not a constraint: crashed in a surface without
     constraints, and in one with constraints marked an unused slot global, putting every vertex
@@ -5483,6 +5498,44 @@ def _diffusion_string(head="", loose=False, empty=False):
     t += "10 8 1\n11 4 9\n12 9 8\n" if empty else ""
     t += "faces\n" + ("1 10 -5 11 12\n" if empty else "") + "2 2 3 4 5\n3 6 7 8 -3\n"
     return t + "bodies\n1 2 volume 1\n2 3 volume 1.5\n"
+
+
+# name: (commands, expected (check errors, body 1 volume, body 2 volume, edge 3 frontbody,
+# edge 3 backbody, edge 2 frontbody, edge 2 backbody), error expected)
+STRING_EDGE_BODIES = {
+    # edge 3 bounds only cell 1: unsetting freed its only facet-edge, leaving the edge on it
+    "unset_lone": ("unset edge[3] frontbody", (0, 0, 1, 0, 0, 1, 2), None),
+    "unset_lone_and_back": ("unset edge[3] frontbody; set edge[3] frontbody 1", (0, 1, 1, 1, 0, 1, 2), None),
+    "unset_lone_quantities": ("convert_to_quantities; unset edge[3] frontbody; recalc",
+                              (0, 0, 1, 0, 0, 1, 2), None),
+    # edge 3 does not join cell 2's chain: it was put on the edge anyway, off the chain
+    "set_unlinkable": ("set edge[3] backbody 2", (0, 1, 1, 1, 0, 1, 2), 2058),
+    "set_reversed": ("unset edge[3] frontbody; set edge[3] backbody 1", (0, 0, 1, 0, 0, 1, 2), 2058),
+    # edge 2 is shared by both cells
+    "shared_front": ("unset edge[2] frontbody; set edge[2] frontbody 1", (0, 1, 1, 1, 0, 1, 2), None),
+    "shared_back": ("unset edge[2] backbody; set edge[2] backbody 2", (0, 1, 1, 1, 0, 1, 2), None),
+    "two_ends": ("unset edge[1] frontbody; unset edge[2] frontbody; set edge[2] frontbody 1; "
+                 "set edge[1] frontbody 1", (0, 1, 1, 1, 0, 1, 2), None),
+}
+
+
+def string_edge_bodies_case(exe):
+    """Setting and unsetting the body on one side of an edge in the string model takes the edge
+    off a cell's chain of edges or puts it back. The surface must stay consistent (no errors
+    from check), the cell areas must follow, and an edge that cannot join the chain must be
+    refused without a change."""
+    show = ('check\nprintf "@@ST state %d %.10g %.10g %d %d %d %d\\n", check_count, body[1].volume, '
+            'body[2].volume, edge[3].frontbody, edge[3].backbody, edge[2].frontbody, edge[2].backbody\n')
+    for name, (commands_, want, code) in STRING_EDGE_BODIES.items():
+        r = written_model(exe, _diffusion_string(), mark("RUN") + commands_ + "\n" + show, timeout=30)
+        yield f"{name}/survives", r.ended, r.why()
+        got = r.state("state")
+        yield f"{name}/state", got is not None and len(got) == 7 and all(
+            abs(a - b) < 1e-9 for a, b in zip(got, want)), f"got {got}, expected {list(want)}"
+        if code:
+            yield f"{name}/refused", f"ERROR {code}" in r.between("RUN"), f"no ERROR {code}"
+        bad = re.search(r"Bad chain.*|not reached.*|do not link.*", r.between("RUN"))
+        yield f"{name}/consistent", not bad, bad.group(0) if bad else ""
 
 
 # name: (datafile, coefficient of each element, ambient pressure)
@@ -6993,6 +7046,8 @@ def recovery_cases():
         yield f"recovery/command_print_{group}", lambda exe, g=group: command_print_case(exe, g)
     for group in commands.GROUPS:
         yield f"recovery/command_run_{group}", lambda exe, g=group: command_run_case(exe, g)
+    yield "recovery/command_values", command_values_case
+    yield "recovery/string_edge_bodies", string_edge_bodies_case
     yield "recovery/constraint_global", constraint_global_case
     for table in ("internal_variables", "togglenames"):
         yield f"recovery/read_{table}", lambda exe, tb=table: read_names_case(exe, tb)

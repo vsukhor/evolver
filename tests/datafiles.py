@@ -50,6 +50,11 @@ BROKEN = {
     "dimension_too_big": ("space_dimension 100\n" + CUBE, 1061, False),
     "attribute_bad_type": ("define vertex attribute aa frob\n" + CUBE, 1068, False),
     "attribute_bad_dim": ("define vertex attribute aa real[-2]\n" + CUBE, 1070, False),
+    # arrays: only real, integer and string arrays work
+    "array_uint": ("define ga uint[2]\n" + CUBE, 6135, False),
+    "array_attribute_uint": ("define vertex attribute va uint[2]\n" + CUBE, 6135, False),
+    "array_attribute_vertex_type": ("define edge attribute ea vertex_type[2]\n" + CUBE, 6135, False),
+    "string_array_number": ('define gs string[2] = {"a",3}\n' + CUBE, 2540, False),
     "constraint_no_formula": ("constraint 1\n" + CUBE, 1691, False),
     # boundaries
     **{f"boundary_{name}": (head + CUBE, code, False) for name, head, code in [

@@ -713,6 +713,12 @@ free storage space.  There is runtime checking of array bounds. Example:
    define basecoord real[10][space_dimension]
    define primcol string[3]
 </pre>
+Arrays must be of type real, integer or string; other types are refused.
+The items of a string array may be assigned strings, including items
+of other string arrays, and printed, but they are not numbers: they cannot
+be used in arithmetic or comparisons, and numbers cannot be assigned to them.
+The whole-array assignments and arithmetic below work only on real and
+integer arrays, so assign the items of a string array one at a time.
 Identifier names declared <a href="commands.htm#local">local</a>
 can be used in array declarations in procedures and functions; 
 dynamic sizes can be used, but static sizes may be a bit faster

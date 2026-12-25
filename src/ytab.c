@@ -14201,7 +14201,7 @@ return_ok:
              { // scalar on right
                (yyval).i = makenode(ARRAY_ASSIGNOP_STRING_NODE,(yyvsp[-2]).i,(yyvsp[0]).i);
              }
-             list[(yyval).i].op1.assigntype = (yyvsp[-1]).i;
+             list[(yyval).i].op1.assigntype = ASSIGN_OP; /* ASSIGN_TOK has no value */
              list[(yyval).i].op2.name_id = list[(yyvsp[-2]).i].op2.name_id;
              list[(yyval).i].stack_delta = list[(yyvsp[-2]).i].op5.indexcount + 2;
            ;}
@@ -14350,7 +14350,7 @@ return_ok:
               (yyval).datatype = ARRAY_TYPE;
               (yyval).dims = 0;
               (yyval).qnum = 1; // number of stack entries
-              (yyval).etype = (yyvsp[0]).etype;
+              (yyval).etype = REAL_TYPE;
               if ( (yyvsp[0]).datatype != REAL_TYPE )
                 kb_error(6543,"Items of array initializer must be single numeric values.\n",
                   COMMAND_ERROR);
@@ -14387,7 +14387,11 @@ return_ok:
               (yyval).datatype = ARRAY_TYPE;
               (yyval).dims = (yyvsp[-2]).dims;
               (yyval).qnum = (yyvsp[-2]).qnum + (yyvsp[0]).qnum; // stack entries
-              (yyval).etype = (yyvsp[-2]).etype;
+              if ( (yyvsp[-2]).etype && (yyvsp[0]).etype
+                     && (((yyvsp[-2]).etype == STRING_TYPE) != ((yyvsp[0]).etype == STRING_TYPE)) )
+                kb_error(6137,"Array initializer mixes strings and numbers.\n",
+                   COMMAND_ERROR);
+              (yyval).etype = (yyvsp[-2]).etype ? (yyvsp[-2]).etype : (yyvsp[0]).etype;
            ;}
     break;
 
@@ -14427,6 +14431,7 @@ return_ok:
             list[(yyval).i].op1.assigntype = (yyvsp[-1]).i;
             list[(yyval).i].op2.name_id = list[(yyvsp[-2]).i].op2.name_id;
             list[(yyval).i].op3.argcount = (yyvsp[0]).qnum; // entries on stack
+            check_initializer_type(list[(yyval).i].op2.name_id,(yyvsp[0]).etype);
             list[(yyval).i].stack_delta -= (yyvsp[0]).qnum;
           ;}
     break;
@@ -14442,7 +14447,8 @@ return_ok:
             (yyval).i = makenode(ARRAYEXPR_ASSIGN_NODE,(yyvsp[-2]).i,(yyvsp[0]).i);
             list[(yyval).i].op1.assigntype = (yyvsp[-1]).i;
             list[(yyval).i].op2.name_id = list[(yyvsp[-2]).i].op2.name_id;
-            list[(yyval).i].op3.argcount = (yyvsp[0]).qnum; // entries on stack            
+            list[(yyval).i].op3.argcount = (yyvsp[0]).qnum; // entries on stack
+            check_initializer_type(list[(yyval).i].op2.name_id,(yyvsp[0]).etype);            
             list[(yyval).i].op5.indexcount = list[(yyvsp[-2]).i].op5.indexcount;
             list[(yyval).i].stack_delta = list[(yyvsp[-2]).i].op5.indexcount + 2;
           ;}
@@ -17150,6 +17156,9 @@ vnexit: ;
           (yyval).i = makenode(ARRAY_SCALAR_MULTIPLY_NODE,kk,(yyvsp[0]).i);
           (yyval).datatype = ARRAY_TYPE;
         }
+        else
+          kb_error(6138,"Unary minus needs a number or a numeric array.\n",
+             COMMAND_ERROR);
       ;}
     break;
 

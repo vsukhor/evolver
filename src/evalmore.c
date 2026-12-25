@@ -486,6 +486,8 @@ void other_stuff(
       {
 #ifdef MPI_EVOLVER
         case V_CORONA_STATE : oldvalue = mpi_corona_state; break;
+#else
+        case V_CORONA_STATE : oldvalue = 0; break; /* reads as 0 too */
 #endif
         case V_BOUNDING_BOX_COLOR: oldvalue = bounding_box_color; break;
         case V_DETORUS_EPSILON: oldvalue = dt_eps; break;
@@ -5744,6 +5746,23 @@ REAL get_internal_variable(int vartok /* token number of variable */)
 *
 */
 
+/* First node of the subtree rooted at n.  Sons come before their
+   father, but not always the left son's subtree before the right son's:
+   display_text has its four arguments before the nodes that join them,
+   so both sons must be followed. */
+struct treenode *subtree_first(struct treenode *n)
+{ struct treenode *first = n;
+  if ( n->left < 0 )
+  { struct treenode *f = subtree_first(n + n->left);
+    if ( f < first ) first = f;
+  }
+  if ( n->right < 0 )
+  { struct treenode *f = subtree_first(n + n->right);
+    if ( f < first ) first = f;
+  }
+  return first;
+}
+
 void tree_copy(
   struct expnode *dest,
   struct treenode *src
@@ -5756,11 +5775,7 @@ void tree_copy(
   if ( dest->start ) myfree((char*)dest->start);
   if ( src == NULL )  
   { dest->start = dest->root = NULL; return; }
-  enode=src; 
-  while ( enode->left || enode->right ) 
-  { if ( enode->left < enode->right ) enode+=enode->left;
-    else enode += enode->right;
-  }
+  enode = subtree_first(src);
   count = src - enode + 1;
   dest->start = (struct treenode *)mycalloc(count+3,sizeof(struct treenode));
   dest->flag |= USERCOPY;
@@ -5822,11 +5837,7 @@ void perm_tree_copy(
   if ( dest->start ) free((char*)dest->start);
   if ( src == NULL )  
   { dest->start = dest->root = NULL; return; }
-  enode=src; 
-  while ( enode->left || enode->right ) 
-  { if ( enode->left < enode->right ) enode+=enode->left;
-    else enode += enode->right;
-  }
+  enode = subtree_first(src);
   count = src - enode + 1;
   dest->start = (struct treenode *)calloc(count+3,sizeof(struct treenode));
   dest->flag |= USERCOPY;
@@ -5959,8 +5970,16 @@ void set_body(
       set_next_edge(prev_fe,NULLID);
     else if ( !valid_id(next_fe) ) 
       set_facet_fe(f_id,NULLID);
-    if ( valid_id(get_next_facet(fe_id)) )
-      set_edge_fe(id,get_next_facet(fe_id));
+    if ( equal_id(get_next_facet(fe_id),fe_id) )
+    { /* the edge's only facet-edge: keep it, on no facet, as a loose
+         edge in the datafile has; freeing it left the edge pointing
+         at a freed facet-edge */
+      set_fe_facet(fe_id,NULLID);
+      set_next_edge(fe_id,NULLID);
+      set_prev_edge(fe_id,NULLID);
+      return;
+    }
+    set_edge_fe(id,get_next_facet(fe_id));
     set_next_facet(get_prev_facet(fe_id),get_next_facet(fe_id));
     set_prev_facet(get_next_facet(fe_id),get_prev_facet(fe_id));
     free_element(fe_id);
@@ -5977,6 +5996,27 @@ void set_body(
     { sprintf(errmsg,
             "Need to set the body's facet before assigning edges.\n");
       kb_error(2057,errmsg,RECOVERABLE);
+    }
+    /* The edge must join an end of the facet's chain of edges; find
+       out before changing anything, since a facet-edge put on the edge
+       but not on the chain left the surface inconsistent */
+    fe = start_fe = get_facet_fe(f_id);
+    if ( valid_id(fe) )
+    { int can_link = 0;
+      if ( !valid_id(get_prev_edge(fe))
+            && equal_id(get_fe_tailv(fe),get_edge_headv(id)) )
+        can_link = 1;
+      while ( valid_id(get_next_edge(fe)) &&
+                        !equal_id(get_next_edge(fe),start_fe) )
+        fe = get_next_edge(fe);
+      if ( !valid_id(get_next_edge(fe))
+            && equal_id(get_fe_headv(fe),get_edge_tailv(id)) )
+        can_link = 1;
+      if ( !can_link )
+      { sprintf(errmsg,"Could not link edge %s onto facet %s chain.\n",
+           ELNAME(id),ELNAME1(f_id));
+        kb_error(2058,errmsg,RECOVERABLE);
+      }
     }
     if ( everything_quantities_flag )
     { bb_id = get_facet_body(f_id);

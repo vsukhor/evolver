@@ -1544,7 +1544,7 @@ vcommand : arraylvalueindexset ASSIGN_TOK stringexpr
              { // scalar on right
                $$.i = makenode(ARRAY_ASSIGNOP_STRING_NODE,$1.i,$3.i);
              }
-             list[$$.i].op1.assigntype = $2.i;
+             list[$$.i].op1.assigntype = ASSIGN_OP; /* ASSIGN_TOK has no value */
              list[$$.i].op2.name_id = list[$1.i].op2.name_id;
              list[$$.i].stack_delta = list[$1.i].op5.indexcount + 2;
            }
@@ -1683,7 +1683,7 @@ arrayrexpr : rexpr
               $$.datatype = ARRAY_TYPE;
               $$.dims = 0;
               $$.qnum = 1; // number of stack entries
-              $$.etype = $1.etype;
+              $$.etype = REAL_TYPE;
               if ( $1.datatype != REAL_TYPE )
                 kb_error(6543,"Items of array initializer must be single numeric values.\n",
                   COMMAND_ERROR);
@@ -1714,7 +1714,11 @@ arraylist : arraylist ',' arrayrexpr
               $$.datatype = ARRAY_TYPE;
               $$.dims = $1.dims;
               $$.qnum = $1.qnum + $3.qnum; // stack entries
-              $$.etype = $1.etype;
+              if ( $1.etype && $3.etype
+                     && (($1.etype == STRING_TYPE) != ($3.etype == STRING_TYPE)) )
+                kb_error(6137,"Array initializer mixes strings and numbers.\n",
+                   COMMAND_ERROR);
+              $$.etype = $1.etype ? $1.etype : $3.etype;
            }
 
 arrayrexpr : '{' arraylist '}'
@@ -1748,6 +1752,7 @@ vcommand : arraylvalue assignop arrayrexpr
             list[$$.i].op1.assigntype = $2.i;
             list[$$.i].op2.name_id = list[$1.i].op2.name_id;
             list[$$.i].op3.argcount = $3.qnum; // entries on stack
+            check_initializer_type(list[$$.i].op2.name_id,$3.etype);
             list[$$.i].stack_delta -= $3.qnum;
           }
 
@@ -1761,7 +1766,8 @@ vcommand : arraylvalueindexset assignop arrayrexpr
             $$.i = makenode(ARRAYEXPR_ASSIGN_NODE,$1.i,$3.i);
             list[$$.i].op1.assigntype = $2.i;
             list[$$.i].op2.name_id = list[$1.i].op2.name_id;
-            list[$$.i].op3.argcount = $3.qnum; // entries on stack            
+            list[$$.i].op3.argcount = $3.qnum; // entries on stack
+            check_initializer_type(list[$$.i].op2.name_id,$3.etype);            
             list[$$.i].op5.indexcount = list[$1.i].op5.indexcount;
             list[$$.i].stack_delta = list[$1.i].op5.indexcount + 2;
           }
@@ -3323,6 +3329,9 @@ rexpr : UMINUS_TOK rexpr
           $$.i = makenode(ARRAY_SCALAR_MULTIPLY_NODE,kk,$2.i);
           $$.datatype = ARRAY_TYPE;
         }
+        else
+          kb_error(6138,"Unary minus needs a number or a numeric array.\n",
+             COMMAND_ERROR);
       }
 rexpr : UMINUS_TOK error
    { kb_error(3826,"Bad expression after unary minus.\n",Q_ERROR); /* qbbw */ }

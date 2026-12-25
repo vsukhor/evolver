@@ -243,6 +243,50 @@ void perm_free_expr(struct expnode *ex)
 
 void more_makenode(NTYPE, NTYPE, NTYPE);
 
+/* Whether the array or array attribute name_id holds strings.  The
+   whole-array operations treat the items as numbers, so they must
+   not get string arrays, and numbers must not go into string arrays. */
+static int is_string_array(int name_id)
+{ struct array *a = get_name_arrayptr(name_id,NULL,localbase);
+  return a && (a->datatype == STRING_TYPE);
+}
+
+static void refuse_string_array(int name_id)
+{ if ( is_string_array(name_id) )
+  { sprintf(errmsg,
+      "Whole-array assignment and arithmetic do not work on string array %s; assign its items one at a time.\n",
+        get_name_name(name_id,localbase));
+    kb_error(6136,errmsg,COMMAND_ERROR);
+  }
+}
+
+/* An item of a string array is a pointer on the stack; refuse it
+   as the operand of a numeric operator */
+static void refuse_string_item(int n)
+{ if ( (n >= 0) && (n < listtop) && (list[n].type == ARRAY_EVAL_NODE)
+         && (list[n].datatype == STRING_TYPE) )
+    kb_error(6137,"An item of a string array cannot be used as a number.\n",
+       COMMAND_ERROR);
+}
+
+/* An initializer {...} for array name_id must hold strings exactly
+   when the array does.  etype is STRING_TYPE for strings, REAL_TYPE
+   for numbers, and 0 for an empty initializer. */
+void check_initializer_type(int name_id, int etype)
+{ int lstring = is_string_array(name_id);
+  if ( etype == 0 ) return;
+  if ( lstring && (etype != STRING_TYPE) )
+  { sprintf(errmsg,"Cannot assign numbers to string array %s.\n",
+        get_name_name(name_id,localbase));
+    kb_error(6137,errmsg,COMMAND_ERROR);
+  }
+  if ( !lstring && (etype == STRING_TYPE) )
+  { sprintf(errmsg,"Cannot assign strings to numeric array %s.\n",
+        get_name_name(name_id,localbase));
+    kb_error(6137,errmsg,COMMAND_ERROR);
+  }
+}
+
 int makenode(
   NTYPE ntype,  /* type of node */
   NTYPE left,  /* left son, if any */
@@ -262,6 +306,25 @@ int makenode(
   }
   else
      memset((char*)(list+listtop),0,2*sizeof(struct treenode)); /* clear nodes */
+
+  switch ( type ) /* numeric operators, whose sons are expressions */
+  { case '^': case '+': case '-': case '=': case '*': case '/': case '%':
+    case POW_NODE: case IMOD_NODE: case IDIV_NODE: case MAXIMUM_NODE:
+    case MINIMUM_NODE: case ATAN2_NODE: case EQ_NODE: case NE_NODE:
+    case GE_NODE: case LE_NODE: case GT_NODE: case LT_NODE: case AND_NODE:
+    case OR_NODE:
+      refuse_string_item(right);
+      /* fall through */
+    case EXP_NODE: case LOG_NODE: case ABS_NODE: case SIN_NODE: case SINH_NODE:
+    case COSH_NODE: case TANH_NODE: case ATANH_NODE: case ASINH_NODE:
+    case ACOSH_NODE: case ASIN_NODE: case COS_NODE: case ACOS_NODE:
+    case TAN_NODE: case ATAN_NODE: case SQR_NODE: case SQRT_NODE:
+    case ELLIPTICK_NODE: case ELLIPTICE_NODE: case CEIL_NODE: case FLOOR_NODE:
+    case CHS_NODE: case NOT_NODE:
+      refuse_string_item(left);
+      break;
+  }
+
   switch ( type )
   {
       case NULLBLOCK_NODE:
@@ -453,6 +516,14 @@ int makenode(
          list[listtop].op1.extranum = list[left].op1.extranum; 
          list[listtop].op2.eltype = list[left].op2.eltype; 
          ex = EXTRAS(list[left].op2.eltype) + list[left].op1.extranum;
+         /* the array operations handle only these types */
+         if ( (ex->type != REAL_TYPE) && (ex->type != INTEGER_TYPE)
+                 && (ex->type != STRING_TYPE) )
+         { sprintf(errmsg,
+             "Array attribute %s cannot be of type %s; arrays must be real, integer or string.\n",
+                ex->name,datatype_name[ex->type]);
+           kb_error(6135,errmsg,COMMAND_ERROR);
+         }
          if ( (ex->array_spec.datacount > 0) && (ex->array_spec.dim != list[right].op5.indexcount) )
          { sprintf(errmsg,"Cannot change number of dimensions of %s\n",
                 ex->name);
@@ -1937,6 +2008,15 @@ Tree:              WHERE_
                    MAXARRAYDIMS,g->name,dim);
            kb_error(3177,errmsg,COMMAND_ERROR);
          }
+
+         /* the array operations handle only these types */
+         if ( (datatype != REAL_TYPE) && (datatype != INTEGER_TYPE)
+                 && (datatype != STRING_TYPE) )
+         { sprintf(errmsg,
+             "Array %s cannot be of type %s; arrays must be real, integer or string.\n",
+                g->name,datatype_name[datatype]);
+           kb_error(6135,errmsg,COMMAND_ERROR);
+         }
          
          if ( g->type && (g->type != datatype ) )
          { sprintf(errmsg,"Cannot change type of array %s.\n",g->name);
@@ -2159,6 +2239,9 @@ Tree:              WHERE_
 
            /* op1.assigntype will be set back in command.yac */
 
+           refuse_string_array(list[left].op2.name_id);
+           refuse_string_array(list[right].op2.name_id);
+
            /* Can do dimension check now */
            if ( check_array_dims_same(list[left].op2.name_id,
                          list[left].op5.indexcount,
@@ -2173,6 +2256,22 @@ Tree:              WHERE_
     case ARRAY_ASSIGNOP_SCALAR_NODE: /* full array syntax */
     case ARRAY_ASSIGNOP_STRING_NODE: /* full array syntax */
          check_readonly_attr(list[left].op2.name_id);
+         { int lstring = is_string_array(list[left].op2.name_id);
+           int rstring = (type == ARRAY_ASSIGNOP_STRING_NODE)
+                            || (list[right].datatype == STRING_TYPE);
+           if ( lstring && !rstring )
+           { sprintf(errmsg,"Cannot assign a number to string array %s.\n",
+                get_name_name(list[left].op2.name_id,localbase));
+             kb_error(6137,errmsg,COMMAND_ERROR);
+           }
+           if ( !lstring && rstring )
+           { sprintf(errmsg,"Cannot assign a string to numeric array %s.\n",
+                get_name_name(list[left].op2.name_id,localbase));
+             kb_error(6137,errmsg,COMMAND_ERROR);
+           }
+           if ( lstring )
+             type = ARRAY_ASSIGNOP_STRING_NODE; /* item of a string array */
+         }
          list[listtop].type = type;
          list[listtop].op2.name_id = list[left].op2.name_id;
          list[listtop].left = left-listtop;  /* lvalue array */
@@ -2193,6 +2292,7 @@ Tree:              WHERE_
 
     case ARRAY_ASSIGNOP_S_X_A_NODE: /* full array syntax, scalar times array */
          check_readonly_attr(list[left].op2.name_id);
+         refuse_string_array(list[left].op2.name_id);
          list[listtop].type = type;
          list[listtop].op2.name_id = list[left].op2.name_id;
          list[listtop].left = left-listtop;  /* lvalue array */
@@ -2212,6 +2312,8 @@ Tree:              WHERE_
          list[listtop].left = left-listtop;  /* addend array */
          list[listtop].right = right-listtop;  /* addend array */
          list[listtop].stack_delta = -1;
+         refuse_string_array(list[left].op2.name_id);
+         refuse_string_array(list[right].op2.name_id);
          { // need temp array to hold result
            char tempname[100];
            ident_t temp_id;
@@ -2274,6 +2376,7 @@ Tree:              WHERE_
          list[listtop].left = left-listtop;  /* scalar */
          list[listtop].right = right-listtop;  /* array */
          list[listtop].stack_delta = -1;
+         refuse_string_array(list[right].op2.name_id);
          { // need temp array to hold result
            char tempname[100]; 
            ident_t temp_id;
@@ -2324,6 +2427,8 @@ Tree:              WHERE_
          list[listtop].left = left-listtop;  /* first factor array */
          list[listtop].right = right-listtop;  /* second factor array */
          list[listtop].stack_delta = -1;
+         refuse_string_array(list[left].op2.name_id);
+         refuse_string_array(list[right].op2.name_id);
          { 
            char tempname[100];
            ident_t temp_id;
@@ -2392,6 +2497,7 @@ Tree:              WHERE_
 
     case ARRAY_ASSIGNOP_A_P_A_NODE: /* full array syntax, array plus array */
          check_readonly_attr(list[left].op2.name_id);
+         refuse_string_array(list[left].op2.name_id);
          list[listtop].type = type;
          list[listtop].left = left-listtop;  /* lvalue array */
          list[listtop].right = right-listtop;  /* rvalue */
@@ -2406,6 +2512,7 @@ Tree:              WHERE_
 
     case ARRAY_ASSIGNOP_A_S_A_NODE: /* full array syntax, array subtract array */
          check_readonly_attr(list[left].op2.name_id);
+         refuse_string_array(list[left].op2.name_id);
          list[listtop].type = type;
          list[listtop].left = left-listtop;  /* lvalue array */
          list[listtop].right = right-listtop;  /* rvalue */
@@ -2420,6 +2527,7 @@ Tree:              WHERE_
 
      case ARRAY_ASSIGNOP_A_X_A_NODE: /* full array syntax, array multiplication */
           check_readonly_attr(list[left].op2.name_id);
+          refuse_string_array(list[left].op2.name_id);
           list[listtop].type = type;
           list[listtop].left = left-listtop;  /* lvalue array */
           list[listtop].right = right-listtop;  /* rvalue */
@@ -2987,32 +3095,9 @@ void subtree_swap(
   struct treenode *temp;
 
   if ( *left && *right && (*left < *right ) )
-  { int leftstart = *left, rightstart = *right;
+  { int leftstart = (int)(subtree_first(list + *left) - list);
+    int rightstart = (int)(subtree_first(list + *right) - list);
     int leftsize,rightsize;
-    for (;;)
-    { if ( list[leftstart].left && list[leftstart].right )
-      { if ( list[leftstart].left < list[leftstart].right )
-          leftstart += list[leftstart].left;
-        else leftstart += list[leftstart].right;
-      }
-      else if ( list[leftstart].left )
-        leftstart += list[leftstart].left;
-      else if ( list[leftstart].right )
-        leftstart += list[leftstart].right;
-      else break;
-    }
-    for (;;)
-    { if ( list[rightstart].left && list[rightstart].right )
-      { if ( list[rightstart].left < list[rightstart].right )
-          rightstart += list[rightstart].left;
-        else rightstart += list[rightstart].right;
-      }
-      else if ( list[rightstart].left )
-        rightstart += list[rightstart].left;
-      else if ( list[rightstart].right )
-        rightstart += list[rightstart].right;
-      else break;
-    }
     if ( rightstart != *left + 1 )
      { sprintf(errmsg,
           "Internal error: Left: %d-%d  right: %d-%d subtrees not adjacent.\n",

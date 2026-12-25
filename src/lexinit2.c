@@ -3533,7 +3533,12 @@ void read_array_initializer(struct array *a)
             else kb_error(2132,"Too many initializers.\n",DATAFILE_ERROR);
           }          
           else
-          { tok = yylex();  /* get back token exparse pushed back */
+          { if ( (a->datatype == STRING_TYPE) && (tok != '}') && (tok != ',') )
+            { sprintf(errmsg,
+                "Illegal token \"%s\" in string array initialization.\n",yytext);
+              kb_error(2540,errmsg,DATAFILE_ERROR);
+            }
+            tok = yylex();  /* get back token exparse pushed back */
             if ( tok != ',' ) 
               break;
           }
@@ -3628,6 +3633,16 @@ void define_array(void)
   else
   { kb_error(2130,"Need an array data type.  Assuming REAL.\n",WARNING);
     datatype = REAL_TYPE;
+    itemsize = datatype_size[datatype];
+  }
+  /* the array operations handle only these types */
+  if ( (datatype != REAL_TYPE) && (datatype != INTEGER_TYPE)
+          && (datatype != STRING_TYPE) )
+  { sprintf(errmsg,
+      "Array %s cannot be of type %s; arrays must be real, integer or string.\n",
+         g->name,datatype_name[datatype]);
+    kb_error(6135,errmsg,DATAFILE_ERROR);
+    datatype = INTEGER_TYPE;
     itemsize = datatype_size[datatype];
   }
   g->type = datatype;

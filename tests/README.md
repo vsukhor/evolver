@@ -123,6 +123,18 @@ patterns for check names and, if the check only fails sometimes, `"intermittent"
   `read_internal_variables` and `read_togglenames` read every name in those tables of
   `lexyy.c` in an expression, and some toggles must read back as set; `constraint_global`
   checks that `set` and `unset constraint N global` refuse a number that is not a constraint.
+  The groups `toggles`, `letters` and `element_values` reach the toggles, single-letter
+  commands, element attribute assignments and iterators that no other line runs.
+  `command_values` runs the lines of `VALUES` in `commands.py` the same way and checks their
+  output: internal variables, element attributes and optimizing parameter attributes set with
+  each assignment operator, matrix functions, and arrays. Arrays other than real, integer and
+  string must be refused (ERROR 6135), and string arrays must refuse whole-array operations
+  (6136), numbers, and use as numbers (6137, 6138), while string items still copy one at a
+  time. The `datafile_array_*` and `datafile_string_array_number` cases refuse the same
+  arrays in a datafile.
+  `string_edge_bodies` sets and unsets the body on one side of an edge in the string model
+  (two cells sharing an edge): `check` must find nothing, the cell areas and edge bodies must
+  be as expected, and an edge that cannot join the cell's chain must be refused unchanged.
 - **Dumping and reloading** (`dump_reload_` cases). Every sample in `fe/` and every fixture
   (except the content ones, which need macros), and the cube refined, quadratic, in Lagrange
   order 3, converted to named quantities, and with extra attributes of every type, set or not,
@@ -226,7 +238,7 @@ other setting) in `run.py`. `TRAPPED` lines also run with threads. To compare an
 quantity method with and without threads, add it to `METHODS`. A formula to differentiate goes
 in `FORMULAS` in `formulas.py`, away from any jump or kink; a command that changes the surface
 goes in `surface_cases()` in `run.py`. A command whose printed form should read back goes in a
-group of `GROUPS` in `commands.py`. A broken datafile goes in `BROKEN` in `datafiles.py`. A quantity method goes in `CASES` in `methods.py`, with
+group of `GROUPS` in `commands.py`, and one whose output is known in `VALUES`. A broken datafile goes in `BROKEN` in `datafiles.py`. A quantity method goes in `CASES` in `methods.py`, with
 the surface to use and any attributes it needs. A surface on which some points can slide
 without changing the energy, such as midpoints in the quadratic model, needs a spring like
 `STIFF`, or the Hessian is nearly singular and the check fails for that reason alone.
