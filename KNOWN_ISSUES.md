@@ -294,6 +294,9 @@ faults are known.
 | With gas diffusion in the string model, edges on the outside lost gas at the full body pressure, ignoring the ambient pressure of the ideal gas model, so cells at ambient pressure still leaked | `4d4f4cf` |
 | With gas diffusion in the string model, an edge whose first cell had no body was skipped, even with a body on its other side | `4d4f4cf` |
 | A `facet_diffusion` or `edge_diffusion` attribute that was not real was read as a real; it is now refused (ERROR 6134) | `4d4f4cf` |
+| Refining edges on a boundary in the Lagrange model with `interp_bdry_param` gave new nodes the mean parameter of a neighbor and the far end of the edge, so the string doubled back (an arc of 2.1 became 3.46 long in order 2) | `ef0bc0f` |
+| `hessian_menu` choice X took a missing coefficient in a combination as 0, so `v1 + v2` gave no direction | `ef0bc0f` |
+| `check` gave an element's new number where it meant its datafile number ("originally vertex 9" for vertex 20) | `ef0bc0f` |
 
 If you used `squared_gradient on`, or `G` in `hessian_menu`, on a surface with a fixed
 volume or quantity, repeat those runs. The same goes for `approximate_curvature` with
@@ -342,6 +345,7 @@ All fixed in `318cb46`, except the last.
 | `dump`, `list` and `print` crashed on a vertex, edge, facet or body attribute of type `boundary_type`, `constraint_type`, `quantity_type` or `method_instance_type` that was never set, on a surface without boundaries, constraints and so on. It now prints as `none` | `caaa86f` |
 | A datafile with `symmetry_group "flip_rotate"` and an odd `rotation_order` crashed while loading. It is now refused with ERROR 1618 | `b616727` |
 | `set constraint N global` and `unset constraint N global` with N not a constraint crashed in a surface without constraints; with constraints they put every vertex on an unused constraint. Now refused with ERROR 1295 | `2d6bf72` |
+| `linear_metric` in the simplex model crashed at step 1 of the Hessian, looking for facet-edges | `ef0bc0f` |
 
 ### Memory errors
 
@@ -374,6 +378,8 @@ All fixed in `318cb46`, except the last.
 | Popping a vertex on a constraint could overflow a buffer if more than 20 edges of one kind met there. Found by reading | `e965fa5` |
 | `P 6` (OFF file) on a string model read and wrote past empty lists | `7cfce3f` |
 | PostScript with a file name shorter than `.ps` read before the start of the name | `7cfce3f` |
+| `hessian_menu` choice X accepted eigenvector 0, or a word, and read before the first vector | `ef0bc0f` |
+| A boundary with a huge parameter count enlarged every vertex to it before being refused, running out of memory (internal error 2550) | `ef0bc0f` |
 
 ### Samples
 
