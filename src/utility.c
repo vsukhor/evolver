@@ -2693,7 +2693,7 @@ void get_facet_normal(
   int i;
 
   if ( web.representation == SIMPLEX )
-    kb_error(1368,"Internal error: Trying to take normal in simplex model.\n",
+    kb_error(1368,"Facet normals are not available in the simplex model.\n",
        RECOVERABLE);
 
   if ( web.modeltype == LINEAR )  /* better for strange symmetries */

@@ -80,6 +80,20 @@ def simplex_ball(head):
             + "\n".join(f"{i} {a + 1} {b + 1} {c + 1}" for i, (a, b, c) in enumerate(BALL, 1)) + "\n")
 
 
+def simplex_edged_ball(head):
+    """The simplex ball with some edges carrying density, so that edges add to the energy."""
+    return simplex_ball(head).replace("faces\n", "edges\n1 1 12 density 2\n2 12 6 density 3\n"
+                                      "3 1 6 density 0.5\n4 2 9 density 1.5\nfaces\n")
+
+
+def simplex_curve(head, n=8):
+    """A wavy space curve in the simplex model (surface dimension 1), its ends fixed."""
+    vertices = [f"{k + 1} {k / n:.6g} {0.3 * math.sin(2 * k / n + 0.5):.6g} {0.2 * math.cos(3 * k / n):.6g}"
+                + (" fixed" if k in (0, n) else "") for k in range(n + 1)]
+    return ("simplex_representation\nsurface_dimension 1\n" + head + "vertices\n" + "\n".join(vertices)
+            + "\nfaces\n" + "\n".join(f"{k} {k} {k + 1}" for k in range(1, n + 1)) + "\n")
+
+
 def curve(head, n=8):
     """An open space curve with its ends fixed."""
     vertices = [f"{k + 1} {k / n:.6g} {0.3 * math.sin(3 * k / n):.6g} "
@@ -351,6 +365,7 @@ SURFACES = {"sheet": (sheet, 3), "ball": (ball, 3), "curve": (curve, 3),
             "plane_curve": (plane_curve, 2), "circle": (circle, 3),
             "torus_layers": (torus_layers, 3), "torus_curve": (torus_curve, 2),
             "simplex_ball": (simplex_ball, 3), "unit_ball": (unit_ball, 3),
+            "simplex_edged_ball": (simplex_edged_ball, 3), "simplex_curve": (simplex_curve, 3),
             "sphere_curve": (sphere_curve, 3), "sheet_4d": (sheet_4d, 4),
             **{f"sym_{g}": (symmetric_sheet(g), 3) for g in SYMMETRY}}
 
@@ -510,6 +525,10 @@ CASES.update({
         "simplex_ball", "quantity probe energy method simplex_vector_integral global\n"
         + INTEGRALS["facet_vector_integral"], "", "simplex_vector_integral"),
     "sheet_bouzidi": ("sheet", *_method("bouzidi"), "bouzidi"),
+    # The simplex model's own energies, forces and Hessian, without named quantities
+    # A free curve's Hessian is nearly singular along it, so the curve gets the spring.
+    **{f"{s}_area": (s, STIFF if s == "simplex_curve" else "", "", "area")
+       for s in ("simplex_ball", "simplex_edged_ball", "simplex_curve")},
 })
 # The sheet in each built-in symmetry group: area, in both models, and methods that see the
 # vertices of an edge, of a facet, and around a vertex.

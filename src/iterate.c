@@ -1974,7 +1974,6 @@ void local_convert_forms_to_vectors(
     /* convert form to vector */
 
     if ( web.metric_flag && metric_convert_flag )
-      FOR_ALL_VERTICES(v_id)
       { REAL *x = get_coord(v_id);
         REAL rr,rf;
 

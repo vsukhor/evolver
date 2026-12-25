@@ -4814,6 +4814,390 @@ def symmetry_limits_case(exe):
     return r
 
 
+def _det(rows):
+    """Determinant by expansion along the first row, for the small matrices of orientation tests."""
+    if len(rows) == 1:
+        return rows[0][0]
+    return sum((-1) ** j * rows[0][j] * _det([r[:j] + r[j + 1:] for r in rows[1:]]) for j in range(len(rows)))
+
+
+def _simplex_tetrahedra(apexes, groups):
+    """Tetrahedra in the simplex model on the triangle (0,0,0), (1,0,0), (0,1,0) and two apexes
+    above and below it, each listed with positive orientation."""
+    P = {1: (0, 0, 0), 2: (1, 0, 0), 3: (0, 1, 0), 4: (0.3, 0.3, apexes), 5: (0.3, 0.3, -apexes)}
+    cells = []
+    for t in groups:
+        if _det([[P[v][i] - P[t[0]][i] for i in range(3)] for v in t[1:]]) < 0:
+            t = (t[1], t[0]) + t[2:]
+        cells.append(t)
+    return ("simplex_representation\nsurface_dimension 3\nvertices\n"
+            + "".join(f"{k} {x} {y} {z}\n" for k, (x, y, z) in P.items())
+            + "faces\n" + "".join(f"{i} " + " ".join(map(str, t)) + "\n" for i, t in enumerate(cells, 1)))
+
+
+SIMPLEX_SQUARE = "simplex_representation\nvertices\n1 0 0 0\n2 1 0 0\n3 1 1 0\n4 0 1 0\nfaces\n1 1 2 3\n2 1 3 4\n"
+# Two triangles on the long diagonal of a flat kite, which equiangulation swaps for the short one
+SIMPLEX_KITE = "simplex_representation\nvertices\n1 0 0 0\n2 2 0 0\n3 1 0.2 0\n4 1 -0.2 0\nfaces\n1 1 2 3\n2 1 4 2\n"
+
+# name: (datafile, command, facets and vertices after it, or None to compare with r)
+SIMPLEX_MODIFY = {
+    "square_long_one": (SIMPLEX_SQUARE, "l 1.2", (4, 5)),
+    "square_long_all": (SIMPLEX_SQUARE, "l 0.9", None),
+    "ball_long": (quantity_methods.simplex_ball(""), "l 0.5", None),
+    "kite_equiangulate": (SIMPLEX_KITE, "u", (2, 4)),
+    "tetrahedra_2_to_3": (_simplex_tetrahedra(0.5, ((1, 2, 3, 4), (1, 3, 2, 5))), "u", (3, 5)),
+    "tetrahedra_3_to_2": (_simplex_tetrahedra(2, ((1, 2, 4, 5), (2, 3, 4, 5), (3, 1, 4, 5))), "u", (2, 5)),
+    # the vertex at (0.75,0.5) is moved next to the one at the centre
+    "square_tiny_edge": (SIMPLEX_SQUARE, "r\nr\nset vertex x 0.52 where abs(x-0.75) < 1e-6 and abs(y-0.5) < 1e-6\n"
+                         "t 0.05", (30, 24)),
+    "curve_refine": (quantity_methods.simplex_curve(""), "r\nl 0.05", (32, 33)),
+    # each tetrahedron into 8; the 5 vertices and 9 edges give 14 vertices
+    "tetrahedra_refine": (_simplex_tetrahedra(0.5, ((1, 2, 3, 4), (1, 3, 2, 5))), "r", (16, 14)),
+    # dimension 4, where the division of the simplex's inside is worked out, not tabled
+    "simplex4_refine": ("simplex_representation\nspace_dimension 4\nsurface_dimension 4\nvertices\n"
+                        "1 0 0 0 0\n2 1 0 0 0\n3 0 1 0 0\n4 0 0 1 0\n5 0.2 0.1 0.3 1\nfaces\n1 1 2 3 4 5\n", "r",
+                        (16, 15)),
+}
+
+
+def _simplex_orientations(out):
+    """Whether each facet listed in the output is positively oriented: a simplex of the space's
+    dimension by its determinant, a triangle in the plane z = 0 counterclockwise, a triangle in
+    space outward from the origin. Edges in a simplex curve have no orientation to check."""
+    V = {int(a): tuple(map(float, b)) for a, *b in (l.split() for l in re.findall(r"@@V (\d.*)", out))}
+    signs = []
+    for f in (list(map(int, l.split()))[1:] for l in re.findall(r"@@F (\d.*)", out)):
+        n = len(V[f[0]])
+        d = [[V[v][i] - V[f[0]][i] for i in range(n)] for v in f[1:]]
+        if len(f) == n + 1:
+            signs.append(_det(d) > 0)
+        elif len(f) == 3 and all(abs(V[v][2]) < 1e-12 for v in f):
+            signs.append(_det([row[:2] for row in d]) > 0)
+        elif len(f) == 3:
+            (a, b, c), (u, w) = (V[v] for v in f), d
+            n = (u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0])
+            signs.append(sum(n[i] * (a[i] + b[i] + c[i]) for i in range(3)) > 0)
+    return signs
+
+
+def simplex_modify_case(exe, name):
+    """Dividing long edges (l), equiangulating (u), deleting tiny edges (t) and refining (r) in the
+    simplex model. Each must keep the area, or the volume of tetrahedra, give the expected numbers
+    of facets and vertices (l dividing every edge as r does), keep every facet positively oriented,
+    and leave a surface that passes check. l once divided shared edges twice, leaving overlapping
+    facets, and u reversed one of the two new triangles."""
+    model, command, counts = SIMPLEX_MODIFY[name]
+    show = 'printf "@@ST {} %.15g %d %d\\n", total_area, facet_count, vertex_count\n'
+    listing = ('foreach vertex vv do { printf "@@V %d", vv.id; '
+               'for ( kk := 1 ; kk <= space_dimension ; kk += 1 ) printf " %.17g", vv.__x[kk]; printf "\\n" }\n'
+               'foreach facet ff do { printf "@@F %d", ff.id; foreach ff.vertex vv do printf " %d", vv.id; '
+               'printf "\\n" }\n')
+    r = written_model(exe, model, show.format("before") + command + "\n" + show.format("after") + listing
+                      + "check\n" + show.format("checked"), timeout=60, memory=1 << 30)
+    yield "survives", r.ended, r.why()
+    before, after = r.state("before"), r.state("after")
+    yield "loads", before is not None, (re.findall(r"ERROR.*", r.out) or [""])[0]
+    if before is None or after is None:
+        return r
+    yield "area kept", abs(after[0] - before[0]) <= 1e-12 * before[0], f"{before[0]} -> {after[0]}"
+    if counts is None:
+        ref = written_model(exe, model, "r\n" + show.format("after"), timeout=60, memory=1 << 30)
+        counts = tuple(ref.state("after")[1:]) if ref.state("after") else None
+    yield "facets and vertices", tuple(after[1:]) == tuple(map(float, counts)), f"{after[1:]}, expected {counts}"
+    signs = _simplex_orientations(r.out)
+    yield "oriented", all(signs), f"{signs.count(False)} of {len(signs)} facets reversed"
+    bad = re.search(r"ERROR.*|[Ii]nternal.*|.*[1-9]\d* errors.*", r.out)
+    yield "passes check", not bad and r.state("checked") is not None, bad.group(0) if bad else ""
+    return r
+
+
+def simplex_facet_normal_case(exe):
+    """Asking for a facet normal in the simplex model is refused, with a message that is not
+    reported as an internal error."""
+    r = written_model(exe, SIMPLEX_SQUARE, "print facet[1].facet_normal\n" + 'printf "@@ST after %d\\n", 6*7\n',
+                      timeout=20)
+    yield "survives", r.ended, r.why()
+    message = re.search(r"ERROR 1368.*", r.out)
+    yield "refused", bool(message), "no ERROR 1368"
+    yield "not internal", message and "nternal" not in message.group(0), message.group(0) if message else ""
+    yield "takes commands after", r.state("after") == [42.0], ""
+    return r
+
+
+def content_rank_case(exe, ranks):
+    """A string corner between two walls with content integrals, its vertex on both. With
+    content_rank 1 and 2 each wall's content must go to the cell beside it, giving the cells'
+    true areas; with the ranks reversed the old content code and convert_to_quantities must at
+    least agree. convert_to_quantities has its own copy of the rank ordering."""
+    C, Q1, P, Q2 = (1, 0), (2.4, 0.7), (2, 1), (1.6, 1.2)
+    def area(*p): return 0.5 * sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(p, p[1:] + p[:1]))
+    model = (f"string\nspace_dimension 2\n"
+             f"constraint 5 content_rank {ranks[0]}\nformula: y = 0.5*x - 0.5\ncontent:\nc1: x^2/4 - 0.5*x\n"
+             f"constraint 7 content_rank {ranks[1]}\nformula: y = 2*x - 2\ncontent:\nc1: x^2 - 2*x\n"
+             f"vertices\n1 {C[0]} {C[1]} constraints 5 7\n2 {Q1[0]} {Q1[1]} constraint 5\n3 {P[0]} {P[1]}\n"
+             f"4 {Q2[0]} {Q2[1]} constraint 7\nedges\n1 2 3\n2 1 3\n3 3 4\nfaces\n1 1 -2\n2 2 3\n"
+             "bodies\n1 1\n2 2\n")
+    show = 'printf "@@ST {} %.15g %.15g\\n", body[1].volume, body[2].volume\n'
+    r = written_model(exe, model, show.format("old") + "convert_to_quantities\nrecalc\n"
+                      + show.format("quantities"), timeout=30)
+    yield "survives", r.ended, r.why()
+    old, new = r.state("old"), r.state("quantities")
+    if ranks == (1, 2):
+        true = (area(C, Q1, P), area(C, P, Q2))
+        yield "true volumes", old is not None and all(abs(g - t) < 1e-12 for g, t in zip(old, true)), \
+            f"{old}, expected {true}"
+    yield "same after convert_to_quantities", old is not None and new is not None \
+        and all(abs(a - b) < 1e-12 for a, b in zip(old, new)), f"{old} -> {new}"
+    return r
+
+
+def lagrange_average_case(exe, order):
+    """Vertex averaging (V) in the Lagrange model on a flat square of four triangles, its
+    corners and centre fixed: after edge nodes are slid along their edges and facet nodes moved
+    within the plane, V must put every node back in its regular place, keeping the area 1 and
+    the square flat."""
+    square = ("vertices\n1 0 0 0 fixed\n2 1 0 0 fixed\n3 1 1 0 fixed\n4 0 1 0 fixed\n5 0.5 0.5 0 fixed\n"
+              "edges\n1 1 2\n2 2 3\n3 3 4\n4 4 1\n5 1 5\n6 2 5\n7 3 5\n8 4 5\n"
+              "faces\n1 1 6 -5\n2 2 7 -6\n3 3 8 -7\n4 4 5 -8\n")
+    off = "max(vertex, sqrt((x-x0[1])^2 + (y-x0[2])^2))"
+    script = (f"define vertex attribute x0 real[2]\nlagrange {order}\n"
+              "foreach vertex vv do { vv.x0[1] := vv.x; vv.x0[2] := vv.y }\n"
+              "foreach edge ee do foreach ee.vertex vv where not fixed do "
+              "{ vv.x += 0.06*sin(7*vv.id)*(ee.vertex[2].x-ee.vertex[1].x); "
+              "vv.y += 0.06*sin(7*vv.id)*(ee.vertex[2].y-ee.vertex[1].y) }\n"
+              "foreach facet ff do foreach ff.vertex vv where not fixed and valence == 0 do "
+              "{ vv.x += 0.03*sin(3*vv.id); vv.y += 0.03*cos(5*vv.id) }\n"
+              f'printf "@@ST moved %.15g %.15g\\n", total_area, {off}\n'
+              "V 60\n"
+              f'printf "@@ST averaged %.15g %.15g %.15g\\n", total_area, {off}, max(vertex, abs(z))\n')
+    r = written_model(exe, square, script, timeout=60)
+    yield "survives", r.ended, r.why()
+    moved, done = r.state("moved"), r.state("averaged")
+    yield "nodes moved", moved is not None and moved[1] > 0.01, f"{moved}"
+    yield "nodes back", done is not None and done[1] < 1e-9, f"{done}"
+    yield "area and flatness kept", done is not None and abs(done[0] - 1) < 1e-12 and done[2] == 0, f"{done}"
+    bad = re.search(r"ERROR.*|[Ii]nternal.*", r.out)
+    yield "no error", not bad, bad.group(0) if bad else ""
+    return r
+
+
+def _inverse3(G):
+    """Inverse of a 3x3 matrix."""
+    d = _det(G)
+    return [[(G[(j + 1) % 3][(i + 1) % 3] * G[(j + 2) % 3][(i + 2) % 3]
+              - G[(j + 1) % 3][(i + 2) % 3] * G[(j + 2) % 3][(i + 1) % 3]) / d for j in range(3)] for i in range(3)]
+
+
+def _times(M, v): return [sum(M[i][j] * v[j] for j in range(3)) for i in range(3)]
+
+
+def _dot(a, b): return sum(p * q for p, q in zip(a, b))
+
+
+def _klein(x, f):
+    r, xf = _dot(x, x), _dot(x, f)
+    return [(f[i] - x[i] * xf) * (1 - r) for i in range(3)]
+
+
+def _zener(f, z=0.05):
+    m = math.sqrt(_dot(f, f))
+    return [(m - z) * c / m if m > z else 0.0 for c in f]
+
+
+def _normal_motion(f, n):
+    n = [c / math.sqrt(_dot(n, n)) for c in n]
+    return [_dot(f, n) * c for c in n]
+
+
+def _shrunk_sheet(head):
+    """The curved sheet moved into the unit disk, for the Klein metric."""
+    text = quantity_methods.sheet(head)
+    start, _, rest = text.partition("vertices\n")
+    rows, _, tail = rest.partition("edges\n")
+    moved = []
+    for row in rows.splitlines():
+        k, x, y, *more = row.split()
+        moved.append(" ".join([k, f"{0.6 * float(x) - 0.3:.6g}", f"{0.6 * float(y) - 0.3:.6g}", *more]))
+    return start + "vertices\n" + "\n".join(moved) + "\nedges\n" + tail
+
+
+_CONVERT = "metric_convert on\n"
+# name: (datafile, commands before the step, velocity from position, force and vertex normal).
+# metric_convert is off by default, leaving the velocity the force.
+MOTIONS = {
+    "plain": (quantity_methods.sheet(""), "", lambda x, f, n, s: f),
+    "conformal": (quantity_methods.sheet("conformal_metric 1 + x^2 + 2*y^2\n"), _CONVERT,
+                  lambda x, f, n, s: [c / (1 + x[0] ** 2 + 2 * x[1] ** 2) for c in f]),
+    "conformal_unconverted": (quantity_methods.sheet("conformal_metric 1 + x^2 + 2*y^2\n"),
+                              _CONVERT + "metric_convert off\n", lambda x, f, n, s: f),
+    "conformal_conversion": (quantity_methods.sheet("conformal_metric 1 + x^2 + 2*y^2\n"), "metric_conversion on\n",
+                             lambda x, f, n, s: [c / (1 + x[0] ** 2 + 2 * x[1] ** 2) for c in f]),
+    "klein": (_shrunk_sheet("klein_metric\n"), _CONVERT, lambda x, f, n, s: _klein(x, f)),
+    "metric": (quantity_methods.sheet("metric\n2+x^2 0.5 0\n0.5 3 y\n0 y 2\n"), _CONVERT,
+               lambda x, f, n, s: _times(_inverse3([[2 + x[0] ** 2, 0.5, 0], [0.5, 3, x[1]], [0, x[1], 2]]), f)),
+    "mobility": (quantity_methods.sheet("mobility 2 + x*y\n"), "", lambda x, f, n, s: [c * (2 + x[0] * x[1]) for c in f]),
+    "mobility_tensor": (quantity_methods.sheet("mobility_tensor\n1 x 0\nx 2 0\n0 0 3\n"), "",
+                        lambda x, f, n, s: _times([[1, x[0], 0], [x[0], 2, 0], [0, 0, 3]], f)),
+    "metric_and_mobility": (quantity_methods.sheet("conformal_metric 1 + x^2\nmobility 2 + y\n"), _CONVERT,
+                            lambda x, f, n, s: [c * (2 + x[1]) / (1 + x[0] ** 2) for c in f]),
+    "zener_drag": (quantity_methods.sheet("parameter zener_coeff = 0.05\n"), "zener_drag on\n",
+                   lambda x, f, n, s: _zener(f)),
+    "normal_motion": (quantity_methods.sheet(""), "normal_motion on\n", lambda x, f, n, s: _normal_motion(f, n)),
+    # the velocity is the force over a third of the star area, or half the star length
+    "area_normalization": (quantity_methods.sheet(""), "area_normalization\n", lambda x, f, n, s: [c * 3 / s for c in f]),
+    "area_normalization_string": (quantity_methods.curve(""), "area_normalization\n",
+                                  lambda x, f, n, s: [c * 2 / s for c in f]),
+}
+
+
+def motion_case(exe, name):
+    """One gradient step at a fixed scale on the curved sheet or a curve: the velocity of each
+    free vertex must be its force converted by the metric, mobility, Zener drag, normal motion or
+    area normalization, as the manual gives them, at the vertex's place before the step; fixed
+    vertices must not move. With metric_convert on, g once never ended."""
+    model, setup, expected = MOTIONS[name]
+    before = ('foreach vertex vv do printf "@@B %d %.17g %.17g %.17g %.17g %.17g %.17g %d\\n", vv.id, '
+              'vv.x, vv.y, vv.z, vv.vertexnormal[1], vv.vertexnormal[2], vv.vertexnormal[3], vv.fixed\n')
+    cells = "edge ee do { printf \"@@T\"; foreach ee" if "string" in model else "facet ee do { printf \"@@T\"; foreach ee"
+    before += f'foreach {cells}.vertex vv do printf " %d", vv.id; printf "\\n" }}\n'
+    after = ('foreach vertex vv do printf "@@A %d %.17g %.17g %.17g %.17g %.17g %.17g %.17g %.17g %.17g\\n", '
+             'vv.id, vv.v_force[1], vv.v_force[2], vv.v_force[3], vv.v_velocity[1], vv.v_velocity[2], '
+             'vv.v_velocity[3], vv.x, vv.y, vv.z\n')
+    r = written_model(exe, model, setup + "recalc\n" + before + "m 0.001\ng 1\n" + after,
+                      timeout=30)
+    yield "survives", r.ended, r.why()
+    bad = re.search(r"ERROR.*|WARNING.*|[Ii]nternal.*", r.out)
+    yield "no error", not bad, bad.group(0) if bad else ""
+    B = {int(a): list(map(float, b)) for a, *b in (l.split() for l in re.findall(r"@@B (\d.*)", r.out))}
+    A = {int(a): list(map(float, b)) for a, *b in (l.split() for l in re.findall(r"@@A (\d.*)", r.out))}
+    yield "every vertex listed", B and B.keys() == A.keys(), f"{len(B)} before, {len(A)} after"
+    if not B or B.keys() != A.keys():
+        return r
+    star = dict.fromkeys(B, 0.0)
+    for cell in (list(map(int, l.split())) for l in re.findall(r"@@T (\d.*)", r.out)):
+        p = [B[v][:3] for v in cell]
+        if len(p) == 2:
+            size = math.dist(*p)
+        else:
+            u, w = [p[1][i] - p[0][i] for i in range(3)], [p[2][i] - p[0][i] for i in range(3)]
+            size = math.sqrt(sum((u[(i + 1) % 3] * w[(i + 2) % 3] - u[(i + 2) % 3] * w[(i + 1) % 3]) ** 2
+                                 for i in range(3))) / 2
+        for v in cell:
+            star[v] += size
+    worst, moved = 0.0, 0.0
+    for v, (x, y, z, *n, fixed) in B.items():
+        f, vel, new = A[v][:3], A[v][3:6], A[v][6:]
+        want = [0.0] * 3 if fixed else expected([x, y, z], f, n, star[v])
+        worst = max(worst, max(abs(p - q) for p, q in zip(vel, want)) / (1e-300 + max(map(abs, f))))
+        moved = max(moved, max(abs(new[i] - [x, y, z][i] - 0.001 * vel[i]) for i in range(3)))
+    yield "velocities", worst < 1e-12, f"worst relative difference {worst:.3g}"
+    yield "moved by scale times velocity", moved < 1e-15, f"{moved:.3g}"
+    return r
+
+
+def _lumpy_loop(head, n=12):
+    """A lumpy closed curve in the plane bounding a body."""
+    rows = []
+    for k in range(n):
+        t = 2 * math.pi * k / n
+        r = 1 + 0.2 * math.sin(3 * t) + 0.1 * math.cos(2 * t)
+        rows.append(f"{k + 1} {r * math.cos(t):.6g} {r * math.sin(t):.6g}")
+    return ("string\nspace_dimension 2\n" + head + "vertices\n" + "\n".join(rows) + "\nedges\n"
+            + "\n".join(f"{k} {k} {k % n + 1}" for k in range(1, n + 1))
+            + "\nfaces\n1 " + " ".join(map(str, range(1, n + 1))) + "\nbodies\n1 1\n")
+
+
+def laplacian_mean_curvature_case(exe, model):
+    """laplacian_mean_curvature on a lumpy closed curve and a lumpy ball. Its value must be the
+    Dirichlet integral of the mean curvature it stores in lmc_mean_curvature, linear on each
+    edge or facet, as the code's comment says. Its force, the difference between a run with it
+    as energy and one with it info_only, must be along each vertex's volume gradient, and must
+    leave the volume unchanged, since it is the divergence of a flux."""
+    make = _lumpy_loop if model == "string" else \
+        (lambda head: quantity_methods.ball(head) + "bodies\n1 " + " ".join(map(str, range(1, 21))) + "\n")
+    z, fz = ("0", "0") if model == "string" else ("vv.z", "vv.v_force[3]")
+    cells = "edge" if model == "string" else "facet"
+    script = ('recalc\nprintf "@@Q %.17g\\n", lmc.value\n'
+              f'foreach vertex vv do printf "@@B %d %.17g %.17g %.17g %.17g\\n", vv.id, vv.x, vv.y, {z}, '
+              'vv.lmc_mean_curvature\n'
+              f'foreach {cells} ee do {{ printf "@@T"; foreach ee.vertex vv do printf " %d", vv.id; printf "\\n" }}\n'
+              'm 0.0001\ng 1\n'
+              f'foreach vertex vv do printf "@@A %d %.17g %.17g %.17g\\n", vv.id, vv.v_force[1], vv.v_force[2], {fz}\n')
+    runs = {kind: written_model(exe, make(f"quantity lmc {kind} method laplacian_mean_curvature global\n"),
+                                script, timeout=30) for kind in ("energy", "info_only")}
+    for kind, r in runs.items():
+        yield f"{kind}/survives", r.ended, r.why()
+        bad = re.search(r"ERROR.*|WARNING.*|[Ii]nternal.*", r.out)
+        yield f"{kind}/no error", not bad, bad.group(0) if bad else ""
+    r = runs["energy"]
+    rows = lambda tag, out: {int(a): list(map(float, b)) for a, *b in (l.split() for l in re.findall(rf"@@{tag} (\d.*)", out))}
+    B, F1, F2 = rows("B", r.out), rows("A", r.out), rows("A", runs["info_only"].out)
+    value = re.search(r"@@Q (\S+)", r.out)
+    yield "listed", bool(B and value and F1.keys() == F2.keys() == B.keys()), ""
+    if not (B and value and F1.keys() == F2.keys() == B.keys()):
+        return r
+    P, H = {v: b[:3] for v, b in B.items()}, {v: b[3] for v, b in B.items()}
+    dirichlet, vgrad = 0.0, {v: [0.0] * 3 for v in B}
+    for c in (list(map(int, l.split())) for l in re.findall(r"@@T (\d.*)", r.out)):
+        if len(c) == 2:
+            a, b = c
+            dirichlet += (H[a] - H[b]) ** 2 / math.dist(P[a], P[b])
+            # the area is the sum over edges of (x_a y_b - x_b y_a)/2
+            vgrad[a][0] += P[b][1] / 2; vgrad[a][1] -= P[b][0] / 2
+            vgrad[b][0] -= P[a][1] / 2; vgrad[b][1] += P[a][0] / 2
+        else:
+            s1, s2 = ([P[w][i] - P[c[0]][i] for i in range(3)] for w in c[1:])
+            s11, s12, s22 = _dot(s1, s1), _dot(s1, s2), _dot(s2, s2)
+            d1, d2 = H[c[1]] - H[c[0]], H[c[2]] - H[c[0]]
+            dirichlet += (d1 * d1 * s22 - 2 * d1 * d2 * s12 + d2 * d2 * s11) / (2 * math.sqrt(s11 * s22 - s12 * s12))
+            # the volume is the sum over facets of the triple product over 6
+            for a, b, d in ((c[0], c[1], c[2]), (c[1], c[2], c[0]), (c[2], c[0], c[1])):
+                for i in range(3):
+                    vgrad[a][i] += (P[b][(i + 1) % 3] * P[d][(i + 2) % 3] - P[b][(i + 2) % 3] * P[d][(i + 1) % 3]) / 6
+    value = float(value.group(1))
+    yield "value", abs(value - dirichlet) <= 1e-12 * abs(dirichlet), f"{value}, Dirichlet integral {dirichlet}"
+    force = {v: [F1[v][i] - F2[v][i] for i in range(3)] for v in B}
+    size = max(math.sqrt(_dot(force[v], force[v]) * _dot(vgrad[v], vgrad[v])) for v in B)
+    across = max(math.sqrt(sum((force[v][(i + 1) % 3] * vgrad[v][(i + 2) % 3]
+                                - force[v][(i + 2) % 3] * vgrad[v][(i + 1) % 3]) ** 2 for i in range(3))) for v in B)
+    yield "moves along the volume gradient", size > 0 and across <= 1e-12 * size, f"{across:.3g} across of {size:.3g}"
+    rate = sum(_dot(force[v], vgrad[v]) for v in B)
+    yield "keeps the volume", abs(rate) <= 1e-12 * len(B) * size, f"volume rate {rate:.3g}"
+    return r
+
+
+_TRIANGLES = "vertices\n1 0 0 0\n2 1 0 0\n3 0 1 0\n4 0 0 1\nedges\n1 1 2\n2 2 3\n3 3 1\n4 1 4\n5 2 4\n6 3 4\n"
+_TETRAHEDRON = _TRIANGLES + "faces\n1 1 2 3\n2 -1 4 -5\n3 -2 5 -6\n4 -3 6 -4\nbodies\n1 -1 -2 -3 -4\n"
+# name: (datafile, commands before check, the report expected, or None for none)
+CHECK_REPORTS = {
+    "consistent": (_TETRAHEDRON, "", None),
+    "body_facet_flipped": (_TETRAHEDRON.replace("1 -1 -2 -3 -4", "1 -1 2 -3 -4"), "", "WARNING 8745"),
+    "backbody_unset": (_TETRAHEDRON, "unset facet[2] backbody\n", "WARNING 8745"),
+    "frontbody_set": (_TETRAHEDRON, "set facet[2] frontbody 1\n", "WARNING 8745"),
+    "facets_same_vertices": (_TRIANGLES + "faces\n1 1 2 3\n2 1 2 3\n", "", "WARNING 8473"),
+    "edges_same_ends": (_TRIANGLES + "7 1 2\nfaces\n1 1 2 3\n2 7 2 3\n", "", "WARNING 8744"),
+    "edge_loop": (_TRIANGLES + "7 1 1\nfaces\n1 1 2 3\n", "", "Edge 7 is loop on vertex 1"),
+    "string_edge_loop": ("string\nvertices\n1 0 0 0\n2 1 0 0\nedges\n1 1 1\n2 1 2\n", "", "Edge 1 is loop on vertex 1"),
+}
+
+
+def check_reports_case(exe, name):
+    """check on a surface made inconsistent in the datafile or by commands must report the
+    fault, and must report nothing for a consistent one; either way it must go on taking
+    commands."""
+    model, setup, report = CHECK_REPORTS[name]
+    r = written_model(exe, model, setup + mark("CHECK") + "check\n" + 'printf "@@ST after %d\\n", 6*7\n', timeout=20)
+    yield "survives", r.ended, r.why()
+    out = r.between("CHECK", "END")
+    found = re.search(r"WARNING \d+.*|ERROR \d+.*|.* is loop on .*", out)
+    if report is None:
+        yield "reports nothing", not found, found.group(0) if found else ""
+    else:
+        yield "reported", report in out, found.group(0) if found else "nothing reported"
+    yield "takes commands after", r.state("after") == [42.0], ""
+    return r
+
+
 def dump_reload_case(exe, name):
     """The surface must be the same after dumping and reloading, to 1e-12, and after g 5 on
     both, to 1e-8; and dumping the reloaded surface must give the same file."""
@@ -6099,6 +6483,21 @@ def recovery_cases():
     for group in quantity_methods.SYMMETRY:
         yield f"recovery/symmetry_{group}", lambda exe, g=group: symmetry_case(exe, g)
     yield "recovery/symmetry_limits", symmetry_limits_case
+    for name in SIMPLEX_MODIFY:
+        yield f"recovery/simplex_{name}", lambda exe, n=name: simplex_modify_case(exe, n)
+    yield "recovery/simplex_facet_normal", simplex_facet_normal_case
+    for ranks in ((1, 2), (2, 1)):
+        yield (f"recovery/content_rank_{ranks[0]}{ranks[1]}",
+               lambda exe, rk=ranks: content_rank_case(exe, rk))
+    for model in ("string", "soapfilm"):
+        yield (f"recovery/laplacian_mean_curvature_{model}",
+               lambda exe, m=model: laplacian_mean_curvature_case(exe, m))
+    for name in CHECK_REPORTS:
+        yield f"recovery/check_{name}", lambda exe, n=name: check_reports_case(exe, n)
+    for name in MOTIONS:
+        yield f"recovery/motion_{name}", lambda exe, n=name: motion_case(exe, n)
+    for order in (2, 3, 4):
+        yield f"recovery/lagrange_average_{order}", lambda exe, o=order: lagrange_average_case(exe, o)
     for name, script in (("gradient", "m 0.01\ng 3\n"), ("hessian", "hessian\n")):
         yield (f"recovery/derivatives_boundary_parameter_{name}",
                lambda exe, s=script: boundary_parameter_case(exe, s))

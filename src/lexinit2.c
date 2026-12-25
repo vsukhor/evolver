@@ -2691,7 +2691,7 @@ void convert_body_to_quantity(body_id b_id)
         min_rank = MAXINT; max_rank = 0;
         for ( jj = 1 ; jj <= (int)map[0] ; jj++ )
         { struct constraint *c;
-          if ( !(map[j] & CON_HIT_BIT) ) continue;
+          if ( !(map[jj] & CON_HIT_BIT) ) continue;
           c = get_constraint(map[jj]);
           if ( c->content_rank < min_rank ) min_rank = c->content_rank;
           if ( c->content_rank > max_rank ) max_rank = c->content_rank;

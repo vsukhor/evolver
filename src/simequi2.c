@@ -144,8 +144,18 @@ int simplex_equiangulate(void)
                   { v = get_facet_vertices(newf[j]);
                      for ( k = 0 ; k < web.dimension-1 ; k++ )
                         v[k] = fl->v[(k+j) % web.dimension];
-                     v[k++] = fl->opp[0];
-                     v[k] = fl->opp[1];
+                     /* (face vertices from j on, opp[0], opp[1]) has the
+                        orientation of the old facets times (-1)^((n-1)(j+1)),
+                        n the dimension; when that is -1 the opposite
+                        vertices change places */
+                     if ( ((web.dimension-1)*(j+1)) & 1 )
+                     { v[k++] = fl->opp[1];
+                       v[k] = fl->opp[0];
+                     }
+                     else
+                     { v[k++] = fl->opp[0];
+                       v[k] = fl->opp[1];
+                     }
                      set_attr(newf[j],NEWFACET); /* so others won't try to flip */
                   }
                   flipcount++;

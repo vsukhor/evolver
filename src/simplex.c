@@ -1074,9 +1074,14 @@ struct s_edge { vertex_id v[2]; /* endpoints in native order */
                 facet_id f;  /* facet with edge */
               };
 
-/* comparison function for sorting edge list */
+/* comparison function for sorting edge list: by endpoints, so that the
+   entries of an edge shared by several simplices come together */
 int se_comp( struct s_edge *a, struct s_edge *b)
-{ if ( a->f < b->f ) return -1;
+{ if ( a->v[0] < b->v[0] ) return -1;
+  if ( a->v[0] > b->v[0] ) return 1;
+  if ( a->v[1] < b->v[1] ) return -1;
+  if ( a->v[1] > b->v[1] ) return 1;
+  if ( a->f < b->f ) return -1;
   if ( a->f > b->f ) return 1;
   return 0;
 } // end se_comp()
@@ -1125,13 +1130,15 @@ int simplex_long_edges(REAL max_len)
   v0 = v1 = NULLVERTEX;  /* track current edge */
   for ( k = 0, se_ptr = se, we_count = top = 0 ; k < se_count ; k++, se_ptr++ )
     { if ( (se_ptr->v[0] == v0) && (se_ptr->v[1] == v1)  ) /* same as before */
-         top++;
+      { if ( ++top > MAXFACET )
+        { temp_free((char*)se);
+          kb_error(1549,"Edge adjacent to too many simplices.\n",RECOVERABLE);
+        }
+      }
       else  /* new */
-         { if ( top > MAXFACET )
-              kb_error(1549,"Edge adjacent to too many simplices.\n",RECOVERABLE);
-
-            v0 = se_ptr->v[0]; v1 =se_ptr->v[1];
+         { v0 = se_ptr->v[0]; v1 =se_ptr->v[1];
             we_count++;
+            top = 1;
          }
     }
   /* make working lists */
@@ -1201,15 +1208,24 @@ int simplex_long_edges(REAL max_len)
              }
              /* update working list */
              if ( web.skel[FACET].max_ord >= fedge_max )
-             { fedge_max = web.skel[FACET].max_ord+100;
+             { int old_max = fedge_max;
+               fedge_max = web.skel[FACET].max_ord+100;
                fedge = (struct w_edge **)temp_realloc((char*)fedge,
                                fedge_max*edges_per*sizeof(struct w_edge *));
+               memset((char*)(fedge + old_max*edges_per),0,
+                   (fedge_max-old_max)*edges_per*sizeof(struct w_edge *));
              }
              fl = fedge + loc_ordinal(f_id)*edges_per;
              newfl = fedge + loc_ordinal(newf)*edges_per;
              for ( m = 0 ; m<edges_per ; fl++,m++ )
-                { if ( !*fl || (*fl)->v[0] == v0 ) continue; /* is ok */
-                  if ( (*fl)->v[1] == v1 )
+                { int has0,has1;
+                  if ( !*fl ) continue;
+                  /* endpoints are stored in order of id, so either may be v0 */
+                  has0 = ((*fl)->v[0] == v0) || ((*fl)->v[1] == v0);
+                  has1 = ((*fl)->v[0] == v1) || ((*fl)->v[1] == v1);
+                  if ( has0 && has1 ) { *fl = NULL; continue; } /* the divided edge */
+                  if ( has0 ) continue; /* stays with f_id */
+                  if ( has1 )
                      { /* replace f_id with newf */
                         for ( j = 0 ; j < (*fl)->fcount ; j++ )
                           if ( f_id == (*fl)->f[j] )

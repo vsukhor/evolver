@@ -9589,8 +9589,8 @@ the unit disk or ball.
 <----------------------------- metric_convert ----------------------------->
 
 Evolver toggle command. If a Riemannian metric is defined, whether to use
-the metric to do gradient form to vector conversions. Synonym:
-metric_conversion.
+the metric to do gradient form to vector conversions. Default is OFF,
+which uses the force as the velocity. Synonym: metric_conversion.
 
 <--------------------------- metric_edge_length --------------------------->
 

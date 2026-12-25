@@ -944,7 +944,8 @@ void gauss_setup(void)
   if ( web.representation == STRING )
          gauss_lagrange_setup(1,web.lagrange_order,web.gauss1D_order);
   else
-  { gauss_lagrange_setup(web.dimension-1,web.lagrange_order,web.gauss1D_order);
+  { if ( web.dimension > 1 ) /* simplex curves have no edges to integrate on */
+      gauss_lagrange_setup(web.dimension-1,web.lagrange_order,web.gauss1D_order);
     gauss_lagrange_setup(web.dimension,web.lagrange_order,web.gauss2D_order);
   }
 

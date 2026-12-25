@@ -138,6 +138,28 @@ patterns for check names and, if the check only fails sometimes, `"intermittent"
   check that forces and Hessians come through the groups' pullbacks right. `symmetry_limits`
   covers `wrap_vertex` on a vertex without edges, a new `rotation_order`, `flip_rotate` of odd
   order, and `quarter_turn` without its period.
+- **Simplex model changes** (`simplex_` cases). `l` (dividing long edges), `u`
+  (equiangulation, in 2D and both tetrahedron flips in 3D), `t` (deleting a tiny edge) and `r`
+  on a flat square, the simplex ball, a kite, tetrahedra, a 4-simplex and a simplex curve: the area, or the
+  volume, must be kept, the numbers of facets and vertices must be the expected ones (with `l`
+  dividing every edge, those of `r`), every facet must stay positively oriented, and `check`
+  must pass. `simplex_facet_normal` checks that a facet normal is refused as unavailable, not
+  as an internal error.
+- **Motion** (`motion_` cases). One step of `g` at a fixed scale on the curved sheet (or a
+  curve): the velocity Evolver keeps in `v_velocity` must be its force (`v_force`) turned into
+  a vector as the manual describes, at each vertex's place before the step, for a conformal
+  metric, the Klein metric, a general metric (with `metric_convert` on, and off), a scalar and a
+  tensor mobility, Zener drag, normal motion and area normalization; fixed vertices must not
+  move, and each vertex must move by the scale times its velocity.
+- **Other methods and checks.** `laplacian_mean_curvature_*`: on a lumpy closed curve and a
+  lumpy ball the method's value must be the Dirichlet integral of the mean curvature it keeps
+  in `lmc_mean_curvature`, and its force must be along each vertex's volume gradient and keep
+  the volume. `content_rank_*`: a string corner between two walls with content, its vertex on
+  both, must give the cells their true areas, the same after `convert_to_quantities`.
+  `lagrange_average_*`: `V` in Lagrange orders 2 to 4 must put moved nodes of a flat square
+  back in their places. `check_*`: `check` must report a body with a facet the wrong way, a
+  facet's body set or unset by a command, facets on the same vertices, edges on the same ends
+  and loop edges, and nothing on a consistent surface.
 - **Storage order, detorus and export files.** `storage_order_*` reverses the order of every
   kind of element with `reorder_storage` and `renumber_all`: the surface must stay the same and
   evolve the same, and every vertex must keep its edges and facets. `detorus_*` and `export_*`
