@@ -268,6 +268,9 @@ faults are known.
 | In `cubocta` and `cubelat`, about a third of the products were wrong, so a facet whose edge wraps do not commute had the wrong area and other energies, and `wrap_vertex` moved edges wrongly | `b616727` |
 | In `quarter_turn`, products dropped multiples of four quarter turns from the z power, and forces and Hessians were wrong wherever an element turns, the force pullback writing into its input | `b616727` |
 | After a new `rotation_order` or `generator_power`, `wrap_vertex` and `wrap_compose` used the old one until the next `recalc` | `b616727` |
+| The toggles `star_finagling`, `force_deletion`, `circular_arc_draw`, `rotate_lights`, `interp_normals`, `squared_gradient`, `mkl` and `jiggle` read as 0 in expressions, with "Internal error: Toggle value omitted"; `area_fixed` and `fixed_area` at the prompt gave "Unknown MAKENODE" | `2d6bf72` |
+| `gap_constant` and `spring_constant` could not be read in an expression (syntax error) | `2d6bf72` |
+| Reading `corona_state` in an Evolver without MPI gave "Internal: illegal variable number" | `2d6bf72` |
 
 If you used `squared_gradient on`, or `G` in `hessian_menu`, on a surface with a fixed
 volume or quantity, repeat those runs. The same goes for `approximate_curvature` with
@@ -315,6 +318,7 @@ All fixed in `318cb46`, except the last.
 | `P 4` (triangle file) on a string model | `7cfce3f` |
 | `dump`, `list` and `print` crashed on a vertex, edge, facet or body attribute of type `boundary_type`, `constraint_type`, `quantity_type` or `method_instance_type` that was never set, on a surface without boundaries, constraints and so on. It now prints as `none` | `caaa86f` |
 | A datafile with `symmetry_group "flip_rotate"` and an odd `rotation_order` crashed while loading. It is now refused with ERROR 1618 | `b616727` |
+| `set constraint N global` and `unset constraint N global` with N not a constraint crashed in a surface without constraints; with constraints they put every vertex on an unused constraint. Now refused with ERROR 1295 | `2d6bf72` |
 
 ### Memory errors
 
