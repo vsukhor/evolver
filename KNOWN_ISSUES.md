@@ -96,6 +96,10 @@ faults are known.
 - **Content of a boundary counts with the opposite sign to that of a constraint.** Where a
   constraint's content would be added to a body, a boundary's is subtracted. `column.fe`
   relies on this, so it is kept; the manual now says so.
+- **String and element attributes are of little use.** A string attribute cannot be
+  assigned by a command, and an element attribute (`vertex_type` … `element_id`) cannot be set
+  by a command or, usefully, in a datafile, where the elements it names are read later. `sum`
+  over a string attribute stops with "Internal error: Stack misalignment".
 
 ## Fixed
 
@@ -256,6 +260,9 @@ faults are known.
 | Binary OFF files (`P 7`, `binary_off_file`) gave edges the wrong colors, and had a phantom edge when no edge was drawn | `7cfce3f` |
 | A fixed volume or quantity with free vertices on a parametric boundary was held with a wrong correction step, and the pressure was wrong, unless the boundary's parameters measured arc length: the volume correction took plain dot products of parameter vectors. On a wall `x = p1`, `y = p1/2` one correction missed by 25% and pressures were off by 0.3% (strings) and 0.9% (films) | `b7775ef` |
 | `facet_general_hi_d_integral` gave `hessian` the gradient of only the first vertex of each facet, and its Hessian left out the sign of a facet on a boundary with negative orientation | `b7775ef` |
+| A dump of a surface with extra attributes of the string, element (`vertex_type` … `element_id`), boundary, constraint, quantity, method instance or procedure types could not be loaded: unset values were written as `""`, `none`, a name or nothing, and set boundaries and constraints as a bare number. Unset values are now left out, and set ones written `boundary 1`, `constraint 1` | `caaa86f` |
+| A datafile could not give a value to an attribute of a non-numeric type (it read the attribute's name as the value), nor to a `uint` or `long_int` attribute, nor declare a `string` attribute | `caaa86f` |
+| `list facetedge` wrote the values of extra attributes without their names | `caaa86f` |
 
 If you used `squared_gradient on`, or `G` in `hessian_menu`, on a surface with a fixed
 volume or quantity, repeat those runs. The same goes for `approximate_curvature` with
@@ -301,6 +308,7 @@ All fixed in `318cb46`, except the last.
 | `print` or `dump` of a procedure containing `zoom` or `whereami` looped until memory ran out | `5fc6809` |
 | `print` or `dump` of a procedure holding a not-yet-run `procedure` or `function` definition with arguments | `5fc6809` |
 | `P 4` (triangle file) on a string model | `7cfce3f` |
+| `dump`, `list` and `print` crashed on a vertex, edge, facet or body attribute of type `boundary_type`, `constraint_type`, `quantity_type` or `method_instance_type` that was never set, on a surface without boundaries, constraints and so on. It now prints as `none` | `caaa86f` |
 
 ### Memory errors
 
